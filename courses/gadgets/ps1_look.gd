@@ -1,0 +1,397 @@
+extends Node3D
+## Makes a whole course look like an old console game: chunky textures, edges that
+## wobble a little, few colours and big pixels. It only changes how things look.
+##
+## Every mesh gets a texture that suits what it is. A mesh made for show can ask for
+## one with set_meta("ps1", "wood"), using a name from KINDS, or "keep" to be left alone.
+## Settings: `lines` is how many rows of pixels the picture has, `fog` how thick the
+## haze is and `fog_color` its colour, `stars` how many stars there are in the sky.
+
+const KINDS := ["plain", "ground", "stone", "roof", "wood", "bone", "rock", "scales", "metal",
+	"mushroom", "wool", "flow", "tuft", "glow", "cloth", "painted", "mown"]
+## Things that move carry their texture with them.
+const MOVING := ["axe", "drawbridge", "crate", "barrel", "crystal", "sheep", "falling", "dragon",
+	"whirlwind", "mushroom", "lever", "script", "rib"]
+
+const SURFACE := """
+shader_type spatial;
+render_mode cull_disabled, specular_disabled, diffuse_lambert;
+uniform vec4 base : source_color = vec4(1.0);
+uniform int kind = 0;
+uniform bool local = false;
+uniform float tube = 0.0;
+uniform float texels = 9.0;
+uniform vec2 grid = vec2(320.0, 180.0);
+varying vec3 place;
+varying vec3 way;
+varying vec3 world;
+
+float hash1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	place = local ? VERTEX : world;
+	way = local ? NORMAL : normalize(mat3(MODEL_MATRIX) * NORMAL);
+	if (kind == 14) {
+		VERTEX.z += sin(TIME * 5.0 + VERTEX.x * 2.5 + world.x) * 0.22 * clamp(abs(VERTEX.x), 0.0, 2.0);
+	}
+	// Corners land on whole pixels, so they jitter as you move.
+	vec4 clip = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	if (clip.w > 0.0) {
+		clip.xy = floor(clip.xy / clip.w * grid + 0.5) / grid * clip.w;
+	}
+	POSITION = clip;
+}
+
+// Distance to the edge of a cobble, and a number for which cobble it is.
+vec2 cobble(vec2 p) {
+	vec2 cell = floor(p);
+	float near = 9.0;
+	float next = 9.0;
+	vec2 mine = vec2(0.0);
+	for (int x = -1; x <= 1; x++) {
+		for (int y = -1; y <= 1; y++) {
+			vec2 c = cell + vec2(float(x), float(y));
+			float d = distance(p, c + 0.2 + 0.6 * hash2(c));
+			if (d < near) { next = near; near = d; mine = c; } else if (d < next) { next = d; }
+		}
+	}
+	return vec2(next - near, hash1(mine + 3.0));
+}
+
+vec3 paving(vec2 p, vec3 color) {
+	vec2 c = cobble(p / 1.7);
+	float speck = hash1(floor(p * texels));
+	vec3 made = color * (0.82 + 0.28 * c.y) * (0.92 + 0.12 * speck);
+	return made * (c.x < 0.07 ? 0.3 : (c.x < 0.15 ? 0.78 : 1.0));
+}
+
+vec3 bricks(vec2 p, vec3 color, float speck) {
+	vec2 size = vec2(2.0, 1.0);
+	vec2 q = p / size;
+	q.x += 0.5 * mod(floor(q.y), 2.0) + 0.15 * hash1(vec2(floor(q.y), 1.0));
+	vec2 f = fract(q) * size;
+	float tint = hash1(floor(q));
+	vec3 made = color * (0.78 + 0.36 * tint) * (0.9 + 0.16 * speck);
+	made = mix(made, made * vec3(1.12, 0.94, 0.98), step(0.7, tint));
+	if (f.x < 0.12 || f.y < 0.12) { return color * 0.36; }
+	if (f.y > 0.86) { return made * 1.2; }
+	if (f.y < 0.24 || f.x > 1.88) { return made * 0.76; }
+	return made;
+}
+
+vec3 rough(vec2 p, vec3 color, float speck) {
+	float big = hash1(floor(p * 0.55 + 0.25 * floor(p.yx)));
+	float mid = hash1(floor(p * 2.2));
+	return color * (0.74 + 0.2 * big + 0.2 * mid + 0.2 * speck);
+}
+
+vec3 turf(vec2 p, vec3 color) {
+	float blade = hash1(floor(p * vec2(texels * 0.55, texels * 0.2)));
+	float patch = hash1(floor(p * 0.35)) * 0.5 + hash1(floor(p * 1.1)) * 0.5;
+	vec3 made = color * (0.72 + 0.36 * blade + 0.22 * patch);
+	return mix(made, made * vec3(1.35, 1.12, 0.6), step(0.86, blade) * 0.7);
+}
+
+void fragment() {
+	vec3 n = abs(way);
+	vec3 at = floor(place * texels + 0.001) / texels;
+	bool top = n.y > 0.6;
+	vec2 p = top ? at.xz : (n.x > n.z ? at.zy : at.xy);
+	if (tube > 0.0 && !top) {
+		p = vec2(floor(atan(place.x, place.z) * tube * texels) / texels, at.y);
+	}
+	float speck = hash1(floor(p * texels + 0.5));
+	vec3 color = base.rgb;
+	vec3 made = color * (0.88 + 0.2 * speck);
+	vec3 shine = vec3(0.0);
+	if (kind == 1) {
+		vec3 paint = COLOR.rgb;
+		if (paint.g > paint.r * 1.4) { made = turf(p, paint * 1.15); }
+		else if (paint.g < paint.r * 0.62) { made = rough(p, paint * 1.25, speck); }
+		else { made = paving(p, paint * 0.92); }
+	} else if (kind == 2) {
+		made = top ? paving(p, color) : bricks(p, color, speck);
+	} else if (kind == 3) {
+		vec2 q = p / vec2(1.3, 1.1);
+		q.x += 0.5 * mod(floor(q.y), 2.0);
+		vec2 f = fract(q);
+		float curve = 0.6 * abs(f.x - 0.5);
+		made = color * (0.75 + 0.45 * hash1(floor(q))) * (f.y < 0.1 + curve ? 0.5 : 0.8 + 0.4 * f.y);
+	} else if (kind == 4) {
+		float board = floor(p.y / 0.8);
+		float grain = hash1(vec2(floor(p.x * 1.6), floor(p.y * texels)));
+		made = color * (0.74 + 0.3 * hash1(vec2(board, 5.0))) * (0.82 + 0.3 * grain);
+		if (fract(p.y / 0.8) < 0.13) { made *= 0.42; }
+		if (fract(p.x / 4.0 + 0.37 * board) < 0.03) { made *= 0.45; }
+	} else if (kind == 5) {
+		float band = hash1(vec2(floor(p.y * 1.3), floor(p.x * 0.4)));
+		made = color * vec3(0.95, 0.8, 0.64) * (0.78 + 0.16 * band + 0.16 * speck);
+		if (hash1(floor(p * 1.7)) > 0.95) { made *= 0.72; }
+	} else if (kind == 6) {
+		made = rough(p, color, speck);
+	} else if (kind == 7) {
+		// Scales, tinted by the colours painted on the model.
+		vec2 q = p / vec2(0.62, 0.5);
+		q.x += 0.5 * mod(floor(q.y), 2.0);
+		vec2 f = fract(q);
+		float d = length(vec2((f.x - 0.5) * 1.1, 1.0 - f.y));
+		made = color * COLOR.rgb * (0.75 + 0.35 * hash1(floor(q))) * (d > 0.8 ? 0.5 : 1.25 - 0.45 * d);
+	} else if (kind == 8) {
+		made = color * (0.82 + 0.16 * hash1(vec2(floor(p.x * 2.0 + p.y), 1.0)) + 0.08 * speck);
+	} else if (kind == 9) {
+		// A cap on top, and pale gills under it.
+		float up = way.y;
+		made = color * (0.84 + 0.22 * speck) * (0.8 + 0.3 * up);
+		if (up < -0.12) {
+			made = vec3(0.86, 0.7, 0.56) * (fract(atan(place.x, place.z) * 4.0) < 0.3 ? 0.6 : 0.95);
+		} else if (up < -0.02) { made *= 0.55; }
+		shine = made * 0.16;
+	} else if (kind == 10) {
+		made = color * (0.8 + 0.28 * hash1(floor(p * 5.0)));
+	} else if (kind == 11) {
+		// Lava running down a slope.
+		vec2 q = vec2(p.x, floor((place.y + TIME * 5.0) * 0.8) / 0.8) / 5.0;
+		vec2 c = cobble(q);
+		made = vec3(0.0);
+		shine = c.x < 0.1 ? vec3(1.0, 0.85, 0.35) : (c.x < 0.28 ? vec3(1.0, 0.45, 0.07) : vec3(0.72, 0.13, 0.03));
+	} else if (kind == 12) {
+		made = color * (0.7 + 0.5 * hash1(floor(world.xz * 0.9)));
+	} else if (kind == 13) {
+		made = vec3(0.0);
+		shine = color * (0.9 + 0.18 * sin(TIME * 6.0 + world.x + world.z));
+	} else if (kind == 15) {
+		// Bone, or whatever else, tinted by the colours painted on the model.
+		made = color * COLOR.rgb * (0.86 + 0.2 * speck);
+	} else if (kind == 16) {
+		made = color * (0.5 + 0.12 * hash1(floor(p * 4.0))) * (mod(floor((at.x + at.z) / 3.0), 2.0) < 0.5 ? 0.8 : 1.0);
+	}
+	// Whatever is close to the lava sea catches its light.
+	float heat = clamp((3.5 - world.y) / 9.0, 0.0, 1.0);
+	shine += made * vec3(3.2, 1.0, 0.25) * heat;
+	ALBEDO = made;
+	EMISSION = shine;
+	ROUGHNESS = 1.0;
+}
+"""
+
+const SCREEN := """
+shader_type canvas_item;
+uniform sampler2D screen : hint_screen_texture, filter_nearest, repeat_disable;
+uniform float lines = 360.0;
+const float LEVELS = 31.0;
+float bayer(ivec2 p) {
+	int x = p.x & 3;
+	int y = p.y & 3;
+	int v = ((x ^ y) & 1) * 8 + (y & 1) * 4 + (((x >> 1) ^ (y >> 1)) & 1) * 2 + ((y >> 1) & 1);
+	return (float(v) + 0.5) / 16.0;
+}
+void fragment() {
+	vec2 full = 1.0 / SCREEN_PIXEL_SIZE;
+	vec2 count = vec2(floor(lines * full.x / full.y), lines);
+	vec2 cell = floor(SCREEN_UV * count);
+	vec3 seen = textureLod(screen, (cell + 0.5) / count, 0.0).rgb;
+	COLOR = vec4(floor(seen * LEVELS + bayer(ivec2(cell))) / LEVELS, 1.0);
+}
+"""
+
+const SKY := """
+shader_type sky;
+uniform vec4 top : source_color;
+uniform vec4 horizon : source_color;
+uniform float stars = 1.0;
+float hash1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void sky() {
+	float up = EYEDIR.y;
+	float t = pow(clamp(up, 0.0, 1.0), 0.55);
+	vec3 middle = mix(horizon.rgb, top.rgb, 0.55) + vec3(0.12, 0.0, 0.1);
+	vec3 made = t < 0.5 ? mix(horizon.rgb, middle, t * 2.0) : mix(middle, top.rgb, t * 2.0 - 1.0);
+	vec2 p = vec2(atan(EYEDIR.x, EYEDIR.z) * 60.0, up * 75.0);
+	float s = hash1(floor(p));
+	vec2 f = abs(fract(p) - 0.5);
+	if (up > 0.12 && s > 1.0 - 0.02 * stars && max(f.x, f.y) < 0.16) {
+		made += vec3(0.8, 0.75, 0.7) * (0.55 + 0.45 * sin(TIME * 2.0 + s * 900.0));
+	}
+	COLOR = made;
+}
+"""
+
+static var _surface: Shader
+
+var _course: Course
+var _settings := {}
+var _looks := {}
+var _air: Environment
+var _before := {}
+
+
+func setup(piece: Piece) -> void:
+	_course = piece.course
+	_settings = piece.data
+
+
+func _ready() -> void:
+	_picture()
+	get_tree().node_added.connect(_on_added)
+	# The rest of the course is still being built.
+	_paint_all.call_deferred()
+
+
+func _exit_tree() -> void:
+	get_viewport().scaling_3d_scale = 1.0
+	if _air:
+		for key: String in _before:
+			_air.set(key, _before[key])
+
+
+func _lines() -> float:
+	return float(_settings.get("lines", 360))
+
+
+func _picture() -> void:
+	var layer := CanvasLayer.new()
+	# Under the scores and menus, so those stay sharp.
+	layer.layer = -1
+	add_child(layer)
+	var cover := ColorRect.new()
+	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var look := ShaderMaterial.new()
+	look.shader = Shader.new()
+	look.shader.code = SCREEN
+	look.set_shader_parameter("lines", _lines())
+	cover.material = look
+	layer.add_child(cover)
+	get_viewport().size_changed.connect(_fit)
+	_fit()
+
+
+## There is no point drawing pixels that get thrown away.
+func _fit() -> void:
+	var tall := float(get_window().size.y)
+	get_viewport().scaling_3d_scale = clampf(_lines() / maxf(tall, 1.0) * 1.5, 0.3, 1.0)
+
+
+func _weather() -> void:
+	_air = get_world_3d().environment
+	if _air == null:
+		return
+	for key in ["fog_enabled", "fog_light_color", "fog_density", "fog_sky_affect", "fog_light_energy", "sky"]:
+		_before[key] = _air.get(key)
+	_air.fog_enabled = true
+	_air.fog_light_color = Color(str(_settings.get("fog_color", "a8508c")))
+	_air.fog_light_energy = 1.0
+	_air.fog_density = float(_settings.get("fog", 0.0022))
+	_air.fog_sky_affect = 0.0
+	var sky: Dictionary = _course.data.get("sky", {})
+	if sky.is_empty():
+		return
+	var paint := ShaderMaterial.new()
+	paint.shader = Shader.new()
+	paint.shader.code = SKY
+	paint.set_shader_parameter("top", Color(str(sky.get("top", "24104f"))))
+	paint.set_shader_parameter("horizon", Color(str(sky.get("horizon", "e07a72"))))
+	paint.set_shader_parameter("stars", float(_settings.get("stars", 1.0)))
+	_air.sky = Sky.new()
+	_air.sky.sky_material = paint
+
+
+func _paint_all() -> void:
+	if not is_inside_tree():
+		return
+	_weather()
+	for each in _course.find_children("*", "GeometryInstance3D", true, false):
+		_paint(each)
+
+
+func _on_added(node: Node) -> void:
+	if node is GeometryInstance3D and _course.is_ancestor_of(node):
+		_paint.call_deferred(node)
+
+
+func _paint(what: Variant) -> void:
+	if not is_instance_valid(what) or what is Label3D or what.has_meta("ps1_done"):
+		return
+	var shape: GeometryInstance3D = what
+	var old: Material = shape.get("material") if shape is CSGPrimitive3D else shape.material_override
+	var color := Color.WHITE
+	if old is StandardMaterial3D:
+		color = old.albedo_color
+	elif old is ShaderMaterial and old.get_shader_parameter("base") != null:
+		color = old.get_shader_parameter("base")
+	elif not shape.has_meta("ps1"):
+		return
+	var piece := Piece.owner_of(shape)
+	var kind := str(shape.get_meta("ps1")) if shape.has_meta("ps1") else _kind(piece, shape, old, color)
+	if not kind in KINDS:
+		return
+	shape.set_meta("ps1_done", true)
+	var tube := 0.0
+	if shape is MeshInstance3D and shape.mesh is CylinderMesh:
+		tube = maxf(shape.mesh.top_radius, shape.mesh.bottom_radius)
+	var moves: bool = tube > 0.0 or (piece != null and (
+		piece.data.get("type") in MOVING or piece.rotation != Vector3.ZERO))
+	var look: ShaderMaterial = _look(kind, color, moves, tube)
+	if shape is CSGPrimitive3D:
+		shape.set("material", look)
+	else:
+		shape.material_override = look
+
+
+func _look(kind: String, color: Color, moves: bool, tube: float) -> ShaderMaterial:
+	var key := [kind, color, moves, tube]
+	if not _looks.has(key):
+		if _surface == null:
+			_surface = Shader.new()
+			_surface.code = SURFACE
+		var made := ShaderMaterial.new()
+		made.shader = _surface
+		made.set_shader_parameter("base", color)
+		made.set_shader_parameter("kind", KINDS.find(kind))
+		made.set_shader_parameter("local", moves)
+		made.set_shader_parameter("tube", tube)
+		made.set_shader_parameter("texels", 0.5 if tube > 30.0 else 9.0)
+		made.set_shader_parameter("grid", Vector2(_lines() * 8.0 / 9.0, _lines() / 2.0))
+		_looks[key] = made
+	return _looks[key]
+
+
+## What something is made of, going by what it is and its colour.
+func _kind(piece: Piece, shape: GeometryInstance3D, old: Material, color: Color) -> String:
+	if color.a < 1.0 or piece == null:
+		return "keep"
+	var type := str(piece.data.get("type", ""))
+	match type:
+		"ground":
+			return "ground"
+		"mushroom":
+			return "mushroom" if shape.get_parent() is Contraptions.Bumper else "plain"
+		"sheep":
+			return "wool"
+		"falling", "rib":
+			return "bone"
+		"blinker", "crystal", "lava", "portal":
+			return "keep"
+		"green":
+			return "mown" if shape is CSGPrimitive3D and color.g > 0.4 else "keep"
+	if piece.id.begins_with("bone-") and color.get_luminance() > 0.3:
+		return "bone"
+	if piece.id.begins_with("roof-"):
+		return "roof"
+	if "mountain" in piece.id or piece.id.begins_with("bank-block"):
+		return "rock"
+	if piece.id.begins_with("volcano-stream"):
+		return "flow"
+	if old is StandardMaterial3D and old.emission_enabled and not type in ["axe", "lever"]:
+		return "keep"
+	match color.to_html(false):
+		"7d7594", "a59bb0":
+			return "stone"
+		"8f7a60", "b9a184", "9a6a42":
+			return "wood"
+		"c9d0de":
+			return "metal"
+		"5d4152", "74506a":
+			return "rock"
+	return "wood" if type == "crate" else "plain"

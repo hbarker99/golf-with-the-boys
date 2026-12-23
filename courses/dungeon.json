@@ -7,6 +7,8 @@
 	"spots": [["Tee", [0, 6.75, 0], -14], ["First bend", [9, 4.6, -40], 35], ["Before the axe", [0, 4.53, -53], 0], ["Past the axe", [2, 4.56, -74], 0], ["Dragon", [1, 4.6, -93], 88], ["Causeway", [-31, 8.94, -92], 30], ["Drawbridge", [-37.8, 14.73, -111.3], 1], ["Broken ramp", [0, 4.6, -103], 0], ["Green", [-36, 14.4, -138], 0]],
 	"sky": {"top": "24104f", "horizon": "e07a72", "bottom": "5a2140", "ambient": "b79ae0", "ambient_energy": 0.85, "sun": "ffc890", "sun_energy": 0.85, "sun_turn": [-38, -150, 0], "shadows": 150},
 	"pieces": [
+		{"id": "look", "type": "script", "at": [0, 0, 0], "file": "ps1_look.gd", "fog": 0.0013, "locked": true},
+		{"id": "graveyard", "type": "script", "at": [0, 0, 0], "file": "graveyard.gd", "locked": true},
 		{"id": "ground", "type": "ground", "at": [-111, 0, -144.0], "file": "dungeon.ground", "locked": true},
 		{"id": "lava-sea", "type": "lava", "at": [-40, 0, -150], "size": [1100, 0, 1100], "locked": true},
 		{"id": "lava-stream", "type": "lava", "at": [20.0, 2.9, -23.0], "size": [24, 0, 20], "locked": true},
