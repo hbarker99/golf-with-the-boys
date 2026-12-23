@@ -96,7 +96,7 @@ func open(courses: Array[Dictionary], current: String, playing: bool, new_versio
 
 
 func _clock_text(on: bool) -> String:
-	return "Shot clock: %s" % ("on" if on else "off")
+	return "Shot clock when testing: %s" % ("on" if on else "off")
 
 
 func close() -> void:

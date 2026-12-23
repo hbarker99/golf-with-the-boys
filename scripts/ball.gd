@@ -185,19 +185,30 @@ func _smooth(state: PhysicsDirectBodyState3D, velocity: Vector3) -> Vector3:
 			var climb := (velocity - before).slide(normal).dot(wall_up)
 			if climb > 0.0:
 				velocity -= wall_up * climb * (1.0 - WALL_CLIMB)
+			# The physics leaves out the gentlest bounces, and then the ball hugs the wall.
+			var back := -before.dot(normal) * _material.bounce - velocity.dot(normal)
+			if back > 0.0:
+				velocity += normal * back
 	return velocity
 
 
 ## The ground just past where the ball touched something. Empty if that is a wall.
+## Lips and slopes only ever touch the ball low down, and what is past them is at
+## least as high. Walls can be hollow, so seeing floor beyond is not enough.
 func _look_ahead(state: PhysicsDirectBodyState3D, touched: Vector3, before: Vector3) -> Dictionary:
 	var way := before.slide(ground_normal).normalized()
 	var bottom := _last_place - ground_normal * RADIUS
+	var height := (touched - bottom).dot(ground_normal)
+	if height > HIGH_LIP + 0.01:
+		return {}
 	var past := touched + way * 0.03
 	var high := past + ground_normal * (0.12 - (past - bottom).dot(ground_normal))
 	var ray := PhysicsRayQueryParameters3D.create(high, high - ground_normal * 0.3, Build.SOLID)
 	ray.hit_from_inside = true
 	var hit := state.get_space_state().intersect_ray(ray)
 	if hit.is_empty() or hit.normal == Vector3.ZERO or (hit.position - bottom).dot(ground_normal) > HIGH_LIP:
+		return {}
+	if (hit.position - bottom).dot(ground_normal) < height - 0.02:
 		return {}
 	var steep := rad_to_deg(ground_normal.angle_to(hit.normal))
 	if steep > BOUNCE_OFF:

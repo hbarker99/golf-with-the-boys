@@ -33,7 +33,7 @@ var shots := 0
 ## Seconds spent deciding on shots since the tee.
 var thought := 0.0
 ## Whether there is a limit on that. The main menu switches it.
-var clock_on := true
+var clock_on := false
 ## What is left of the few seconds for this shot, once the thinking time has gone.
 var panic := PANIC_TIME
 var timed_out := false
@@ -639,15 +639,15 @@ func _switch_clock(on: bool) -> void:
 	clock_on = on
 	var file := FileAccess.open(OPTIONS_PATH, FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"clock": on}))
+		file.store_string(JSON.stringify({"testing_clock": on}))
 
 
 func _load_options() -> void:
 	if not FileAccess.file_exists(OPTIONS_PATH):
 		return
 	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(OPTIONS_PATH))
-	if saved is Dictionary and saved.get("clock") is bool:
-		clock_on = saved.clock
+	if saved is Dictionary and saved.get("testing_clock") is bool:
+		clock_on = saved.testing_clock
 
 
 # --- Moving the ball -----------------------------------------------------

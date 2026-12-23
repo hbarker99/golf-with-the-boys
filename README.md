@@ -12,7 +12,7 @@ Otherwise, open the folder in Godot 4.8 and press F5. An Xbox pad works straight
 
 The game opens on a menu of every course in `courses/`. Press Esc to get back to it, or Menu and then "Main menu" on the pad.
 
-Every hole gives you 2:30 of thinking time, which only runs while you are deciding on a shot. After that you have 5 seconds a shot. Miss that and the hole is over, with 15 strokes added. The menu switches it off.
+Every hole gives you 2:30 of thinking time, which only runs while you are deciding on a shot. After that you have 5 seconds a shot. Miss that and the hole is over, with 15 strokes added. It is off while the game is being tested, and the menu switches it on.
 
 While you play:
 

@@ -12,6 +12,8 @@ func _ready() -> void:
 	add_child(game)
 	await _ticks(30)
 	game._open_course("sandbox")
+	_check("the clock is off for testing", not game.clock_on)
+	game.clock_on = true
 	_check("the sandbox has no clock", not game.has_clock())
 	game._open_course(COURSE)
 	game.course.calm = true
@@ -76,9 +78,9 @@ func _ready() -> void:
 
 	game.open_menu()
 	for each: Button in game.menu._list.get_children():
-		if each.text == "Shot clock: on":
+		if each.text == "Shot clock when testing: on":
 			each.pressed.emit()
-			_check("the menu switches it off", each.text == "Shot clock: off" and not game.has_clock())
+			_check("the menu switches it off", each.text == "Shot clock when testing: off" and not game.has_clock())
 	game.clock_on = true
 	game._load_options()
 	_check("and that is remembered", not game.clock_on)

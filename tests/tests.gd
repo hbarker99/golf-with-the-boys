@@ -26,6 +26,7 @@ func _ready() -> void:
 	await _gravity()
 	await _updraft()
 	await _joins()
+	await _hollow_wall()
 	await _hole()
 	await _lost()
 	await _ball_to_ball()
@@ -438,6 +439,39 @@ func _joins() -> void:
 	_check("and it curves up hills", clean, lines)
 	hills.queue_free()
 	await _ticks(5)
+
+
+## A course can bring walls of its own that are only a thin skin. The ball has to
+## bounce off those like any other, at every angle.
+func _hollow_wall() -> void:
+	var wall := StaticBody3D.new()
+	game.add_child(wall)
+	var faces := PackedVector3Array()
+	for corners: Array in [
+			[Vector3(84, 0, -80), Vector3(84, 1.5, -80), Vector3(84, 0, -200), Vector3(84, 1.5, -200)],
+			[Vector3(84, 1.5, -80), Vector3(85, 1.5, -80), Vector3(84, 1.5, -200), Vector3(85, 1.5, -200)]]:
+		faces.append_array([corners[0], corners[1], corners[2], corners[2], corners[1], corners[3]])
+	var skin := ConcavePolygonShape3D.new()
+	skin.backface_collision = true
+	skin.set_faces(faces)
+	Build.collision(wall, skin)
+	var worst := 1.0
+	for degrees: float in [4.0, 10.0, 25.0, 50.0, 90.0]:
+		for speed: float in [5.0, 15.0, 40.0]:
+			game.ball.place(Vector3(83.4, Ball.RADIUS + 0.01, -100))
+			await _ticks(50)
+			var into := speed * sin(deg_to_rad(degrees))
+			if into < 1.0:
+				continue
+			game.ball.launch(Vector3(into, 0, -speed * cos(deg_to_rad(degrees))), speed)
+			var off := 0.0
+			for i in 120:
+				await get_tree().physics_frame
+				off = maxf(off, -game.ball.linear_velocity.x)
+			worst = minf(worst, off / into)
+	_check("the ball comes off a hollow wall at every angle", worst > 0.2, worst)
+	wall.queue_free()
+	await _ticks(2)
 
 
 func _rebuild() -> void:
