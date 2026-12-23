@@ -30,7 +30,7 @@ func setup(piece: Piece) -> void:
 	# An arrow on its face: up for straight ahead, sideways for a throw to that side.
 	var arrow := Node3D.new()
 	arrow.position = Vector3(0, size.y / 2.0, -size.z / 2.0 - 0.03)
-	arrow.rotation_degrees.z = 0.0 if absf(_skew) < 15.0 else signf(_skew) * -90.0
+	arrow.rotation_degrees.z = 0.0 if absf(_skew) < 15.0 else signf(_skew) * 90.0
 	_flap.add_child(arrow)
 	for side: float in [-1.0, 1.0]:
 		var stripe := Build.mesh(arrow, Build.box_mesh(Vector3(0.22, 1.1, 0.05)), Vector3(side * 0.33, 0, 0), Build.material(Color("f6f3ea"), 0.4))

@@ -3,7 +3,7 @@ extends Node3D
 ## and the sky on strings. None of it is solid. It needs cardboard_look.gd on the
 ## same course to paint it.
 ## `seed` shuffles the buildings. `signs` is [[words, [x, y, z], which way it faces in
-## degrees, size]]. `keep_clear` is [[x, z, radius]] where no clutter goes.
+## degrees, size, how long its legs are]], where the legs can be left out. `keep_clear` is [[x, z, radius]] where no clutter goes.
 
 const STREET := -1.6
 const YARD := -0.6
@@ -32,7 +32,7 @@ func setup(piece: Piece) -> void:
 	_crane()
 	_yard()
 	for each: Array in piece.data.get("signs", []):
-		_sign(Piece.to_vector(each[1], Vector3.ZERO), Vector3.BACK.rotated(Vector3.UP, deg_to_rad(each[2])), each[0], each[3])
+		_sign(Piece.to_vector(each[1], Vector3.ZERO), Vector3.BACK.rotated(Vector3.UP, deg_to_rad(each[2])), each[0], each[3], each[4] if each.size() > 4 else 0.0)
 	_sky()
 	_finish()
 
@@ -178,7 +178,7 @@ func _crane() -> void:
 
 
 func _yard() -> void:
-	for each: Array in [[-73, 14], [-70, 50], [-34, 44], [-8, 12], [14, -14], [26, 14], [70, 12], [70, -24], [-40, -20], [-6, -34], [40, 62], [-58, -8]]:
+	for each: Array in [[-73, 14], [-70, 50], [-38, 44], [-8, 12], [14, -14], [26, 14], [70, 12], [70, -24], [-40, -20], [-6, -34], [40, 62], [-58, -8]]:
 		_prop("cone", Vector3(each[0], YARD, each[1]), each[0])
 	# Pipes nobody ordered.
 	for i in 3:
@@ -191,13 +191,13 @@ func _yard() -> void:
 	_prop("digger", Vector3(22, YARD, 46), 2.0)
 	for each: Array in [[-62, 14, 0.4], [16, -40, 2.0], [66, 20, 4.0]]:
 		_prop("mixer", Vector3(each[0], YARD, each[1]), each[2], 1.2)
-	for each: Array in [[-57, 0, 0.3], [-53, 1.5, 0.9], [18, -30, 0.1], [22, -31, 1.4], [71, 52, 0.5], [-34, 38, 1.0]]:
+	for each: Array in [[-57, 0, 0.3], [-53, 1.5, 0.9], [18, -30, 0.1], [22, -31, 1.4], [71, 52, 0.5], [-33, 43.5, 1.0]]:
 		_prop("pallet", Vector3(each[0], YARD, each[1]), each[2], 1.2)
 	for each: Array in [[-72, 40, -2.2], [-14, 6, 0.8], [72, -4, 1.6], [-44, -46, 3.6], [24, 58, 0.3]]:
 		_prop("lamp", Vector3(each[0], YARD, each[1]), each[2], 1.3)
 	_scaffold(Vector3(70, YARD, -30), 18.0, 14.0)
 	_scaffold(Vector3(-42, YARD, -60), 18.0, 14.0)
-	for each: Array in [[-60, 24, 1.2, "1f7bff"], [-57, 24.4, 1.6, "e02f8a"], [-54.5, 23.8, 1.9, "39a845"], [-30, 20, 0.4, "ff8a2a"], [28, 8, 2.8, "ff8a2a"], [70, 44, 4.4, "ff8a2a"], [68, 38, 4.9, "1f7bff"]]:
+	for each: Array in [[-60, 22, 1.2, "1f7bff"], [-57, 22.4, 1.6, "e02f8a"], [-54.5, 21.8, 1.9, "39a845"], [-30, 20, 0.4, "ff8a2a"], [28, 8, 2.8, "ff8a2a"], [70, 44, 4.4, "ff8a2a"], [68, 38, 4.9, "1f7bff"]]:
 		_worker(Vector3(each[0], YARD, each[1]), each[2], each[3])
 
 
@@ -255,8 +255,8 @@ func _sky() -> void:
 		_put("wedge far", Transform3D(spin, sun + spin * Vector3(0, 19, 0.5)), Vector3(6, 7, 0.8), "ffae1c", "flat")
 
 
-## A card with words on, and struts down to whatever it stands on.
-func _sign(at: Vector3, face: Vector3, words: String, scale_by: float) -> void:
+## A card with words on, and struts down to whatever it stands on, `legs` long.
+func _sign(at: Vector3, face: Vector3, words: String, scale_by: float, legs := 0.0) -> void:
 	var wide := (words.length() * 0.78 + 1.4) * scale_by
 	var turn := Basis.looking_at(-face)
 	_put("box near", Transform3D(turn, at), Vector3(wide, 2.2 * scale_by, 0.35), "f3ead6", "card")
@@ -270,7 +270,7 @@ func _sign(at: Vector3, face: Vector3, words: String, scale_by: float) -> void:
 	label.transform = Transform3D(turn, at + face * 0.24)
 	add_child(label)
 	for side: float in [-0.35, 0.35]:
-		_beam(at + turn * Vector3(side * wide, -1.0 * scale_by, -0.4), at + turn * Vector3(side * wide, -2.4 * scale_by, -0.4), 0.3, "8a5c30")
+		_beam(at + turn * Vector3(side * wide, -1.0 * scale_by, -0.4), at + turn * Vector3(side * wide, minf(-2.4 * scale_by, -legs), -0.4), 0.3, "8a5c30")
 
 
 func _box(at: Vector3, size: Vector3, color: String, look: String, yaw := 0.0, group := "near") -> void:
