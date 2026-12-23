@@ -18,6 +18,7 @@ func _ready() -> void:
 	await _slope_rest()
 	await _crates()
 	await _explosion()
+	await _falling_barrel()
 	await _bumper()
 	await _cannon()
 	await _platform()
@@ -170,6 +171,57 @@ func _explosion() -> void:
 	_check("a red one takes others with it", _crate_count() <= before - 3, "%d of %d left" % [_crate_count(), before])
 	var thrown := game.ball.global_position.distance_to(Vector3(-4.6, 0.6, -1.6))
 	_check("the blast throws the ball", thrown > 5.0, "%.1f m from the barrel" % thrown)
+
+
+func _barrel(at: Vector3) -> Crate:
+	var barrel := Crate.new()
+	barrel.explosive = true
+	barrel.position = at
+	game.world.add_child(barrel)
+	return barrel
+
+
+## Barrels tipped off a crate in different ways should all go off.
+func _falling_barrel() -> void:
+	game._drop_ball(Vector3(80, 0.3, 50))
+	var duds := []
+	for push in [0.8, 1.2, 1.6, 2.0, 3.0]:
+		for turn in [0.0, 25.0, 45.0]:
+			var under := Crate.new()
+			under.position = Vector3(80, 0.62, 0)
+			game.world.add_child(under)
+			var barrel := _barrel(Vector3(80, 1.85, 0))
+			await _ticks(60)
+			if not is_instance_valid(barrel):
+				duds.append("went off early")
+				continue
+			# Lean on it until it drops off the side.
+			var away := Vector3.RIGHT.rotated(Vector3.UP, deg_to_rad(turn))
+			for i in 400:
+				if not is_instance_valid(barrel) or barrel.global_position.y < 1.6:
+					break
+				barrel.sleeping = false
+				barrel.linear_velocity = Vector3(away.x * push, barrel.linear_velocity.y, away.z * push)
+				await get_tree().physics_frame
+			await _ticks(240)
+			if is_instance_valid(barrel):
+				duds.append([push, turn, barrel.global_position])
+				barrel.queue_free()
+			if is_instance_valid(under):
+				under.queue_free()
+			await _ticks(5)
+	_check("a barrel that falls off a crate goes off", duds.is_empty(), duds)
+	# Knocked over where it stands, it should not.
+	var still := _barrel(Vector3(80, 0.62, 0))
+	await _ticks(60)
+	still.sleeping = false
+	still.angular_velocity = Vector3(0, 0, -4)
+	still.linear_velocity = Vector3(1.5, 0, 0)
+	await _ticks(300)
+	var survived := is_instance_valid(still)
+	_check("a barrel tipped over on the floor does not", survived)
+	if survived:
+		still.queue_free()
 
 
 func _bumper() -> void:

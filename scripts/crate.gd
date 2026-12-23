@@ -7,11 +7,14 @@ signal broke(at: Vector3, explosive: bool)
 const SIZE := 1.2
 const MAX_PIECES := 320
 const BLAST_RADIUS := 7.0
+## How fast an explosive one can land without going off. Falling off a crate is about 5.
+const SAFE_LANDING := 3.0
 
 static var _pieces: Array[RigidBody3D] = []
 
 var explosive := false
 var _broken := false
+var _last_velocity := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -42,6 +45,8 @@ func _ready() -> void:
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if _broken:
 		return
+	var before := _last_velocity
+	_last_velocity = state.linear_velocity
 	for i in state.get_contact_count():
 		var other := state.get_contact_collider_object(i)
 		if other is Ball:
@@ -49,6 +54,12 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		if state.get_contact_impulse(i).length() > Tuning.value("crate_strength") * 1.5:
 			shatter.call_deferred(state.get_contact_collider_position(i))
 			return
+		# Go by speed, because a tumbling landing spreads its force over several points.
+		if explosive:
+			var closing := state.get_contact_collider_velocity_at_position(i) - before
+			if closing.dot(state.get_contact_local_normal(i)) > SAFE_LANDING:
+				shatter.call_deferred(state.get_contact_collider_position(i))
+				return
 
 
 ## The ball reports its own hits, because a sleeping crate misses quick ones.
