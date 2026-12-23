@@ -214,7 +214,7 @@ func _build_world() -> void:
 		_rumble(0.7, 0.25))
 	course.burned.connect(_on_burned)
 	course.whoosh.connect(func(at: Vector3) -> void: sounds.play("holed", _loudness(at) * 0.6, 1.6))
-	course.shifted.connect(_keep_ball_safe)
+	course.shifted.connect(_keep_ball_safe.bind(false))
 	course.dice.randomize()
 	add_child(course)
 	course.apply(files.read())
@@ -363,7 +363,9 @@ func end_round() -> void:
 
 
 ## Leaves the ball alone unless the change buried it or took away the ground.
-func _keep_ball_safe() -> void:
+## `edited` is false when something fell as part of the game. Then it only matters
+## if that landed on the ball: one in the air or in a cannon carries on.
+func _keep_ball_safe(edited := true) -> void:
 	# New pieces join the physics on the next step.
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -371,6 +373,10 @@ func _keep_ball_safe() -> void:
 		for each in game_round.balls():
 			if each != ball and not each.held and _blocked(each.global_position):
 				each.place(_nearest_safe(each.global_position, each.up), each.up)
+	if not edited and (ball.held or not _blocked(ball.global_position)):
+		if not ball.held:
+			ball.unsettle()
+		return
 	if ball.held and state != State.PLACING and state != State.HOLED:
 		# Whatever was holding it, such as a cannon, has just been replaced.
 		ball.release(Vector3.ZERO)

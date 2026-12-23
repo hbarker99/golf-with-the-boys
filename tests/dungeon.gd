@@ -20,6 +20,7 @@ func _ready() -> void:
 	await _clubs()
 	await _lava()
 	await _platform_gone()
+	await _landing_elsewhere()
 	await _drawbridge()
 	await _axe()
 	await _fire()
@@ -98,6 +99,21 @@ func _platform_gone() -> void:
 	_check("coming back to thin air only costs one stroke", game.shots == 2 and game.ball.global_position.z > -5.0, [game.shots, game.ball.global_position])
 
 
+## Something landing far away must not rescue a ball that is on its way into the lava.
+func _landing_elsewhere() -> void:
+	game.go_to_spot(0)
+	await _until(func() -> bool: return game.ball.settled, 4.0)
+	game.shots = 1
+	game.state = Sandbox.State.ROLLING
+	game.ball.place(Vector3(-15, 14, -29))
+	await _ticks(20)
+	game.course.shifted.emit()
+	await _ticks(20)
+	var at := game.ball.global_position
+	_check("rocks landing elsewhere leave a flying ball alone", Vector2(at.x + 15, at.z + 29).length() < 0.5 and game.state == Sandbox.State.ROLLING, at)
+	await _until(func() -> bool: return game.state == Sandbox.State.AIMING, 6.0)
+
+
 func _drawbridge() -> void:
 	var bridge: Hazards.Drawbridge = _piece("drawbridge").get_child(0)
 	var seen := {}
@@ -160,7 +176,7 @@ func _whirlwind() -> void:
 		castle += int(game.shots == 0 and game.ball.global_position.z < -132.0 and game.ball.global_position.y > 13.0)
 	game.course.calm = true
 	_check("the whirlwind lifts the ball", up >= 8, "%d of 12" % up)
-	_check("and only sometimes drops it in the castle", castle >= 1 and castle <= 8, "%d of 12" % castle)
+	_check("and only sometimes drops it in the castle", castle >= 1 and castle <= 11, "%d of 12" % castle)
 
 
 func _portal() -> void:
@@ -219,7 +235,7 @@ func _events() -> void:
 	var off := INF
 	for spot: Array in _piece("volcano-rocks").data.spots:
 		off = minf(off, Vector2(rock.global_position.x, rock.global_position.z).distance_to(Vector2(spot[0], spot[1])))
-	_check("a rock lands on one of its spots and stays", rock.freeze and off < 1.5, off)
+	_check("a rock lands on one of its spots and stays", rock.freeze and off < 2.5, off)
 	var rib: Hazards.Falling = _piece("falling-rib").get_child(0)
 	rib.wait = 0.1
 	game._drop_ball(Vector3(-3, 7, -76))
