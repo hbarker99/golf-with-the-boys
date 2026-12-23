@@ -13,6 +13,7 @@ func _ready() -> void:
 	await _ticks(120)
 	await _power_curve()
 	await _distances()
+	await _backspin()
 	await _surfaces()
 	await _slope_rest()
 	await _crates()
@@ -101,6 +102,20 @@ func _distances() -> void:
 	await _ticks(90)
 	await _shoot(Sandbox.Club.WEDGE, 25)
 	_check("the same shot lands in the same place", first.distance_to(game.ball.global_position) < 0.6, first.distance_to(game.ball.global_position))
+
+
+func _backspin() -> void:
+	game.club = Sandbox.Club.WEDGE
+	var spins := []
+	for loft in [20.0, 45.0, 70.0]:
+		game.loft = loft
+		spins.append(-game.launch_spin())
+	_check("backspin grows in step with loft", is_equal_approx(spins[1], Tuning.value("backspin"))
+		and is_equal_approx(spins[2] / spins[0], 70.0 / 20.0), spins)
+	for loft in [15.0, 30.0, 45.0, 60.0, 75.0]:
+		await _put(Vector3(80, 0.3, 50))
+		await _shoot(Sandbox.Club.WEDGE, 30, loft)
+		print("      %d° loft: carry %.1f, total %.1f" % [loft, game._carry, _run()])
 
 
 func _surfaces() -> void:
@@ -194,7 +209,7 @@ func _platform() -> void:
 
 func _gravity() -> void:
 	await _put(Vector3(-42, 0.3, -24))
-	await _shoot(Sandbox.Club.PUTTER, 8)
+	await _shoot(Sandbox.Club.PUTTER, 5)
 	var ball := game.ball
 	_check("the pad drops you on the ceiling", ball.up.y < 0 and ball.global_position.y > 9.0, ball.global_position)
 	_check("you come to rest up there", ball.settled)
@@ -223,7 +238,7 @@ func _updraft() -> void:
 
 func _hole() -> void:
 	await _put(Vector3(0, 1.5, -41))
-	await _shoot(Sandbox.Club.PUTTER, 8)
+	await _shoot(Sandbox.Club.PUTTER, 4)
 	_check("a decent putt drops in the hole", game.state == Sandbox.State.HOLED, game.ball.global_position)
 	game.go_to_spot(0)
 	_check("and you can start again", game.state == Sandbox.State.AIMING and game.shots == 0)

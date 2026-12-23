@@ -7,6 +7,8 @@ enum Club { WEDGE, PUTTER }
 
 const MIN_LOFT := 10.0
 const MAX_LOFT := 80.0
+## The loft at which the wedge gets exactly the backspin set in the sliders.
+const BACKSPIN_LOFT := 45.0
 const MAX_EXTRA_BALLS := 12
 const EXTRA_COLORS: Array[Color] = [
 	Color("f0b429"), Color("6fa3d6"), Color("ee6fa8"), Color("7cc48a"), Color("a98be0")]
@@ -138,6 +140,13 @@ func aim_direction() -> Vector3:
 	return forward * cos(angle) + ball.up * sin(angle)
 
 
+## A putt starts out rolling. A wedge spins backwards, more so the higher its loft.
+func launch_spin() -> float:
+	if club == Club.PUTTER:
+		return 1.0
+	return -Tuning.value("backspin") * loft / BACKSPIN_LOFT
+
+
 func hit_ball() -> void:
 	if slider <= 0.0:
 		hud.toast("Give it some power first.", 1.2)
@@ -153,8 +162,7 @@ func hit_ball() -> void:
 	_peak = 0.0
 	_airborne = club == Club.WEDGE
 	_time = 0.0
-	var spin := 1.0 if club == Club.PUTTER else -Tuning.value("backspin")
-	ball.launch(aim_direction() * speed, spin)
+	ball.launch(aim_direction() * speed, launch_spin())
 	state = State.ROLLING
 	slider = 0.0
 	camera.orbit = 0.0

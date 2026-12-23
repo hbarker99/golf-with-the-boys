@@ -7,7 +7,7 @@ signal boom(at: Vector3, explosive: bool)
 signal cannon_fired(at: Vector3)
 
 ## The floor, seen from above. Long enough for a full wedge to land and roll out.
-const AREA := Rect2(-60, -210, 160, 270)
+const AREA := Rect2(-60, -270, 160, 330)
 const RANGE_X := 80.0
 const TEE := Vector3(0, 0.3, 45)
 const CUP := Vector3(0, 1.2, -46)
@@ -66,7 +66,7 @@ func _ground() -> void:
 		Build.mesh(self, Build.box_mesh(Vector3(10, 0.02, 0.12)), Vector3(0, 0.01, z), Build.material(Color("e9ecec")))
 
 	# A clear lane down the side for hitting it as far as it goes.
-	for metres in range(20, 260, 20):
+	for metres in range(20, 320, 20):
 		var z := 50.0 - metres
 		Build.label(self, Vector3(RANGE_X - 8, 1.2, z), "%d m" % metres, 160)
 		Build.mesh(self, Build.box_mesh(Vector3(14, 0.02, 0.2)), Vector3(RANGE_X, 0.01, z), Build.material(Color("e9ecec")))
