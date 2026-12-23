@@ -244,9 +244,14 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var normal := state.get_contact_local_normal(i)
 		var collider := state.get_contact_collider_object(i)
 		if collider is Node and collider.is_in_group("bumpers"):
-			var missing := Tuning.value("bumper_kick") - velocity.dot(normal)
-			if missing > 0.0:
-				velocity += normal * missing
+			# Catching the underside of one must not fire a rolling ball into the floor.
+			var way := normal
+			if normal.dot(up) < 0.0 and _off_ground < SKIM_TIME:
+				way = normal.slide(up).normalized()
+				velocity -= up * minf(0.0, velocity.dot(up))
+			var missing := Tuning.value("bumper_kick") - velocity.dot(way)
+			if missing > 0.0 and way != Vector3.ZERO:
+				velocity += way * missing
 				collider.call("bump")
 		elif collider is Crate and collider.take_hit(
 				state.get_contact_collider_position(i), before, -before.dot(normal) * mass):

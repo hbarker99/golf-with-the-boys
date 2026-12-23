@@ -273,6 +273,25 @@ func _bumper() -> void:
 		fastest = maxf(fastest, game.ball.linear_velocity.z)
 	_check("bumpers kick the ball back", fastest > 11.0, fastest)
 	await _until(func() -> bool: return game.state != Sandbox.State.ROLLING, 45.0)
+	# One raised so that its bottom rim is just above the middle of the ball, over a thin floor.
+	game.course.add_piece({"id": "deck", "type": "box", "size": [12, 0.1, 30], "at": [80, 3, -100]})
+	var lowest := 9.0
+	var down := 0.0
+	for gap: float in [0.18, 0.22, 0.26, 0.3]:
+		game.course.add_piece({"id": "high", "type": "bumper", "at": [80, 3.05 + gap + 0.6, -105]})
+		await _ticks(5)
+		for speed: float in [15.0, 30.0, 50.0]:
+			game.ball.place(Vector3(80.1, 3.05 + Ball.RADIUS + 0.01, -95))
+			await _ticks(30)
+			game.ball.launch(Vector3(0, 0, -speed), speed)
+			for i in 100:
+				await get_tree().physics_frame
+				if absf(game.ball.global_position.x - 80) < 5.5 and absf(game.ball.global_position.z + 100) < 14.0:
+					lowest = minf(lowest, game.ball.global_position.y)
+					down = minf(down, game.ball.linear_velocity.y)
+	game.course.remove_piece("high")
+	game.course.remove_piece("deck")
+	_check("a bumper's bottom rim doesn't fire the ball into the floor", lowest > 3.1 and down > -9.0, [lowest, down])
 
 
 func _cannon() -> void:
