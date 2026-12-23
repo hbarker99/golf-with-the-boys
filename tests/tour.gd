@@ -19,6 +19,7 @@ func _ready() -> void:
 	if OS.has_environment("SHOW"):
 		add_child(game)
 		await _ticks(10)
+		game.menu._hide()
 		for course_name in OS.get_environment("SHOW").split(","):
 			await _stills(course_name)
 		get_tree().quit()
