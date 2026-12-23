@@ -14,6 +14,7 @@ func _ready() -> void:
 	game.files.current = "dungeon"
 	game._build_world()
 	game.course.calm = true
+	game.course.dice.seed = 7
 	await _ticks(20)
 	await _spots()
 	await _lava()

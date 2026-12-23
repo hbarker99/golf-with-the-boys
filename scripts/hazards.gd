@@ -180,7 +180,7 @@ class Lever extends Area3D:
 class Whirlwind extends Area3D:
 	## Carries a ball round and up, then throws it roughly at its target.
 	const LOB := 10.0
-	const WOBBLE := 0.45
+	const WOBBLE := 0.38
 	var height := 25.0
 	var target := Vector3.ZERO
 	var course: Course
