@@ -26,6 +26,9 @@ const WALL_CLIMB := 0.35
 const SETTLE_TIME := 0.4
 ## A ball at rest resists at least this much, so that a moving platform carries it.
 const RESTING_GRIP := 4.25
+## After this many bumpers in one shot they stop working on the ball, or it could
+## bounce between them forever.
+const MOST_BUMPS := 30
 
 var up := Vector3.UP
 var ground_normal := Vector3.UP
@@ -42,6 +45,7 @@ var _last_spin := Vector3.ZERO
 var _last_place := Vector3.ZERO
 var _off_ground := 1.0
 var _rolled_on := false
+var _bumps := 0
 var _material := PhysicsMaterial.new()
 var _visual: Node3D
 
@@ -103,6 +107,7 @@ func launch(velocity: Vector3, spin := 0.0) -> void:
 	_last_velocity = velocity
 	_last_spin = angular_velocity
 	_last_place = global_position
+	_bumps = 0
 	unsettle()
 
 
@@ -117,6 +122,7 @@ func place(point: Vector3, new_up := Vector3.UP) -> void:
 	global_position = point
 	_last_place = point
 	_off_ground = 1.0
+	_bumps = 0
 	PhysicsServer3D.body_set_state(
 		get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, global_transform)
 	reset_physics_interpolation()
@@ -242,6 +248,25 @@ func _roll_onto(state: PhysicsDirectBodyState3D, ahead: Dictionary, before: Vect
 	return along.lerp(bounced, bounce)
 
 
+## Off a bumper the ball gets a kick, and always leaves at least as fast as it came.
+func _bump(state: PhysicsDirectBodyState3D, velocity: Vector3, before: Vector3, normal: Vector3, bumper: Node) -> Vector3:
+	var way := normal
+	# Catching the underside of one must not fire the ball into the floor.
+	if normal.dot(up) < 0.0:
+		way = normal.slide(up).normalized()
+		velocity -= up * minf(0.0, velocity.dot(up))
+	if way == Vector3.ZERO or _bumps >= MOST_BUMPS or before.dot(normal) > -0.01:
+		return velocity
+	_bumps += 1
+	bumper.call("bump")
+	var beside := velocity.slide(way)
+	var out := maxf(Tuning.value("bumper_kick"), sqrt(maxf(0.0, before.length_squared() - beside.length_squared())))
+	velocity = beside + way * maxf(out, velocity.dot(way))
+	# Its old spin would drag it back as soon as it touched the ground.
+	state.angular_velocity = up.cross(velocity) / RADIUS
+	return velocity
+
+
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var dt := state.step
 	var velocity := state.linear_velocity
@@ -265,15 +290,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var normal := state.get_contact_local_normal(i)
 		var collider := state.get_contact_collider_object(i)
 		if collider is Node and collider.is_in_group("bumpers"):
-			# Catching the underside of one must not fire a rolling ball into the floor.
-			var way := normal
-			if normal.dot(up) < 0.0 and _off_ground < SKIM_TIME:
-				way = normal.slide(up).normalized()
-				velocity -= up * minf(0.0, velocity.dot(up))
-			var missing := Tuning.value("bumper_kick") - velocity.dot(way)
-			if missing > 0.0 and way != Vector3.ZERO:
-				velocity += way * missing
-				collider.call("bump")
+			velocity = _bump(state, velocity, before, normal, collider)
 		elif collider is Crate and collider.take_hit(
 				state.get_contact_collider_position(i), before, -before.dot(normal) * mass):
 			# Smash through instead of bouncing off, but lose some speed.

@@ -305,6 +305,7 @@ func _bumper() -> void:
 		fastest = maxf(fastest, game.ball.linear_velocity.z)
 	_check("bumpers kick the ball back", fastest > 11.0, fastest)
 	await _until(func() -> bool: return game.state != Sandbox.State.ROLLING, 45.0)
+	await _no_speed_lost()
 	# One raised so that its bottom rim is just above the middle of the ball, over a thin floor.
 	game.course.add_piece({"id": "deck", "type": "box", "size": [12, 0.1, 30], "at": [80, 3, -100]})
 	var lowest := 9.0
@@ -324,6 +325,44 @@ func _bumper() -> void:
 	game.course.remove_piece("high")
 	game.course.remove_piece("deck")
 	_check("a bumper's bottom rim doesn't fire the ball into the floor", lowest > 3.1 and down > -9.0, [lowest, down])
+
+
+## Whatever the angle and speed, the ball leaves a bumper as fast as it came.
+func _no_speed_lost() -> void:
+	var worst := 9.0
+	for type: String in ["bumper", "mushroom"]:
+		game.course.add_piece({"id": "kick", "type": type, "at": [80, 0.6 if type == "bumper" else 0.5, -105]})
+		await _ticks(5)
+		for speed: float in [5.0, 10.0, 25.0, 50.0]:
+			for off: float in [0.0, 0.3, 0.6, 0.85]:
+				game.ball.place(Vector3(80 + off, Ball.RADIUS + 0.01, -101))
+				await _ticks(30)
+				game.ball.launch(Vector3(0, 0, -speed), speed)
+				var came := speed
+				for i in 300:
+					await get_tree().physics_frame
+					if game.ball._bumps > 0:
+						break
+					came = game.ball.linear_velocity.length()
+				await _ticks(24)
+				# A little goes on rolling, or on climbing off a mushroom.
+				var lost := 1.9 * 0.2 + (12.0 * 0.2 if type == "mushroom" else 0.0)
+				var left := (game.ball.linear_velocity.length() + lost) / came
+				if left < worst or game.ball._bumps == 0:
+					worst = minf(worst, left if game.ball._bumps > 0 else 0.0)
+					print("      %s at %.0f, %.2f off the middle: came at %.1f, left at %.1f" % [type, speed, off, came, game.ball.linear_velocity.length()])
+		game.course.remove_piece("kick")
+	_check("bumpers never slow the ball down", worst > 0.97, worst)
+	# Boxed in by four of them, it still has to come to rest.
+	for each: Array in [["n", 80, -108], ["s", 80, -102], ["e", 83, -105], ["w", 77, -105]]:
+		game.course.add_piece({"id": "trap-" + each[0], "type": "bumper", "radius": 2.0, "height": 30.0, "at": [each[1], 15.0, each[2]]})
+	game.ball.place(Vector3(80, 0.2, -105))
+	await _ticks(30)
+	game.ball.launch(Vector3(3, 0, -30), 30.0)
+	var rested := await _until(func() -> bool: return game.ball.settled, 40.0)
+	_check("and a ball trapped between them stops in the end", rested and game.ball._bumps > 10, game.ball._bumps)
+	for each: String in ["n", "s", "e", "w"]:
+		game.course.remove_piece("trap-" + each)
 
 
 func _cannon() -> void:

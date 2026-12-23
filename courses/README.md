@@ -51,7 +51,7 @@ Every piece has an `id`, a `type` and `at`: `[x, y, z]` of its middle unless it 
 | `light` | `range`, `energy`, `color` |
 | `crate`, `barrel` | Always 1.2 m. Barrels explode |
 | `crystal` | Stays put until something smashes it: `color` |
-| `bumper` | `radius`, `height`. Flat on top, so it kicks a falling ball straight up |
+| `bumper` | `radius`, `height`. Never slows the ball down: it leaves at least as fast as it came. Flat on top, so it kicks a falling ball straight up |
 | `mushroom` | A round bumper, which kicks sideways too: `radius`, `color` |
 | `thruster` | `size` of the area it covers, and `push`, a direction and strength (gravity is 12) |
 | `cannon` | `turn` points it. `power` multiplies the slider setting |
