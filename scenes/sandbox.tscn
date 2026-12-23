@@ -4,3 +4,4 @@
 
 [node name="Sandbox" type="Node3D"]
 script = ExtResource("1")
+start_in_menu = true

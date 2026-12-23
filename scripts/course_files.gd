@@ -70,6 +70,15 @@ func names() -> PackedStringArray:
 	return found
 
 
+## What each course calls itself, for the menu. Empty if its file is broken.
+func titles() -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for file in names():
+		var data := _understand(FileAccess.get_file_as_string(folder.path_join(file + ".json")))
+		found.append({"file": file, "title": "" if data.is_empty() else str(data.get("name", file.capitalize()))})
+	return found
+
+
 func path() -> String:
 	return folder.path_join(current + ".json")
 

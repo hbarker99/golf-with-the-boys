@@ -18,6 +18,12 @@ const PAD := {
 	"editor": JOY_BUTTON_RIGHT_STICK,
 }
 
+## Godot's own menu actions know the D-pad and stick, but not these.
+const MENU_PAD := {
+	"ui_accept": JOY_BUTTON_A,
+	"ui_cancel": JOY_BUTTON_B,
+}
+
 const KEYS := {
 	"hit": KEY_SPACE,
 	"free_shot": KEY_R,
@@ -72,10 +78,11 @@ static func setup() -> void:
 	for action in PAD.keys() + KEYS.keys() + STICKS.keys():
 		if not InputMap.has_action(action):
 			InputMap.add_action(action, 0.18)
-	for action in PAD:
+	var buttons := PAD.merged(MENU_PAD)
+	for action in buttons:
 		var button := InputEventJoypadButton.new()
 		button.device = -1
-		button.button_index = PAD[action]
+		button.button_index = buttons[action]
 		InputMap.action_add_event(action, button)
 	for action in KEYS:
 		var key := InputEventKey.new()

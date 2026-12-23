@@ -3,7 +3,7 @@ extends CanvasLayer
 ## Power slider, shot numbers, button help and the live tuning panel.
 
 signal restart_pressed
-signal course_picked(course_name: String)
+signal menu_pressed
 
 const INK := Color("22262d")
 const PAPER := Color("f3f1ea")
@@ -19,7 +19,6 @@ var _toast: Label
 var _toast_left := 0.0
 var _news: Label
 var _restart: Button
-var _courses: HBoxContainer
 var _sliders := {}
 var _first: Control
 
@@ -104,14 +103,8 @@ func offer_restart() -> void:
 	set_news("New version ready. Press F5, or pick \"Restart\" in the menu.")
 
 
-func set_courses(names: PackedStringArray, current: String) -> void:
-	for old in _courses.get_children():
-		_courses.remove_child(old)
-		old.queue_free()
-	_courses.visible = names.size() > 1
-	for each in names:
-		var made := _button(_courses, each.capitalize(), func() -> void: course_picked.emit(each))
-		made.disabled = each == current
+func restart_waiting() -> bool:
+	return _restart.visible
 
 
 func panel_open() -> bool:
@@ -178,8 +171,7 @@ func _build_panel(root: Control) -> void:
 	hint.text = "Up and down to choose, left and right to change.\nX or Enter hits the same shot again."
 	hint.add_theme_color_override("font_color", Color(PAPER, 0.7))
 	column.add_child(hint)
-	_courses = HBoxContainer.new()
-	column.add_child(_courses)
+	_button(column, "Main menu", func() -> void: menu_pressed.emit())
 	_restart = _button(column, "Restart into the new version", func() -> void: restart_pressed.emit())
 	_restart.visible = false
 	for spec in Tuning.SPECS:

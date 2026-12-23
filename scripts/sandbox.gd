@@ -29,6 +29,9 @@ var editor: Editor
 var notes: NoteMode
 var camera: ChaseCamera
 var hud: Hud
+var menu: MainMenu
+## The game itself opens on the menu. Tests go straight to the course.
+@export var start_in_menu := false
 var sounds: Sounds
 
 var _arrow: Node3D
@@ -93,15 +96,40 @@ func _ready() -> void:
 	files.problem.connect(_on_problem)
 	files.new_version.connect(hud.offer_restart)
 	hud.restart_pressed.connect(restart)
-	hud.course_picked.connect(_open_course)
-	hud.set_courses(files.names(), files.current)
+	hud.menu_pressed.connect(open_menu)
+	menu = MainMenu.new()
+	add_child(menu)
+	menu.course_picked.connect(_open_course)
+	menu.closed.connect(_leave_menu)
+	menu.restart_pressed.connect(restart)
+	menu.quit_pressed.connect(func() -> void: get_tree().quit())
 	Tuning.changed.connect(_apply_gravity)
 	_apply_gravity()
 	go_to_spot(0)
 	camera.snap_to(ball.global_position)
 	if not _resume():
-		hud.toast("%s. Go and break something." % course.data.get("name", "Sandbox"), 3.0)
+		if start_in_menu:
+			open_menu(false)
+		else:
+			_welcome()
 	files.write_log("Opened version %s" % ProjectSettings.get_setting("application/config/version"))
+
+
+func _welcome() -> void:
+	hud.toast("%s. Go and break something." % course.data.get("name", "Sandbox"), 3.0)
+
+
+## `playing` is whether there is a game to go back to.
+func open_menu(playing := true) -> void:
+	if hud.panel_open():
+		hud.toggle_panel()
+	hud.visible = false
+	menu.set_pad(_using_pad)
+	menu.open(files.titles(), files.current, playing, hud.restart_waiting())
+
+
+func _leave_menu() -> void:
+	hud.visible = true
 
 
 func _light() -> void:
@@ -246,7 +274,11 @@ func _on_problem(text: String) -> void:
 
 
 func _open_course(course_name: String) -> void:
+	_leave_menu()
 	files.open_course(course_name)
+	state = State.AIMING
+	camera.orbit = 0.0
+	_last_numbers = ""
 	_build_world()
 	_apply_gravity()
 	for each in _extras:
@@ -255,7 +287,7 @@ func _open_course(course_name: String) -> void:
 	_extras.clear()
 	go_to_spot(0)
 	camera.snap_to(ball.global_position)
-	hud.set_courses(files.names(), files.current)
+	_welcome()
 
 
 ## Leaves the ball alone unless the change buried it or took away the ground.
@@ -601,14 +633,22 @@ func _input(event: InputEvent) -> void:
 		_using_pad = false
 	if event.is_action_pressed("restart") and not event.is_echo():
 		restart()
+	elif menu.active:
+		return
 	elif event.is_action_pressed("note") and not hud.panel_open():
 		notes.open()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("editor") and not hud.panel_open():
 		toggle_editor()
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("leave") and editor.active:
-		toggle_editor()
+	elif event.is_action_pressed("leave"):
+		if editor.active:
+			toggle_editor()
+		elif hud.panel_open():
+			hud.toggle_panel()
+		else:
+			open_menu()
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("tuning") and not editor.active:
 		hud.toggle_panel()
 		get_viewport().set_input_as_handled()
@@ -667,6 +707,9 @@ func using_pad() -> bool:
 
 
 func _process(delta: float) -> void:
+	if menu.active:
+		_show_off(delta)
+		return
 	if editor.active:
 		editor.run(delta)
 	if editor.active:
@@ -709,6 +752,16 @@ func _process(delta: float) -> void:
 	camera.yaw = aim_yaw
 	camera.follow(ball.global_position, ball.up, delta)
 	_show()
+
+
+## Behind the menu the course carries on, with the camera drifting to and fro.
+func _show_off(delta: float) -> void:
+	_arrow.visible = false
+	menu.set_pad(_using_pad)
+	camera.yaw = aim_yaw + 20.0 * sin(Time.get_ticks_msec() * 0.00025)
+	camera.follow(ball.global_position, ball.up, delta)
+	_mouse_look = Vector2.ZERO
+	_mouse_zoom = 0.0
 
 
 func _buttons() -> void:
@@ -789,8 +842,8 @@ func _help_text() -> String:
 	var both := course.has_club("wedge") and course.has_club("putter")
 	var aiming := "aim and loft" if course.has_club("wedge") else "aim"
 	if _using_pad:
-		return "Left stick left/right  power\nRight stick  %s (hold LB for fine)\nA  hit\n%sB  retake the last shot\nY  move the ball\nRB  drop an extra ball\nLeft stick click  draw or pin\nRight stick click  editor\nD-pad  look around\nLT/RT  zoom\nMenu  tuning sliders\nView  rebuild everything" % [aiming, "X  swap club\n" if both else ""]
-	return "A/D  power\nArrow keys  %s (hold Shift for fine)\nSpace  hit\n%sR  retake the last shot\nF  move the ball\nB  drop an extra ball\nN  draw or pin\nV  editor\nRight mouse, wheel  look around\nTab  tuning sliders\nBackspace  rebuild everything\nF11  full screen" % [aiming, "C  swap club\n" if both else ""]
+		return "Left stick left/right  power\nRight stick  %s (hold LB for fine)\nA  hit\n%sB  retake the last shot\nY  move the ball\nRB  drop an extra ball\nLeft stick click  draw or pin\nRight stick click  editor\nD-pad  look around\nLT/RT  zoom\nMenu  main menu and sliders\nView  rebuild everything" % [aiming, "X  swap club\n" if both else ""]
+	return "A/D  power\nArrow keys  %s (hold Shift for fine)\nSpace  hit\n%sR  retake the last shot\nF  move the ball\nB  drop an extra ball\nN  draw or pin\nV  editor\nRight mouse, wheel  look around\nTab  tuning sliders\nEsc  main menu\nBackspace  rebuild everything\nF11  full screen" % [aiming, "C  swap club\n" if both else ""]
 
 
 func _loudness(at: Vector3) -> float:
