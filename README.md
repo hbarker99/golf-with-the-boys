@@ -12,6 +12,8 @@ Otherwise, open the folder in Godot 4.8 and press F5. An Xbox pad works straight
 
 The game opens on a menu of every course in `courses/`. Press Esc to get back to it, or Menu and then "Main menu" on the pad.
 
+Every hole gives you 2:30 of thinking time, which only runs while you are deciding on a shot. After that you have 5 seconds a shot. Miss that and the hole is over, with 15 strokes added. The menu switches it off.
+
 While you play:
 
 - **Editor:** click the right stick (or V) to fly around, and pick up, copy, turn and remove pieces.
@@ -42,6 +44,7 @@ Press Menu (or Tab) for the tuning sliders. "Save and copy" keeps your settings 
 godot --headless --fixed-fps 120 res://tests/tests.tscn
 godot --headless --fixed-fps 120 res://tests/tools.tscn -- --courses=/tmp/golf/courses
 godot --headless --fixed-fps 120 res://tests/menu.tscn -- --courses=/tmp/golf-menu/courses
+godot --headless --fixed-fps 120 res://tests/clock.tscn -- --courses=/tmp/golf-clock/courses
 godot --headless --fixed-fps 120 res://tests/dungeon.tscn
 godot --headless --fixed-fps 120 res://tests/routes.tscn   # how often each route ends in the lava
 ```

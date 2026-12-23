@@ -12,6 +12,7 @@ One `.json` file per course. The game reads it again within half a second of it 
 | `area` | `[x, z, width, depth]` of the floor, seen from above. Balls further than 8 m outside are lost |
 | `lost_below` | Balls below this height are lost |
 | `clubs` | Such as `["putter"]`. Both clubs if left out |
+| `clock` | `false` for no shot clock on this course. Otherwise you get 2:30 of thinking time for the hole, then 5 seconds a shot, and 15 extra strokes if you miss that |
 | `lost_above` | The same for balls that fall up. 300 if left out |
 | `sky` | Leave out for plain daylight. Colors `top`, `horizon`, `bottom`, `sun`, `ambient`, and `sun_energy`, `ambient_energy`, `sun_turn`, `shadows` (how far they reach) |
 | `spots` | Places to start from: `[name, [x, y, z], direction in degrees]`. The first one is the tee |

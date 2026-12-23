@@ -6,6 +6,7 @@ signal course_picked(course_name: String)
 signal closed
 signal restart_pressed
 signal quit_pressed
+signal clock_switched(on: bool)
 
 const HIGHLIGHT := Color("f0b429")
 const WIDTH := 460.0
@@ -61,7 +62,7 @@ func _ready() -> void:
 
 ## Each course is {"file", "title"}, with an empty title if its file is broken.
 ## `playing` offers a way back to the game you left.
-func open(courses: Array[Dictionary], current: String, playing: bool, new_version: bool) -> void:
+func open(courses: Array[Dictionary], current: String, playing: bool, new_version: bool, clock_on: bool) -> void:
 	active = true
 	visible = true
 	_playing = playing
@@ -85,8 +86,17 @@ func open(courses: Array[Dictionary], current: String, playing: bool, new_versio
 			course_picked.emit(file))
 		if first == null or (not playing and file == current):
 			first = made
+	var clock := _add(_clock_text(clock_on), Callable())
+	clock.pressed.connect(func() -> void:
+		var on := clock.text != _clock_text(true)
+		clock.text = _clock_text(on)
+		clock_switched.emit(on))
 	var quit := _add("Quit", func() -> void: quit_pressed.emit())
 	(first if first else quit).grab_focus()
+
+
+func _clock_text(on: bool) -> String:
+	return "Shot clock: %s" % ("on" if on else "off")
 
 
 func close() -> void:

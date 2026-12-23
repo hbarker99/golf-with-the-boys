@@ -14,6 +14,14 @@ const EXTRA_COLORS: Array[Color] = [
 	Color("f0b429"), Color("6fa3d6"), Color("ee6fa8"), Color("7cc48a"), Color("a98be0")]
 ## Remembers where you were while the game restarts into a new version.
 const RESUME_PATH := "user://resume.json"
+const OPTIONS_PATH := "user://options.json"
+## How long you get to think on one hole, in seconds, added up over all your shots.
+const THINKING_TIME := 150.0
+const HURRY := 10.0
+## Once that is gone you get this long for each shot. Miss it, and the hole is over
+## for you with some extra strokes.
+const PANIC_TIME := 5.0
+const TOO_SLOW := 15
 
 var state := State.AIMING
 var club := Club.WEDGE
@@ -22,6 +30,13 @@ var slider := 0.0
 var aim_yaw := 0.0
 var loft := 45.0
 var shots := 0
+## Seconds spent deciding on shots since the tee.
+var thought := 0.0
+## Whether there is a limit on that. The main menu switches it.
+var clock_on := true
+## What is left of the few seconds for this shot, once the thinking time has gone.
+var panic := PANIC_TIME
+var timed_out := false
 var ball: Ball
 var course: Course
 var files: CourseFiles
@@ -70,6 +85,7 @@ func _ready() -> void:
 	files = CourseFiles.new()
 	add_child(files)
 	files.setup()
+	_load_options()
 	_build_world()
 	ball = _new_ball(Color("fbfaf5"))
 	ball.impacted.connect(_on_impact)
@@ -101,6 +117,7 @@ func _ready() -> void:
 	add_child(menu)
 	menu.course_picked.connect(_open_course)
 	menu.closed.connect(_leave_menu)
+	menu.clock_switched.connect(_switch_clock)
 	menu.restart_pressed.connect(restart)
 	menu.quit_pressed.connect(func() -> void: get_tree().quit())
 	Tuning.changed.connect(_apply_gravity)
@@ -125,7 +142,7 @@ func open_menu(playing := true) -> void:
 		hud.toggle_panel()
 	hud.visible = false
 	menu.set_pad(_using_pad)
-	menu.open(files.titles(), files.current, playing, hud.restart_waiting())
+	menu.open(files.titles(), files.current, playing, hud.restart_waiting(), clock_on)
 
 
 func _leave_menu() -> void:
@@ -379,7 +396,7 @@ func restart() -> void:
 		var at := ball.global_position
 		file.store_string(JSON.stringify({
 			"course": files.current, "when": Time.get_unix_time_from_system(), "at": [at.x, at.y, at.z],
-			"upside_down": ball.up.y < 0.0, "yaw": aim_yaw, "loft": loft, "club": club, "shots": shots}))
+			"upside_down": ball.up.y < 0.0, "yaw": aim_yaw, "loft": loft, "club": club, "shots": shots, "thought": thought, "timed_out": timed_out}))
 		file.close()
 	OS.set_restart_on_exit(true, OS.get_cmdline_args())
 	get_tree().quit()
@@ -400,6 +417,10 @@ func _resume() -> bool:
 	_check_club()
 	ball.place(Piece.to_vector(saved.at, course.spot(0).at), Vector3.DOWN if saved.upside_down else Vector3.UP)
 	shots = int(saved.shots)
+	thought = float(saved.get("thought", 0.0))
+	timed_out = saved.get("timed_out", false)
+	if timed_out:
+		state = State.HOLED
 	camera.snap_to(ball.global_position)
 	hud.toast("New version. Carry on.", 2.0)
 	return true
@@ -432,6 +453,7 @@ func hit_ball() -> void:
 		"at": ball.global_position, "up": ball.up, "yaw": aim_yaw,
 		"loft": loft, "slider": slider, "club": club, "shots": shots}
 	_lost_since_hit = false
+	panic = PANIC_TIME
 	var under := _ground_below(ball.global_position, ball.up, 1.0)
 	if not under.is_empty() and not under.collider is Contraptions.Blinker and not under.collider is AnimatableBody3D:
 		_firm = _before
@@ -459,6 +481,8 @@ func retake() -> void:
 	slider = 0.0
 	club = _before.club
 	shots = _before.shots
+	panic = PANIC_TIME
+	timed_out = false
 	ball.place(_before.at, _before.up)
 	state = State.AIMING
 
@@ -491,7 +515,9 @@ func _lost_ball(which: Ball, why := "Gone. One stroke penalty.") -> void:
 		return
 	# If the place you hit from has gone too, go back to one that is still there.
 	var back := _firm if _lost_since_hit or _before.is_empty() else _before
-	if _lost_since_hit:
+	if timed_out:
+		pass
+	elif _lost_since_hit:
 		hud.toast("Gone again. That one's free.")
 	else:
 		shots += 1
@@ -501,7 +527,8 @@ func _lost_ball(which: Ball, why := "Gone. One stroke penalty.") -> void:
 		ball.place(course.spot(0).at)
 	else:
 		ball.place(back.at, back.up)
-	state = State.AIMING
+	if not timed_out:
+		state = State.AIMING
 
 
 func _on_burned(which: Ball) -> void:
@@ -550,6 +577,79 @@ func add_extra_ball() -> void:
 	_extras.append(extra)
 
 
+# --- The shot clock ------------------------------------------------------
+
+## Some courses, such as the sandbox, never have one.
+func has_clock() -> bool:
+	return clock_on and course.data.get("clock", true)
+
+
+## Only true while it is up to you: not while anything is still rolling, and not
+## in the menu, the sliders or the editor. Drawing a note stops the whole game.
+func thinking() -> bool:
+	return (has_clock() and state == State.AIMING and ball.settled
+		and not menu.active and not editor.active and not hud.panel_open())
+
+
+func time_left() -> float:
+	return maxf(0.0, THINKING_TIME - thought)
+
+
+func _run_clock(delta: float) -> void:
+	if not thinking():
+		return
+	if time_left() <= 0.0:
+		_run_panic(delta)
+		return
+	var before := ceili(time_left())
+	thought += delta
+	var now := ceili(time_left())
+	if now != before and now <= HURRY:
+		sounds.play("tick", 0.8, 0.7 if now > 0 else 0.4)
+	if now == 0:
+		_out_of_time()
+
+
+func _out_of_time() -> void:
+	panic = PANIC_TIME
+	hud.toast("Out of time. %d seconds a shot from here." % int(PANIC_TIME), 3.0)
+
+
+func _run_panic(delta: float) -> void:
+	var before := ceili(panic)
+	panic = maxf(0.0, panic - delta)
+	if ceili(panic) != before:
+		sounds.play("tick", 1.0, 1.0 + 0.15 * (PANIC_TIME - panic))
+		_rumble(0.3, 0.08)
+	if panic == 0.0:
+		_too_slow()
+
+
+func _too_slow() -> void:
+	timed_out = true
+	state = State.HOLED
+	slider = 0.0
+	shots += TOO_SLOW
+	sounds.play("lost", 1.0)
+	_rumble(0.8, 0.5)
+	hud.toast("Too slow. Plus %d, and that's your hole over on %d." % [TOO_SLOW, shots], 6.0)
+
+
+func _switch_clock(on: bool) -> void:
+	clock_on = on
+	var file := FileAccess.open(OPTIONS_PATH, FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify({"clock": on}))
+
+
+func _load_options() -> void:
+	if not FileAccess.file_exists(OPTIONS_PATH):
+		return
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(OPTIONS_PATH))
+	if saved is Dictionary and saved.get("clock") is bool:
+		clock_on = saved.clock
+
+
 # --- Moving the ball -----------------------------------------------------
 
 func go_to_spot(index: int) -> void:
@@ -581,6 +681,9 @@ func _start_placing() -> void:
 func _drop_ball(at: Vector3) -> void:
 	ball.place(at + Vector3.UP * 0.1)
 	shots = 0
+	thought = 0.0
+	panic = PANIC_TIME
+	timed_out = false
 	slider = 0.0
 	_before = {}
 	_firm = {"at": at + Vector3.UP * 0.1, "up": Vector3.UP}
@@ -669,6 +772,7 @@ func _on_button() -> bool:
 
 func _physics_process(delta: float) -> void:
 	_bounce_quiet -= delta
+	_run_clock(delta)
 	if state == State.ROLLING:
 		_time += delta
 		_peak = maxf(_peak, (ball.global_position - _from).dot(ball.up))
@@ -831,6 +935,8 @@ func _show() -> void:
 			else:
 				hud.set_shot("Putter   flat")
 	hud.set_numbers("Shots: %d\n%s" % [shots, _last_numbers])
+	hud.set_clock(time_left() if has_clock() else -1.0, thinking())
+	hud.set_panic(ceili(panic) if thinking() and time_left() <= 0.0 else 0)
 	hud.set_help(_help_text())
 
 

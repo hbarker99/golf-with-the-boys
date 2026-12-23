@@ -15,6 +15,8 @@ var crosshair: Label
 var _shot: Label
 var _numbers: Label
 var _help: Label
+var _clock: Label
+var _panic: Label
 var _toast: Label
 var _toast_left := 0.0
 var _news: Label
@@ -59,6 +61,12 @@ func _ready() -> void:
 	_help.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_help.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_anchor(_help, 0.0, 1.0, Rect2(28, -400, 430, 374))
+	_clock = _text(root, 44, HORIZONTAL_ALIGNMENT_RIGHT)
+	_anchor(_clock, 1.0, 0.0, Rect2(-268, 14, 240, 60))
+	_panic = _text(root, 150, HORIZONTAL_ALIGNMENT_CENTER)
+	_anchor(_panic, 0.5, 0.0, Rect2(-200, 190, 400, 200))
+	_panic.modulate = HEAT[3]
+	_panic.visible = false
 	_toast = _text(root, 40, HORIZONTAL_ALIGNMENT_CENTER)
 	_anchor(_toast, 0.5, 0.0, Rect2(-600, 120, 1200, 120))
 	crosshair = _text(root, 34, HORIZONTAL_ALIGNMENT_CENTER)
@@ -86,6 +94,21 @@ func set_numbers(text: String) -> void:
 
 func set_help(text: String) -> void:
 	_help.text = text
+
+
+## Thinking time left, in seconds. Below zero hides it. It fades while it isn't running.
+func set_clock(left: float, running: bool) -> void:
+	_clock.visible = left >= 0.0 and not panel.visible
+	var seconds := ceili(left)
+	_clock.text = "%d:%02d" % [seconds / 60, seconds % 60]
+	_clock.modulate = PAPER if seconds > 30 else (HEAT[1] if seconds > 10 else HEAT[3])
+	_clock.modulate.a = 1.0 if running or seconds == 0 else 0.45
+
+
+## The last few seconds for one shot, in the middle of the screen. 0 hides it.
+func set_panic(seconds: int) -> void:
+	_panic.visible = seconds > 0
+	_panic.text = str(seconds)
 
 
 func toast(text: String, seconds := 2.2) -> void:
