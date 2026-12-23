@@ -6,7 +6,9 @@ extends Node3D
 ## first, so a quick ball rides round the outside of a bend. In between it does
 ## both. `radius` is how wide the curl is, `sweep` how far round it goes in degrees
 ## (past 90 it leans in over the lane) and `rail` how high the rails are.
-## `sections` paints it: [first, last, floor color, rail color].
+## `gaps` leaves out a bit of rail: [first, last, side]. Side 1 is right of the way you
+## travel, -1 is left. `sections` paints it: [first, last, floor color, rail color]. With `scenery` it is only
+## something to look at, for the lanes of the other holes on the pier.
 
 const FACETS := 8
 const RAIL_WIDE := 0.35
@@ -18,6 +20,7 @@ var _radius := 1.6
 var _sweep := deg_to_rad(80.0)
 var _rail := 0.5
 var _thick := 0.35
+var _gaps: Array = []
 
 
 func setup(piece: Piece) -> void:
@@ -26,6 +29,7 @@ func setup(piece: Piece) -> void:
 	_sweep = deg_to_rad(piece.number("sweep", 80.0))
 	_rail = piece.number("rail", 0.5)
 	_thick = piece.number("thick", 0.35)
+	_gaps = piece.data.get("gaps", [])
 	var body := StaticBody3D.new()
 	add_child(body)
 	var faces := PackedVector3Array()
@@ -45,21 +49,26 @@ func setup(piece: Piece) -> void:
 						_quad(boards, _curl(i, side, k, _thick), _curl(i, side, k + 1, _thick), _curl(i + 1, side, k, _thick), _curl(i + 1, side, k + 1, _thick))
 						_block(body, [_curl(i, side, k, SUNK), _curl(i, side, k + 1, SUNK), _curl(i + 1, side, k, SUNK), _curl(i + 1, side, k + 1, SUNK),
 							_curl(i, side, k, _thick), _curl(i, side, k + 1, _thick), _curl(i + 1, side, k, _thick), _curl(i + 1, side, k + 1, _thick)])
+				if _in_gap(i, side):
+					continue
 				var near := _rail_corners(i, side)
 				var far := _rail_corners(i + 1, side)
 				for k in 4:
 					_quad(rails, near[k], near[(k + 1) % 4], far[k], far[(k + 1) % 4])
 				_block(body, near + far)
 				# The very ends of the lane, so that you can't see into a rail.
-				if i == 0:
+				if i == 0 or _in_gap(i - 1, side):
 					_quad(rails, near[0], near[1], near[3], near[2])
-				if i == _road.size() - 2:
+				if i == _road.size() - 2 or _in_gap(i + 1, side):
 					_quad(rails, far[0], far[1], far[3], far[2])
 		faces.append_array(deck)
 		faces.append_array(rails)
 		_show(deck, Color(section[2]))
 		_show(rails, Color(section[3]))
 		_show(boards, Color(section[3]).darkened(0.25))
+	if piece.data.get("scenery", false):
+		body.queue_free()
+		return
 	var shape := ConcavePolygonShape3D.new()
 	shape.backface_collision = true
 	shape.set_faces(faces)
@@ -70,6 +79,13 @@ func _bank(i: int, side: int) -> float:
 	var line: Array = _road[i]
 	var at := 4 if side < 0 else 5
 	return float(line[at]) if line.size() > at else 0.0
+
+
+func _in_gap(i: int, side: int) -> bool:
+	for gap: Array in _gaps:
+		if i >= int(gap[0]) and i < int(gap[1]) and side == int(gap[2]):
+			return true
+	return false
 
 
 func _place(i: int, across: float, up: float) -> Vector3:
