@@ -398,8 +398,10 @@
   {"id": "roof-63", "type": "box", "at": [126, 18.07, 42], "size": [27.0, 1.2, 27.01], "color": "c99a62", "scenery": true, "locked": true},
   {"id": "tower-64", "type": "box", "at": [168, 23.68, 42], "size": [29.49, 63.35, 24.99], "color": "cdb9a0", "scenery": true, "locked": true},
   {"id": "roof-64", "type": "box", "at": [168, 55.85, 42], "size": [31.09, 1.2, 26.59], "color": "c99a62", "scenery": true, "locked": true},
-  {"id": "sign-1", "type": "label", "at": [-24.0, 22.0, 2.08], "text": "NO REFUNDS", "font": 130},
+  {"id": "sign-1", "type": "label", "at": [-31, 13, 2.1], "text": "NO REFUNDS", "font": 130},
   {"id": "sign-2", "type": "label", "at": [41.91, 9.92, -7.0], "text": "Kicker: clear the concrete, or wear it", "font": 70},
-  {"id": "sign-3", "type": "label", "at": [-24.0, 21.0, -37.95], "text": "Just hammer it", "font": 70}
+  {"id": "sign-3", "type": "label", "at": [-24, 29, -38], "text": "Just hammer it. Mind the loo.", "font": 70},
+  {"id": "swinging-portaloo", "type": "script", "file": "swinging_load.gd", "color": "e8622a", "at": [-24.0, 36.15, 5.08], "length": 20, "swing": 14, "period": 4.5},
+  {"id": "jib", "type": "box", "at": [-24, 36.75, -30.46], "size": [1.4, 1.2, 79.08], "color": "e9b12f", "scenery": true, "locked": true}
  ]
 }
