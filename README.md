@@ -49,6 +49,7 @@ godot --headless --fixed-fps 120 res://tests/tools.tscn -- --courses=/tmp/golf/c
 godot --headless --fixed-fps 120 res://tests/menu.tscn -- --courses=/tmp/golf-menu/courses
 godot --headless --fixed-fps 120 res://tests/clock.tscn -- --courses=/tmp/golf-clock/courses
 godot --headless --fixed-fps 120 res://tests/round.tscn -- --courses=/tmp/golf-round/courses
+godot --headless --fixed-fps 120 res://tests/tour.tscn -- --courses=/tmp/golf-tour/courses
 godot --headless --fixed-fps 120 res://tests/dungeon.tscn
 godot --headless --fixed-fps 120 res://tests/routes.tscn   # how often each route ends in the lava
 ```

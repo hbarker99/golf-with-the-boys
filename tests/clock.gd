@@ -10,6 +10,7 @@ func _ready() -> void:
 	Tuning.reset()
 	game = Sandbox.new()
 	add_child(game)
+	game.tour.on = false
 	await _ticks(30)
 	game._open_course("sandbox")
 	_check("the clock is off for testing", not game.clock_on)

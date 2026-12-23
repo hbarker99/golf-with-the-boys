@@ -13,6 +13,7 @@ One `.json` file per course. The game reads it again within half a second of it 
 | `lost_below` | Balls below this height are lost |
 | `clubs` | Such as `["putter"]`. Both clubs if left out |
 | `clock` | `false` for no shot clock on this course. Otherwise you get 2:30 of thinking time for the hole, then 5 seconds a shot, and 15 extra strokes if you miss that |
+| `tour` | What the camera shows before you play: a list of shots, each with a `path` it flies through and where to `look` on the way, both lists of `[x, y, z]`, and `seconds`. They cut from one to the next and always end with a swoop down to the ball. Left out, the game makes some up from the spots and the flag |
 | `testing` | `true` leaves the course out of rounds |
 | `lost_above` | The same for balls that fall up. 300 if left out |
 | `sky` | Leave out for plain daylight. Colors `top`, `horizon`, `bottom`, `sun`, `ambient`, and `sun_energy`, `ambient_energy`, `sun_turn`, `shadows` (how far they reach) |

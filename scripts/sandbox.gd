@@ -48,6 +48,7 @@ var course: Course
 var files: CourseFiles
 var editor: Editor
 var notes: NoteMode
+var tour: Tour
 var camera: ChaseCamera
 var hud: Hud
 var menu: MainMenu
@@ -101,6 +102,9 @@ func _ready() -> void:
 	camera = ChaseCamera.new()
 	add_child(camera)
 	camera.make_current()
+	tour = Tour.new()
+	add_child(tour)
+	tour.finished.connect(_end_tour)
 	hud = Hud.new()
 	add_child(hud)
 	editor = Editor.new()
@@ -120,7 +124,7 @@ func _ready() -> void:
 	hud.menu_pressed.connect(open_menu)
 	menu = MainMenu.new()
 	add_child(menu)
-	menu.course_picked.connect(_open_course)
+	menu.course_picked.connect(_pick_course)
 	menu.closed.connect(_leave_menu)
 	menu.clock_switched.connect(_switch_clock)
 	menu.round_picked.connect(start_round)
@@ -144,6 +148,7 @@ func _welcome() -> void:
 
 ## `playing` is whether there is a game to go back to.
 func open_menu(playing := true) -> void:
+	tour.stop()
 	if hud.panel_open():
 		hud.toggle_panel()
 	hud.visible = false
@@ -152,6 +157,7 @@ func open_menu(playing := true) -> void:
 
 
 func _leave_menu() -> void:
+	tour.stop()
 	hud.visible = true
 
 
@@ -314,6 +320,31 @@ func _open_course(course_name: String) -> void:
 	go_to_spot(0)
 	camera.snap_to(ball.global_position)
 	_welcome()
+
+
+## From the menu, a course shows itself off first.
+func _pick_course(course_name: String) -> void:
+	_open_course(course_name)
+	start_tour()
+
+
+## Flies round the course before handing over. Nothing else happens until it ends.
+func start_tour(small := "") -> void:
+	if not tour.on:
+		_end_tour()
+		return
+	_arrow.visible = false
+	_marker.visible = false
+	hud.visible = false
+	camera.yaw = aim_yaw
+	camera.follow(ball.global_position, ball.up, 1.0)
+	tour.start(course, camera, small)
+
+
+func _end_tour() -> void:
+	hud.visible = true
+	if not game_round:
+		_welcome()
 
 
 func rebuild_course() -> void:
@@ -668,7 +699,7 @@ func has_clock() -> bool:
 ## in the menu, the sliders or the editor. Drawing a note stops the whole game.
 func thinking() -> bool:
 	return (has_clock() and state == State.AIMING and ball.settled
-		and not menu.active and not editor.active and not hud.panel_open())
+		and not menu.active and not editor.active and not hud.panel_open() and not tour.active)
 
 
 func time_left() -> float:
@@ -828,6 +859,12 @@ func _input(event: InputEvent) -> void:
 		restart()
 	elif menu.active:
 		return
+	elif tour.active:
+		var pressed := (event is InputEventJoypadButton or event is InputEventKey or event is InputEventMouseButton) \
+			and event.is_pressed() and not event.is_echo()
+		if pressed and not (event is InputEventKey and event.physical_keycode == KEY_F11):
+			tour.skip()
+			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("note") and not hud.panel_open():
 		notes.open()
 		get_viewport().set_input_as_handled()
@@ -909,6 +946,12 @@ func using_pad() -> bool:
 func _process(delta: float) -> void:
 	if menu.active:
 		_show_off(delta)
+		return
+	if tour.active:
+		_mouse_look = Vector2.ZERO
+		_mouse_zoom = 0.0
+		camera.follow(ball.global_position, ball.up, delta)
+		tour.run(delta, _using_pad)
 		return
 	if editor.active:
 		editor.run(delta)

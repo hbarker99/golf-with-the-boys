@@ -125,8 +125,8 @@ func next_hole() -> void:
 		if not is_inside_tree():
 			return
 	_tee_off()
-	game.hud.toast("Hole %d of %d: %s" % [hole + 1, holes.size(), game.course.data.get("name", "")], 3.0)
 	_give_turn(now, false)
+	game.start_tour("Hole %d of %d" % [hole + 1, holes.size()])
 
 
 func _new_ball(player: Player) -> void:

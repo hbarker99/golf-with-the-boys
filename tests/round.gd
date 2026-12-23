@@ -36,6 +36,7 @@ func _ready() -> void:
 	Tuning.reset()
 	game = load("res://scenes/sandbox.tscn").instantiate()
 	add_child(game)
+	game.tour.on = false
 	await _ticks(60)
 	seed(5)
 	await _setting_up()
