@@ -1,4 +1,5 @@
 """Makes the dragon graveyard's models. Run with Blender's Python: python graveyard.py OUT_FOLDER
+Add names, such as fang rib, to make only those.
 Everything is written in the game's own axes: x right, y up, z towards you."""
 import bpy, bmesh, math, sys, random
 from mathutils import Vector, Matrix
@@ -138,14 +139,16 @@ def curve(points, count):
     return out + [tuple(points[-1])]
 
 
-def dragon():
-    """Sits on its plinth. The middle of the plinth's top is 0, 0, 0."""
+def dragon(perched=False):
+    """Sits on its plinth. The middle of the plinth's top is 0, 0, 0.
+    The perched one holds its head higher and squeezes in beside the tower on its left."""
     m = Model()
+    lift = 2.5 if perched else 0
     skin = lambda at, n: CREAM if n.z > .62 and abs(at.x) < 1.9 else (DEEP if n.y < -.3 else GREEN)
     # From the hips up through the chest and down the bent neck to the head.
     spine = curve([(0, 1.2, -4.6, 1.6), (0, 2.4, -3.2, 2.9), (0, 4.6, -2.3, 2.9), (0, 6.8, -2.6, 2.1),
-                   (0, 9.0, -3.2, 1.45), (0, 10.6, -2.4, 1.2), (0, 10.5, -.7, 1.1), (0, 8.6, .5, 1.1),
-                   (0, 6.2, .9, 1.15), (0, 4.3, .9, 1.2)], 3)
+                   (0, 9.0, -3.2, 1.45), (0, 10.6, -2.4, 1.2), (0, 10.5, -.7, 1.1), (0, 8.6 + lift * .6, .5, 1.1),
+                   (0, 6.2 + lift, .9, 1.15), (0, 4.3 + lift, .9, 1.2)], 3)
     m.tube(spine, 9, skin, spin=.25)
     # Spines all the way down its back.
     for i in range(2, len(spine) - 3, 2):
@@ -171,9 +174,17 @@ def dragon():
         for x, z in ((4.0, 1.9), (2.5, 2.8)):
             for k in (-.45, 0, .45):
                 m.spike((s * x + k, .45, z + .2), (s * x + k * 1.6, .08, z + 1.3), .24, CLAW)
-        # Wings: an arm, three long fingers and the skin between them.
+
+    def wing(s):
+        # An arm, three long fingers and the skin between them.
         root, elbow = Vector((s * 1.6, 6.4, -3.6)), Vector((s * 5.6, 11.6, -4.6))
         tips = [Vector((s * 15.4, 14.6, -5.2)), Vector((s * 15.2, 9.2, -4.6)), Vector((s * 11.2, 5.2, -4.2)), Vector((s * 5.2, 4.2, -3.9))]
+        if perched:
+            root, elbow, tips = [p + Vector((2.4, 0, 0)) for p in (root, elbow)] + [[t + Vector((2.4, 0, 0)) for t in tips]]
+            if s < 0:
+                # Folded up beside the tower.
+                root, elbow = Vector((.8, 6.4, -3.6)), Vector((-.6, 12.8, -2.6))
+                tips = [Vector((-.2, 21.5, -5.5)), Vector((0, 17.0, -9.0)), Vector((.2, 11.5, -9.5)), Vector((.6, 5.5, -6.0))]
         m.tube([(*root, .85), (*elbow, .5)], 6, DEEP)
         for t in tips[:3]:
             mid = elbow.lerp(t, .5) + Vector((0, .5, -.5))
@@ -188,10 +199,15 @@ def dragon():
             m.face([ma, scoop, mb], dark); m.face([mb, scoop, b], RED)
         m.face([elbow, tips[3], root], RED)
     m.mirror(side)
-    m.save('dragon')
+    if perched:
+        for v in m.bm.verts:
+            t = min(1, max(0, (1.5 - v.co.z) / 3.5))
+            v.co.x = v.co.x * .8 + 2.6 * t * t * (3 - 2 * t)
+    m.mirror(wing)
+    m.save('dragon-perched' if perched else 'dragon')
 
 
-def dragon_head():
+def dragon_head(asleep=False):
     """Looks towards -z, with the mouth at 0, 0, 0."""
     m = Model()
     def loft(rows, color):
@@ -207,8 +223,8 @@ def dragon_head():
     loft([(-1.5, .75, .85, .25), (-.9, 1.05, 1.25, .1), (.4, 1.1, 1.3, .1), (1.7, 1.35, 1.7, 0), (2.4, 1.9, 2.5, -.2), (4.0, 2.0, 2.5, -.6), (5.4, 1.3, 1.8, -.5)], lambda at, n: DEEP if n.y < -.4 else GREEN)
     loft([(-1.0, .65, -.95, -1.35), (.4, .95, -.75, -1.35), (2.6, 1.4, -.35, -1.4), (4.4, 1.3, -.2, -1.2)], lambda at, n: RED if n.y > .5 else CREAM)
     def side(s):
-        m.ball((s * 1.75, 1.75, 2.5), (.45, .62, .62), YELLOW, 1)
-        m.ball((s * 2.12, 1.75, 2.25), (.14, .5, .16), DARK, 1)
+        m.ball((s * 1.75, 1.75, 2.5), (.45, .62, .62), DEEP if asleep else YELLOW, 1)
+        m.ball((s * 2.12, 1.5, 2.4) if asleep else (s * 2.12, 1.75, 2.25), (.14, .1, .55) if asleep else (.14, .5, .16), DARK, 1)
         m.tube([(s * 1.0, 2.55, 1.5, .25), (s * 2.0, 2.65, 2.5, .42), (s * 2.0, 2.3, 3.6, .3)], 5, DEEP)
         m.tube(curve([(s * 1.2, 2.2, 4.2, .55), (s * 1.8, 3.5, 5.4, .42), (s * 2.0, 4.0, 7.2, .25), (s * 1.6, 5.2, 8.4, .05)], 2), 6, CLAW)
         m.ball((s * .5, 1.05, -1.3), (.24, .22, .3), DARK, 1)
@@ -221,7 +237,7 @@ def dragon_head():
     m.mirror(side)
     for k in range(4):
         m.spike((0, 1.4 + .4 * k, 1.0 + k * 1.1), (0, 2.5 + .45 * k, 1.8 + k * 1.2), .3, RED)
-    m.save('dragon-head', 3.0)
+    m.save('dragon-asleep-head' if asleep else 'dragon-head', 3.0)
 
 
 def skull():
@@ -287,5 +303,159 @@ def bones():
     m.save('bones', 1.0)
 
 
+def sleeper():
+    """A second dragon, asleep in the lava. Its tail starts at 0, 0, 0 and the lava is 9.9 below."""
+    m = Model()
+    skin = lambda at, n: CREAM if n.y < -.55 else (DEEP if n.y < -.1 else GREEN)
+    spine = curve([(2.6, .1, 0, 1.15), (.2, .2, 0, 2.6), (-4, .2, -1.4, 4.0), (-9.5, -.6, -4.6, 4.7), (-15, -2.6, -9.0, 3.6),
+                   (-18.6, -3.8, -13.6, 2.2), (-19.4, -3.6, -18.6, 1.6), (-17.4, -3.6, -23.0, 1.4), (-14.0, -4.2, -25.4, 1.3)], 3)
+    m.tube(spine, 10, skin, spin=.25)
+    for i in range(2, len(spine) - 2):
+        at = Vector(spine[i][:3]) + Vector((0, spine[i][3] * .85, 0))
+        m.spike(at, at + Vector((.9, .7 + spine[i][3] * .32, .4)), .2 + spine[i][3] * .1, RED)
+    # Haunches on both sides, and the rock its chin is on.
+    m.ball((-3.0, -2.6, 3.0), (3.4, 3.4, 2.3), GREEN)
+    m.ball((-5.6, -2.6, -5.8), (3.4, 3.4, 2.3), GREEN)
+    m.ball((-14.0, -3.4, -4.2), (2.6, 2.6, 1.9), GREEN)
+    m.ball((-11.5, -9.4, -25.6), (6.4, 4.0, 4.6), (.10, .06, .10), 2)
+    # Wings folded along its back.
+    for s, out in ((1, Vector((.55, 0, .84))), (-1, Vector((-.55, 0, -.84)))):
+        shoulder = Vector((-13.5, .6, -8.0)) + out * 2.6
+        elbow = Vector((-9.0, 5.4, -4.4)) + out * 4.6
+        m.tube([(*shoulder, .8), (*elbow, .5)], 6, DEEP)
+        last = None
+        for k, tip in enumerate(((-1.0, 3.6, 0), (-1.6, .6, -.4), (-4.4, -1.6, -1.6), (-9.0, -2.4, -4.4))):
+            t = Vector(tip) + out * (4.4 + .6 * k)
+            m.tube([(*elbow, .4), (*(elbow.lerp(t, .5) + Vector((0, .5, 0))), .28), (*t, .08)], 5, DEEP)
+            if last: m.face([elbow, last, t], RED if k % 2 else tuple(c * .78 for c in RED))
+            last = t
+        m.face([elbow, last, shoulder], RED)
+    m.save('sleeper')
+
+
+def tail():
+    """The tail that sweeps the road, along +x, 11.5 long. The same shape as the solid one in tail.gd."""
+    m = Model()
+    size = lambda x: 1.15 - .7 * x / 11.5
+    path = [(x, -(1.15 - size(x)) * .45, 0, size(x)) for x in (-1.0, 0, 1.5, 3, 4.5, 6, 7.5, 9, 10.3, 11.4)]
+    m.tube(path, 10, lambda at, n: CREAM if n.y < -.6 else GREEN)
+    for k in range(9):
+        x = .4 + k * 1.15; r = size(x); y = -(1.15 - r) * .45
+        m.spike((x, y + r * .85, 0), (x + .75, y + r + .95 - .05 * k, 0), .36 - .02 * k, RED)
+    # The blade on the end stands upright, so that nothing sticks out past the solid part.
+    for z in (-.16, .16):
+        m.face([Vector((9.6, .2, z)), Vector((10.6, 1.5, 0)), Vector((11.7, .1, 0)), Vector((10.9, -.5, z))], RED)
+    m.save('tail', 2.0)
+
+
+def face():
+    """The great skull across the bends, looking towards +z. It fills a box 21 x 24 x 6 round 0, 0, 0,
+    with a brow 25 wide, and the road is just below the middle."""
+    m = Model()
+    bm = bmesh.new(); rings = []
+    shape = [(1, .35), (.86, .8), (.5, 1), (0, 1.04), (-.5, 1), (-.86, .8), (-1, .35), (-1, -.4), (-.7, -1), (0, -1.05), (.7, -1), (1, -.4)]
+    for y, w, front, back in [(-12, 8.4, 2.0, 2.6), (-5, 9.4, 2.9, 3.0), (-1.6, 9.8, 3.2, 3.0), (2.2, 10.6, 3.5, 3.0), (4.4, 11.3, 3.7, 3.1), (8.2, 10.8, 3.6, 3.1),
+                              (9.4, 12.4, 5.2, 3.2), (11.6, 12.3, 5.2, 3.2), (13.4, 10.8, 3.8, 3.0), (15.4, 7.6, 2.2, 2.4), (16.4, 3.6, .9, 1.4)]:
+        rings.append([bm.verts.new((x * w, y, z * (front if z > 0 else back))) for x, z in shape])
+    for a, b in zip(rings, rings[1:]):
+        for k in range(12): bm.faces.new([a[k], a[(k + 1) % 12], b[(k + 1) % 12], b[k]])
+    bm.faces.new(rings[0]); bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    m.take(bm, lambda at, n: OLD if n.y < -.5 else BONE)
+    holes = Model()
+    for s in (1, -1):
+        holes.ball((s * 5.3, 6.3, 4.4), (3.3, 2.5, 3.6), DARK, 2, Matrix.Rotation(s * .22, 4, 'Z'))
+        holes.ball((s * 1.05, 3.4, 4.0), (.75, 1.7, 2.0), DARK, 2, Matrix.Rotation(s * -.25, 4, 'Z'))
+        holes.ball((s * 10.9, -1.0, 1.2), (1.5, 2.6, 1.9), DARK)
+    holes.ball((0, -1.6, 3.9), (8.2, 1.7, 1.9), DARK)
+    m.cut(holes)
+    def side(s):
+        m.tube([(s * 2.6, 4.0, 3.6, .5), (s * 6.4, 2.6, 4.0, .85), (s * 10.6, 4.0, 2.6, .7)], 6, BONE)
+        horn = curve([(s * 11.0, 11.0, 0, 2.3), (s * 16.5, 13.0, -1.2, 2.0), (s * 21.5, 18.5, -1.6, 1.5), (s * 21.8, 26.0, .4, .9), (s * 18.0, 30.5, 3.4, .1)], 4)
+        m.tube(horn, 8, lambda at, n: BONE if int((at.y + abs(at.x)) * .8) % 2 else OLD)
+        for k in range(5):
+            x = .9 + k * 1.75; big = 1.3 if k == 2 else 0
+            m.spike((s * x, .5, 3.1 - .05 * k), (s * x, -2.2 - big, 3.4 - .05 * k), .85, CLAW, 5)
+            m.spike((s * (x + .8), -3.9, 2.9), (s * (x + .8), -1.7, 3.2), .75, CLAW, 5)
+    m.mirror(side)
+    # Cracks across the forehead.
+    crack = [(-3.6, 13.6, 4.0), (-2.6, 12.0, 5.25), (-3.0, 10.9, 5.35), (-1.9, 9.6, 5.3)]
+    m.tube([(*p, .13) for p in crack], 4, DARK)
+    m.save('face', 7.0)
+
+
+def road_skull():
+    """A skull to go round, looking towards -z. The solid part is a ball of 1 and a box for the snout."""
+    m = Model()
+    m.ball((0, 0, 0), (1.0, 1.0, 1.0), BONE, 3)
+    bm = bmesh.new(); rings = []
+    for z, w, t, b in [(-.5, .62, .42, -.72), (-1.1, .58, .36, -.72), (-1.7, .52, .22, -.7), (-2.0, .4, .02, -.66)]:
+        rings.append([bm.verts.new(p) for p in ((-w * .6, t, z), (w * .6, t, z), (w, t * .4, z), (w * .95, b, z), (-w * .95, b, z), (-w, t * .4, z))])
+    for a, b in zip(rings, rings[1:]):
+        for k in range(6): bm.faces.new([a[k], a[(k + 1) % 6], b[(k + 1) % 6], b[k]])
+    bm.faces.new(rings[0]); bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    m.take(bm, BONE)
+    holes = Model()
+    for s in (1, -1):
+        holes.ball((s * .52, .3, -.86), (.33, .3, .38), DARK)
+        holes.ball((s * .17, .12, -2.0), (.1, .16, .2), DARK, 1)
+    m.cut(holes)
+    def side(s):
+        m.tube([(s * .16, .62, -.88, .1), (s * .5, .72, -.86, .14), (s * .86, .5, -.6, .12)], 5, BONE)
+        horn = curve([(s * .5, .72, .1, .24), (s * .95, 1.15, .25, .2), (s * 1.15, 1.75, .1, .13), (s * .95, 2.2, -.25, .02)], 3)
+        m.tube(horn, 6, lambda at, n: OLD if int(at.y * 9) % 2 else BONE)
+        for k in range(5):
+            z = -1.0 - k * .23
+            m.spike((s * (.56 - .03 * k), -.6, z), (s * (.56 - .03 * k), -.98, z), .1, CLAW)
+    m.mirror(side)
+    m.save('road-skull', 1.6)
+
+
+def rib():
+    """One of the ribs that stand in the road. The solid part is a post of radius 1 from -1.7 to 1.7.
+    Above that it bends out towards +z and curls back in."""
+    m = Model()
+    m.tube(curve([(0, -1.75, 0, 1.12), (0, -.6, 0, 1.0), (0, 1.7, 0, .98), (0, 4.6, 1.5, .85), (0, 8.0, 2.3, .66), (0, 11.0, 1.3, .42), (0, 12.8, -1.4, .08)], 3), 9,
+           lambda at, n: OLD if at.y < -1.1 else BONE)
+    m.save('rib', 3.0)
+
+
+def fang():
+    """A dragon's tooth, 1 high and 1 wide at the bottom, to be stretched."""
+    m = Model()
+    m.tube(curve([(0, 0, 0, .5), (0, .4, .02, .42), (0, .75, .0, .24), (0, 1.0, -.08, .02)], 2), 8, lambda at, n: OLD if at.y < .16 else CLAW)
+    m.save('fang', .6)
+
+
+def hand():
+    """A giant's hand, palm up, that makes a ramp. The solid part is a slab 3.4 x 0.5 x 10.4 round 0, 0, 0,
+    and the fingers point to -z. The arm goes down into the lava."""
+    m = Model()
+    top = .25
+    bone = lambda at, n: OLD if n.y < -.4 else BONE
+    def joints(points, r):
+        """A finger: bones with a waist between knobs, their tops level with the slab."""
+        for (x, z), (x2, z2) in zip(points, points[1:]):
+            y = top - r
+            at = lambda t, k: (x + (x2 - x) * t, y - (r - r * k) * .1, z + (z2 - z) * t, r * k)
+            m.tube([at(.02, .8), at(.1, 1.03), at(.25, .84), at(.75, .84), at(.9, 1.03), at(.98, .8)], 8, bone, 1.0, .5)
+    for k, (length, bend) in enumerate(((-4.0, .1), (-5.15, .03), (-5.2, -.03), (-4.4, -.1))):
+        x = -1.24 + k * .83
+        joints([(x * .82, 3.7), (x * .95, .9), (x + bend, -1.7), (x + bend, -3.7), (x + bend * .6, length)], .43)
+        # Fingertips curl up a little at the sides, where they can't trip the ball.
+    joints([(-1.2, 3.5), (-2.3, 2.0), (-2.75, .2), (-2.6, -1.3)], .42)
+    for x, z in ((-.9, 4.2), (0, 4.4), (.9, 4.2), (-.45, 4.9), (.5, 4.9)):
+        m.ball((x, top - .5, z), (.56, .5, .5), BONE, 1)
+    # Bits between the bones, so that there is no hole in the palm.
+    m.ball((0, -.35, 1.8), (1.45, .32, 2.6), OLD, 2)
+    for s in (1, -1):
+        m.tube([(s * .5, -.5, 4.3, .62), (s * .75, -2.2, 4.65, .42), (s * .8, -7, 5.0, .42), (s * .6, -12.5, 6.0, .6)], 7, bone)
+    m.save('hand', 3.0)
+
+
+ALL = {'dragon': dragon, 'dragon-head': dragon_head, 'skull': skull, 'vertebra': vertebra, 'bones': bones,
+       'dragon-perched': lambda: dragon(True), 'dragon-asleep-head': lambda: dragon_head(True), 'sleeper': sleeper,
+       'tail': tail, 'face': face, 'road-skull': road_skull, 'rib': rib, 'fang': fang, 'hand': hand}
 for each in list(bpy.data.objects): bpy.data.objects.remove(each)
-for build in (dragon, dragon_head, skull, vertebra, bones): build()
+for name in sys.argv[2:] or ALL: ALL[name]()
