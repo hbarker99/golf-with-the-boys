@@ -26,11 +26,12 @@ func setup(piece: Piece) -> void:
 	shape.backface_collision = true
 	shape.set_faces(faces)
 	Build.collision(body, shape)
-	_fill(body)
+	_fill(body, piece.data.get("gaps", []))
 
 
-## Solid cardboard under the floor. A thin sheet alone lets the hardest hits through.
-func _fill(body: StaticBody3D) -> void:
+## Solid cardboard under the floor and inside the walls. A thin floor lets the hardest
+## hits through, and the ball takes a hollow wall for a step and clings to it.
+func _fill(body: StaticBody3D, gaps: Array) -> void:
 	for i in range(0, _road.size() - 1, 2):
 		var points := PackedVector3Array()
 		for k: int in [i, mini(i + 2, _road.size() - 1)]:
@@ -40,6 +41,21 @@ func _fill(body: StaticBody3D) -> void:
 		var block := ConvexPolygonShape3D.new()
 		block.points = points
 		Build.collision(body, block)
+	for i in _road.size() - 1:
+		for side: float in [-1.0, 1.0]:
+			var high := minf(SOLID_UP_TO, float(_road[i][4]))
+			var next_high := minf(SOLID_UP_TO, float(_road[i + 1][4]))
+			if _in_gap(gaps, i, side) or minf(high, next_high) < 0.1:
+				continue
+			var points := PackedVector3Array()
+			for end: Array in [[i, high], [i + 1, next_high]]:
+				var wide := float(_road[end[0]][3])
+				for up: float in [-0.1, float(end[1])]:
+					points.append(_at(end[0], side * wide, up))
+					points.append(_at(end[0], side * (wide + WALL), up))
+			var block := ConvexPolygonShape3D.new()
+			block.points = points
+			Build.collision(body, block)
 
 
 ## A point `across` metres to the right of the middle and `up` metres above the floor.
