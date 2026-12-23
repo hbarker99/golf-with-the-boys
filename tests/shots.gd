@@ -18,13 +18,13 @@ func _ready() -> void:
 		await _snap("2-" + name_and_pitch[0])
 	game.go_to_spot(4)
 	game.club = Sandbox.Club.PUTTER
-	game.step = 36
+	game.slider = 0.9
 	await _wait(140)
 	game.hit_ball()
 	await _wait(110)
 	await _snap("3-smash")
 	game.go_to_spot(9)
-	game.step = 16
+	game.slider = 0.4
 	await _wait(140)
 	game.hit_ball()
 	await _wait(900)

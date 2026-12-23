@@ -13,7 +13,8 @@ const EXTRA_COLORS: Array[Color] = [
 
 var state := State.AIMING
 var club := Club.WEDGE
-var step := 25
+## Where the power slider sits, from 0 to 1. It empties after every shot.
+var slider := 0.0
 var aim_yaw := 0.0
 var loft := 45.0
 var shots := 0
@@ -29,7 +30,6 @@ var _extras: Array[Ball] = []
 var _before := {}
 var _place_at := Vector3.ZERO
 var _spot := -1
-var _hold_repeat := 0.0
 var _mouse_look := Vector2.ZERO
 var _mouse_zoom := 0.0
 var _using_pad := false
@@ -139,15 +139,15 @@ func aim_direction() -> Vector3:
 
 
 func hit_ball() -> void:
-	if step <= 0:
+	if slider <= 0.0:
 		hud.toast("Give it some power first.", 1.2)
 		return
 	_before = {
 		"at": ball.global_position, "up": ball.up, "yaw": aim_yaw,
-		"loft": loft, "step": step, "club": club, "shots": shots}
+		"loft": loft, "slider": slider, "club": club, "shots": shots}
 	shots += 1
 	var full := Tuning.value("wedge_power" if club == Club.WEDGE else "putter_power")
-	var speed := PowerCurve.speed(step, full)
+	var speed := PowerCurve.speed(slider, full)
 	_from = ball.global_position
 	_carry = -1.0
 	_peak = 0.0
@@ -156,6 +156,8 @@ func hit_ball() -> void:
 	var spin := 1.0 if club == Club.PUTTER else -Tuning.value("backspin")
 	ball.launch(aim_direction() * speed, spin)
 	state = State.ROLLING
+	slider = 0.0
+	camera.orbit = 0.0
 	sounds.play("hit", 0.3 + 0.7 * speed / full, 0.9 + 0.4 * speed / full)
 	_rumble(0.2 + 0.6 * speed / full, 0.12)
 
@@ -165,7 +167,7 @@ func retake() -> void:
 		return
 	aim_yaw = _before.yaw
 	loft = _before.loft
-	step = _before.step
+	slider = 0.0
 	club = _before.club
 	shots = _before.shots
 	ball.place(_before.at, _before.up)
@@ -175,7 +177,9 @@ func retake() -> void:
 func repeat_shot() -> void:
 	if _before.is_empty():
 		return
+	var same: float = _before.slider
 	retake()
+	slider = same
 	hit_ball()
 
 
@@ -270,6 +274,7 @@ func _start_placing() -> void:
 func _drop_ball(at: Vector3) -> void:
 	ball.place(at + Vector3.UP * 0.1)
 	shots = 0
+	slider = 0.0
 	_before = {}
 	state = State.AIMING
 
@@ -357,32 +362,39 @@ func _is_lost(which: Ball) -> bool:
 func _process(delta: float) -> void:
 	var busy := hud.panel_open()
 	var move := Vector2.ZERO
+	var aim := Vector2.ZERO
+	var turn := Vector2.ZERO
 	var fine := Input.is_action_pressed("fine")
 	if not busy:
-		move = Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
-		_buttons(delta)
-	var turn := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		move = Input.get_vector("move_left", "move_right", "power_up", "power_down")
+		aim = Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
+		turn.y = Input.get_axis("tilt_down", "tilt_up")
+		if state != State.PLACING:
+			turn.x = Input.get_axis("orbit_left", "orbit_right")
+		_buttons()
 	var zoom := Input.get_axis("zoom_in", "zoom_out") * delta * 1.5 + _mouse_zoom
 	camera.look(Vector2(-turn.x * 130.0, turn.y * 80.0) * delta + Vector2(-_mouse_look.x, _mouse_look.y), zoom)
 	_mouse_look = Vector2.ZERO
 	_mouse_zoom = 0.0
 
 	if state == State.PLACING:
+		aim_yaw = wrapf(aim_yaw - aim.x * 95.0 * delta, -180.0, 180.0)
 		_place_ball(delta, move)
 	elif not busy:
+		_slide_power(-Input.get_axis("power_up", "power_down"), delta)
 		var pace := 0.15 if fine else 1.0
 		# Ease in, so small nudges of the stick make small changes.
 		var flipped := -1.0 if ball.up.y < 0.0 else 1.0
-		aim_yaw = wrapf(aim_yaw - signf(move.x) * move.x * move.x * 95.0 * pace * flipped * delta, -180.0, 180.0)
+		aim_yaw = wrapf(aim_yaw - signf(aim.x) * aim.x * aim.x * 95.0 * pace * flipped * delta, -180.0, 180.0)
 		if club == Club.WEDGE:
-			loft = clampf(loft - signf(move.y) * move.y * move.y * 50.0 * pace * delta, MIN_LOFT, MAX_LOFT)
+			loft = clampf(loft - signf(aim.y) * aim.y * aim.y * 50.0 * pace * delta, MIN_LOFT, MAX_LOFT)
 
 	camera.yaw = aim_yaw
 	camera.follow(ball.global_position, ball.up, delta)
 	_show()
 
 
-func _buttons(delta: float) -> void:
+func _buttons() -> void:
 	if Input.is_action_just_pressed("rebuild"):
 		_build_world()
 		_apply_gravity()
@@ -394,9 +406,9 @@ func _buttons(delta: float) -> void:
 			_start_placing()
 		return
 	if state == State.PLACING:
-		if Input.is_action_just_pressed("section_up"):
+		if Input.is_action_just_pressed("orbit_right"):
 			go_to_spot(_spot + 1)
-		elif Input.is_action_just_pressed("section_down"):
+		elif Input.is_action_just_pressed("orbit_left"):
 			go_to_spot(_spot - 1)
 		elif Input.is_action_just_pressed("hit"):
 			_drop_ball(_place_at)
@@ -407,7 +419,6 @@ func _buttons(delta: float) -> void:
 		club = Club.PUTTER if club == Club.WEDGE else Club.WEDGE
 	if Input.is_action_just_pressed("free_shot"):
 		retake()
-	_power_buttons(delta)
 	if Input.is_action_just_pressed("hit"):
 		if state == State.AIMING and ball.settled:
 			hit_ball()
@@ -415,25 +426,15 @@ func _buttons(delta: float) -> void:
 			go_to_spot(0)
 
 
-func _power_buttons(delta: float) -> void:
-	var change := 0
-	if Input.is_action_just_pressed("section_up"):
-		change = PowerCurve.STEPS_PER_SECTION
-	elif Input.is_action_just_pressed("section_down"):
-		change = -PowerCurve.STEPS_PER_SECTION
-	elif Input.is_action_just_pressed("power_up") or Input.is_action_just_pressed("power_down"):
-		change = 1 if Input.is_action_just_pressed("power_up") else -1
-		_hold_repeat = 0.35
-	elif Input.is_action_pressed("power_up") or Input.is_action_pressed("power_down"):
-		_hold_repeat -= delta
-		if _hold_repeat <= 0.0:
-			_hold_repeat = 0.05
-			change = 1 if Input.is_action_pressed("power_up") else -1
-	if change != 0:
-		var before := step
-		step = clampi(step + change, 0, PowerCurve.MAX_STEP)
-		if step != before:
-			sounds.play("tick", 0.35, 0.8 + 0.6 * step / PowerCurve.MAX_STEP)
+## The further you push the stick, the faster the slider moves. There are no
+## steps to land on, so hitting the same power twice should be a fluke.
+func _slide_power(push: float, delta: float) -> void:
+	if state != State.AIMING or push == 0.0:
+		return
+	var before := slider
+	slider = clampf(slider + signf(push) * push * push * Tuning.value("slider_pace") * delta, 0.0, 1.0)
+	if floori(slider * 40.0) != floori(before * 40.0):
+		sounds.play("tick", 0.3, 0.8 + 0.6 * slider)
 
 
 func _show() -> void:
@@ -445,10 +446,9 @@ func _show() -> void:
 		_arrow.global_position = ball.global_position
 		var side := ball.up if absf(direction.dot(ball.up)) < 0.99 else Vector3.RIGHT
 		_arrow.look_at(ball.global_position + direction, side)
-	hud.power_bar.step = step
+	hud.power_bar.fill = slider
 	hud.power_bar.visible = state != State.PLACING
 
-	var power := roundi(PowerCurve.power(step) * 100.0)
 	match state:
 		State.PLACING:
 			hud.set_shot("Moving the ball")
@@ -456,9 +456,9 @@ func _show() -> void:
 			hud.set_shot("%s to go again from the tee" % ("A" if _using_pad else "Space"))
 		_:
 			if club == Club.WEDGE:
-				hud.set_shot("Wedge   %d° loft   %d%% power" % [roundi(loft), power])
+				hud.set_shot("Wedge   %d° loft" % roundi(loft))
 			else:
-				hud.set_shot("Putter   flat   %d%% power" % power)
+				hud.set_shot("Putter   flat")
 	hud.set_numbers("Shots: %d\n%s" % [shots, _last_numbers])
 	hud.set_help(_help_text())
 
@@ -466,11 +466,11 @@ func _show() -> void:
 func _help_text() -> String:
 	if state == State.PLACING:
 		if _using_pad:
-			return "Left stick  move\nD-pad left/right  jump between areas\nA  drop the ball here"
-		return "WASD  move\nLeft/right arrows  jump between areas\nSpace  drop the ball here"
+			return "Left stick  move\nRight stick  turn\nD-pad left/right  jump between areas\nA  drop the ball here"
+		return "WASD  move\nLeft/right arrows  turn\nQ/E  jump between areas\nSpace  drop the ball here"
 	if _using_pad:
-		return "A  hit\nLeft stick  aim and loft (hold LB for fine)\nD-pad up/down  power\nD-pad left/right  jump a section\nX  swap club\nB  retake the last shot\nY  move the ball\nRB  drop an extra ball\nRight stick, LT/RT  camera\nMenu  tuning sliders\nView  rebuild everything"
-	return "Space  hit\nWASD  aim and loft (hold Shift for fine)\nUp/down arrows  power\nLeft/right arrows  jump a section\nC  swap club\nR  retake the last shot\nF  move the ball\nB  drop an extra ball\nRight mouse, wheel  camera\nTab  tuning sliders\nBackspace  rebuild everything\nF11  full screen"
+		return "Left stick up/down  power\nRight stick  aim and loft (hold LB for fine)\nA  hit\nX  swap club\nB  retake the last shot\nY  move the ball\nRB  drop an extra ball\nD-pad  look around\nLT/RT  zoom\nMenu  tuning sliders\nView  rebuild everything"
+	return "W/S  power\nArrow keys  aim and loft (hold Shift for fine)\nSpace  hit\nC  swap club\nR  retake the last shot\nF  move the ball\nB  drop an extra ball\nRight mouse, wheel  look around\nTab  tuning sliders\nBackspace  rebuild everything\nF11  full screen"
 
 
 func _loudness(at: Vector3) -> float:

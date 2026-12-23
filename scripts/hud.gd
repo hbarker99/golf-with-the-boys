@@ -20,24 +20,22 @@ var _first: Control
 
 
 class PowerBar extends Control:
-	## Four even sections. They only differ in what each step is worth.
-	var step := 10:
+	## A smooth slider drawn as four even sections.
+	var fill := 0.0:
 		set(value):
-			step = value
-			queue_redraw()
+			if value != fill:
+				fill = value
+				queue_redraw()
 
 	func _draw() -> void:
 		var gap := 8.0
-		var section_width := (size.x - gap * 3) / 4.0
-		var per := PowerCurve.STEPS_PER_SECTION
-		var tick := section_width / per
-		for section in 4:
-			var left := section * (section_width + gap)
-			draw_rect(Rect2(left - 3, -3, section_width + 6, size.y + 6), Color(Hud.INK, 0.8))
-			for i in per:
-				var lit := section * per + i < step
-				var color := Hud.HEAT[section] if lit else Color(1, 1, 1, 0.14)
-				draw_rect(Rect2(left + i * tick + 1, 0, tick - 2, size.y), color)
+		var width := (size.x - gap * (PowerCurve.SECTIONS - 1)) / PowerCurve.SECTIONS
+		for section in PowerCurve.SECTIONS:
+			var left := section * (width + gap)
+			var full := clampf(fill * PowerCurve.SECTIONS - section, 0.0, 1.0)
+			draw_rect(Rect2(left - 3, -3, width + 6, size.y + 6), Color(Hud.INK, 0.8))
+			draw_rect(Rect2(left, 0, width, size.y), Color(1, 1, 1, 0.14))
+			draw_rect(Rect2(left, 0, width * full, size.y), Hud.HEAT[section])
 
 
 func _ready() -> void:

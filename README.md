@@ -27,7 +27,7 @@ Press Menu (or Tab) for the tuning sliders. "Save and copy" keeps your settings 
 godot --headless --fixed-fps 120 res://tests/tests.tscn
 ```
 
-## Making the Windows version
+## Making the Windows version (the game itself is the small `.pck` file)
 
 ```
 godot --headless --export-release Windows build/GolfSandbox.exe

@@ -58,7 +58,7 @@ func _until(done: Callable, seconds: float) -> bool:
 
 func _shoot(club: int, step: int, loft := 45.0) -> bool:
 	game.club = club
-	game.step = step
+	game.slider = step / 40.0
 	game.loft = loft
 	game.hit_ball()
 	return await _until(func() -> bool: return game.state != Sandbox.State.ROLLING, 25.0)
@@ -73,7 +73,7 @@ func _run() -> float:
 func _power_curve() -> void:
 	var gains := []
 	for section in 4:
-		gains.append(PowerCurve.power(section * 10 + 10) - PowerCurve.power(section * 10))
+		gains.append(PowerCurve.power((section + 1) / 4.0) - PowerCurve.power(section / 4.0))
 	_check("each section adds more than the last", gains[0] < gains[1] and gains[1] < gains[2] and gains[2] < gains[3], gains)
 
 
@@ -88,7 +88,7 @@ func _distances() -> void:
 		climbing = climbing and stopped and run > last
 		last = run
 	_check("wedge goes further with more power", climbing)
-	_check("full wedge crosses about a third of the area", game._carry > 32 and game._carry < 48, game._carry)
+	_check("full wedge crosses about half of the area", game._carry > 50 and game._carry < 72, game._carry)
 	for step in [5, 10, 20, 30, 40]:
 		await _put(Vector3(54, 0.3, 55))
 		await _shoot(Sandbox.Club.PUTTER, step)
@@ -153,13 +153,14 @@ func _explosion() -> void:
 	await _put(Vector3(-4.6, 0.3, -9), 180.0)
 	await _shoot(Sandbox.Club.PUTTER, 34)
 	_check("a red one takes others with it", _crate_count() <= before - 3, "%d of %d left" % [_crate_count(), before])
-	_check("the blast throws the ball", _run() > 8.0 or game._peak > 1.0, "%.1f m, %.1f high" % [_run(), game._peak])
+	var thrown := game.ball.global_position.distance_to(Vector3(-4.6, 0.6, -1.6))
+	_check("the blast throws the ball", thrown > 5.0, "%.1f m from the barrel" % thrown)
 
 
 func _bumper() -> void:
 	await _put(Vector3(-14, 0.3, 17))
 	game.club = Sandbox.Club.PUTTER
-	game.step = 22
+	game.slider = 0.5
 	game.hit_ball()
 	var fastest := 0.0
 	for i in 240:
@@ -172,7 +173,7 @@ func _bumper() -> void:
 func _cannon() -> void:
 	await _put(Vector3(-18, 0.3, -12))
 	game.club = Sandbox.Club.PUTTER
-	game.step = 16
+	game.slider = 0.4
 	game.hit_ball()
 	var caught := await _until(func() -> bool: return game.ball.held, 5.0)
 	_check("the cannon swallows the ball", caught)
@@ -193,18 +194,18 @@ func _platform() -> void:
 
 func _gravity() -> void:
 	await _put(Vector3(-42, 0.3, -24))
-	await _shoot(Sandbox.Club.PUTTER, 16)
+	await _shoot(Sandbox.Club.PUTTER, 12)
 	var ball := game.ball
 	_check("the pad drops you on the ceiling", ball.up.y < 0 and ball.global_position.y > 9.0, ball.global_position)
 	_check("you come to rest up there", ball.settled)
 	game.aim_yaw = 90.0
 	var from := ball.global_position
-	await _shoot(Sandbox.Club.WEDGE, 10)
+	await _shoot(Sandbox.Club.WEDGE, 6)
 	_check("a wedge upside down goes down, then back to the ceiling", game._peak > 0.3 and ball.global_position.y > 9.0, "%.2f %s" % [game._peak, ball.global_position - from])
-	ball.place(Vector3(-42, 9.7, -45), Vector3.DOWN)
-	game.aim_yaw = 0.0
+	ball.place(Vector3(-42, 9.7, -52.4), Vector3.DOWN)
+	game.aim_yaw = 180.0
 	await _until(func() -> bool: return ball.settled, 4.0)
-	await _shoot(Sandbox.Club.PUTTER, 12)
+	await _shoot(Sandbox.Club.PUTTER, 6)
 	_check("the ceiling pad brings you back", ball.up.y > 0 and ball.global_position.y < 1.0, ball.global_position)
 
 
@@ -269,28 +270,34 @@ func _push_stick(axis: JoyAxis, amount: float, ticks: int) -> void:
 func _pad() -> void:
 	await _put(Vector3(54, 0.3, 40))
 	game.club = Sandbox.Club.WEDGE
-	game.step = 10
+	game.slider = 0.0
+	await _push_stick(JOY_AXIS_LEFT_Y, -1.0, 60)
+	var full_push := game.slider
+	_check("left stick up slides the power up", full_push > 0.2 and full_push < 0.4, full_push)
+	await _push_stick(JOY_AXIS_LEFT_Y, -0.5, 60)
+	_check("a gentle push slides it slowly", game.slider - full_push < full_push * 0.5 and game.slider > full_push, game.slider - full_push)
+	var charged := game.slider
 	await _press(JOY_BUTTON_DPAD_UP)
-	_check("D-pad up adds one step", game.step == 11, game.step)
 	await _press(JOY_BUTTON_DPAD_RIGHT)
-	_check("D-pad right jumps a section", game.step == 21, game.step)
+	_check("the D-pad leaves the power alone", game.slider == charged)
 	var yaw := game.aim_yaw
-	await _push_stick(JOY_AXIS_LEFT_X, 1.0, 30)
-	_check("left stick right turns right", game.aim_yaw < yaw - 5.0, game.aim_yaw)
+	await _push_stick(JOY_AXIS_RIGHT_X, 1.0, 30)
+	_check("right stick right turns right", game.aim_yaw < yaw - 5.0, game.aim_yaw)
 	var loft := game.loft
-	await _push_stick(JOY_AXIS_LEFT_Y, -1.0, 30)
-	_check("left stick up adds loft", game.loft > loft + 3.0, game.loft)
+	await _push_stick(JOY_AXIS_RIGHT_Y, -1.0, 30)
+	_check("right stick up adds loft", game.loft > loft + 3.0, game.loft)
+	_check("aiming leaves the power alone", game.slider == charged)
 	await _press(JOY_BUTTON_X)
 	_check("X swaps club", game.club == Sandbox.Club.PUTTER)
 	await _press(JOY_BUTTON_A)
-	_check("A hits", game.state == Sandbox.State.ROLLING and game.shots == 1)
+	_check("A hits", game.state == Sandbox.State.ROLLING and game.shots == 1 and game.slider == 0.0)
 	await _press(JOY_BUTTON_B)
 	_check("B takes it back", game.state == Sandbox.State.AIMING and game.shots == 0)
 	await _press(JOY_BUTTON_START)
 	_check("Menu opens the sliders", game.hud.panel_open())
 	var gravity := Tuning.value("gravity")
 	await _press(JOY_BUTTON_DPAD_RIGHT)
-	_check("D-pad changes a slider, not the power", Tuning.value("gravity") > gravity and game.step == 21, Tuning.value("gravity"))
+	_check("D-pad changes a tuning slider, not the power", Tuning.value("gravity") > gravity and game.slider == 0.0, Tuning.value("gravity"))
 	await _press(JOY_BUTTON_X)
 	_check("X repeats the shot from the sliders", game.state == Sandbox.State.ROLLING and game.club == Sandbox.Club.PUTTER)
 	await _press(JOY_BUTTON_B)
