@@ -1,0 +1,128 @@
+class_name Crate
+extends RigidBody3D
+## Shatters away from wherever it was hit. Red ones explode as well.
+
+signal broke(at: Vector3, explosive: bool)
+
+const SIZE := 1.2
+const MAX_PIECES := 320
+const BLAST_RADIUS := 7.0
+
+static var _pieces: Array[RigidBody3D] = []
+
+var explosive := false
+var _broken := false
+
+
+func _ready() -> void:
+	add_to_group("loose")
+	add_to_group("crates")
+	collision_layer = Build.LOOSE
+	collision_mask = Build.SOLID | Build.LOOSE
+	mass = 1.2
+	contact_monitor = true
+	max_contacts_reported = 6
+	var color := Color("c4483c") if explosive else Color("b9a184")
+	if explosive:
+		var shape := CylinderShape3D.new()
+		shape.radius = SIZE * 0.42
+		shape.height = SIZE
+		Build.collision(self, shape)
+		Build.mesh(self, Build.cylinder_mesh(SIZE * 0.42, SIZE), Vector3.ZERO, Build.material(color))
+		Build.mesh(self, Build.cylinder_mesh(SIZE * 0.43, SIZE * 0.2), Vector3.ZERO, Build.material(Color("f1d9a0")))
+	else:
+		Build.collision(self, Build.box_shape(Vector3.ONE * SIZE))
+		Build.mesh(self, Build.box_mesh(Vector3.ONE * SIZE), Vector3.ZERO, Build.material(color))
+		for x in [-1, 1]:
+			for z in [-1, 1]:
+				Build.mesh(self, Build.box_mesh(Vector3(0.14, SIZE * 1.02, 0.14)),
+					Vector3(x, 0, z) * SIZE * 0.45, Build.material(Color("8f7a60")))
+
+
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	if _broken:
+		return
+	for i in state.get_contact_count():
+		var other := state.get_contact_collider_object(i)
+		if other is Ball:
+			continue
+		if state.get_contact_impulse(i).length() > Tuning.value("crate_strength") * 1.5:
+			shatter.call_deferred(state.get_contact_collider_position(i))
+			return
+
+
+## The ball reports its own hits, because a sleeping crate misses quick ones.
+## Returns true if the ball should smash on through. Red ones blow it back.
+func take_hit(at: Vector3, velocity: Vector3, strength: float) -> bool:
+	if _broken or strength < Tuning.value("crate_strength"):
+		return false
+	shatter.call_deferred(at, velocity * 0.5)
+	return not explosive
+
+
+func shatter(at: Vector3, push := Vector3.ZERO) -> void:
+	if _broken or not is_inside_tree():
+		return
+	_broken = true
+	var parts := 3
+	var piece := SIZE / parts
+	var look := Build.material(Color("c4483c") if explosive else Color("b9a184"))
+	for x in parts:
+		for y in parts:
+			for z in parts:
+				# Leave gaps so it looks splintered, and the laptop has less to do.
+				if (x + y + z) % 2 == 1:
+					continue
+				var offset := (Vector3(x, y, z) - Vector3.ONE) * piece
+				var size := Vector3(piece, piece * randf_range(0.5, 0.95), piece) * 0.95
+				var shard := RigidBody3D.new()
+				shard.mass = 0.08
+				shard.add_to_group("loose")
+				shard.collision_layer = Build.LOOSE
+				shard.collision_mask = Build.SOLID | Build.LOOSE
+				Build.collision(shard, Build.box_shape(size))
+				Build.mesh(shard, Build.box_mesh(size), Vector3.ZERO, look)
+				get_parent().add_child(shard)
+				shard.global_transform = global_transform.translated_local(offset)
+				var away := shard.global_position - at
+				var close := clampf(1.6 - away.length(), 0.3, 1.6)
+				shard.linear_velocity = linear_velocity + push * randf_range(0.4, 1.0) \
+					+ away.normalized() * close * randf_range(2.5, 5.0)
+				shard.angular_velocity = Vector3(randf(), randf(), randf()) * 12.0 - Vector3.ONE * 6.0
+				_pieces.append(shard)
+	while _pieces.size() > MAX_PIECES:
+		var oldest: Variant = _pieces.pop_front()
+		if is_instance_valid(oldest):
+			oldest.queue_free()
+	broke.emit(global_position, explosive)
+	if explosive:
+		_explode()
+	queue_free()
+
+
+func _explode() -> void:
+	var here := global_position
+	var force := Tuning.value("blast")
+	for body in get_tree().get_nodes_in_group("loose") + get_tree().get_nodes_in_group("balls"):
+		if body == self or not body is RigidBody3D or body.is_queued_for_deletion():
+			continue
+		var away: Vector3 = body.global_position - here
+		var near := 1.0 - away.length() / BLAST_RADIUS
+		if near <= 0.0:
+			continue
+		if body is Ball and body.held:
+			continue
+		body.sleeping = false
+		var lift := (body as Ball).up if body is Ball else Vector3.UP
+		body.linear_velocity += (away.normalized() + lift * 0.6) * force * near
+		if body is Ball:
+			(body as Ball).unsettle()
+		elif body is Crate and near > 0.35:
+			get_tree().create_timer(randf_range(0.08, 0.2)).timeout.connect(
+				func() -> void:
+					if is_instance_valid(body):
+						body.shatter(here))
+
+
+static func clear_pieces() -> void:
+	_pieces.clear()

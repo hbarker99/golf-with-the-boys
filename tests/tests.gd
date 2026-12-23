@@ -1,0 +1,308 @@
+extends Node
+## Plays the sandbox by itself and checks that the physics behaves.
+## Run: godot --headless --fixed-fps 120 res://tests/tests.tscn
+
+var game: Sandbox
+var failed := 0
+
+
+func _ready() -> void:
+	Tuning.reset()
+	game = Sandbox.new()
+	add_child(game)
+	await _ticks(120)
+	await _power_curve()
+	await _distances()
+	await _surfaces()
+	await _slope_rest()
+	await _crates()
+	await _explosion()
+	await _bumper()
+	await _cannon()
+	await _platform()
+	await _gravity()
+	await _updraft()
+	await _hole()
+	await _lost()
+	await _ball_to_ball()
+	await _rebuild()
+	await _pad()
+	print("FAILED: %d" % failed if failed else "ALL PASSED")
+	get_tree().quit(1 if failed else 0)
+
+
+func _ticks(count: int) -> void:
+	for i in count:
+		await get_tree().physics_frame
+
+
+func _check(what: String, passed: bool, detail: Variant = "") -> void:
+	print("%s  %s  %s" % ["ok  " if passed else "FAIL", what, detail])
+	if not passed:
+		failed += 1
+
+
+func _put(at: Vector3, yaw := 0.0) -> void:
+	game._drop_ball(at)
+	game.aim_yaw = yaw
+	await _until(func() -> bool: return game.ball.settled, 4.0)
+
+
+func _until(done: Callable, seconds: float) -> bool:
+	for i in int(seconds * 120):
+		await get_tree().physics_frame
+		if done.call():
+			return true
+	return false
+
+
+func _shoot(club: int, step: int, loft := 45.0) -> bool:
+	game.club = club
+	game.step = step
+	game.loft = loft
+	game.hit_ball()
+	return await _until(func() -> bool: return game.state != Sandbox.State.ROLLING, 25.0)
+
+
+func _run() -> float:
+	var flat := game.ball.global_position - game._from
+	flat.y = 0
+	return flat.length()
+
+
+func _power_curve() -> void:
+	var gains := []
+	for section in 4:
+		gains.append(PowerCurve.power(section * 10 + 10) - PowerCurve.power(section * 10))
+	_check("each section adds more than the last", gains[0] < gains[1] and gains[1] < gains[2] and gains[2] < gains[3], gains)
+
+
+func _distances() -> void:
+	var last := 0.0
+	var climbing := true
+	for step in [5, 10, 20, 30, 40]:
+		await _put(Vector3(54, 0.3, 55))
+		var stopped := await _shoot(Sandbox.Club.WEDGE, step)
+		var run := _run()
+		print("      wedge %d/40: carry %.1f, total %.1f, high %.1f, %.1f s, stopped=%s" % [step, game._carry, run, game._peak, game._time, stopped])
+		climbing = climbing and stopped and run > last
+		last = run
+	_check("wedge goes further with more power", climbing)
+	_check("full wedge crosses about a third of the area", game._carry > 32 and game._carry < 48, game._carry)
+	for step in [5, 10, 20, 30, 40]:
+		await _put(Vector3(54, 0.3, 55))
+		await _shoot(Sandbox.Club.PUTTER, step)
+		print("      putter %d/40: %.1f m, high %.2f, %.1f s" % [step, _run(), game._peak, game._time])
+	_check("putter stays on the floor", game._peak < 0.1, game._peak)
+	await _put(Vector3(0, 0.3, 55))
+	await _shoot(Sandbox.Club.WEDGE, 25)
+	var first := game.ball.global_position
+	game.retake()
+	await _ticks(90)
+	await _shoot(Sandbox.Club.WEDGE, 25)
+	_check("the same shot lands in the same place", first.distance_to(game.ball.global_position) < 0.6, first.distance_to(game.ball.global_position))
+
+
+func _surfaces() -> void:
+	var runs := {}
+	for spot in [["grass", Vector3(-4, 0.3, 50)], ["ice", Vector3(-28.5, 0.3, 36)], ["sand", Vector3(-28.5, 0.3, 6)]]:
+		await _put(spot[1], 90.0 if spot[0] != "grass" else 0.0)
+		await _shoot(Sandbox.Club.PUTTER, 8)
+		runs[spot[0]] = _run()
+	_check("ice runs furthest and sand stops you", runs.ice > runs.grass and runs.grass > runs.sand, runs)
+	var highs := {}
+	for spot in [["grass", Vector3(-20, 6, 56)], ["rubber", Vector3(-38, 6, 21)], ["sand", Vector3(-38, 6, 6)]]:
+		game._drop_ball(spot[1])
+		await _until(func() -> bool: return game.ball.global_position.y < 0.5, 3.0)
+		await _until(func() -> bool: return game.ball.linear_velocity.y > 0.1, 1.0)
+		var high := 0.0
+		for i in 200:
+			await get_tree().physics_frame
+			high = maxf(high, game.ball.global_position.y)
+		highs[spot[0]] = high
+	_check("rubber bounces highest and sand hardly at all", highs.rubber > highs.grass and highs.grass > highs.sand + 0.5, highs)
+
+
+func _slope_rest() -> void:
+	await _put(Vector3(34, 0.3, 50))
+	await _shoot(Sandbox.Club.PUTTER, 40)
+	print("      putted up the ramp: high %.1f, ended %s" % [game._peak, game.ball.global_position])
+	_check("a hard putt takes off from the ramp", game._peak > 3.2, game._peak)
+
+
+func _crate_count() -> int:
+	return get_tree().get_nodes_in_group("crates").size()
+
+
+func _crates() -> void:
+	await _ticks(60)
+	var before := _crate_count()
+	_check("crates sit still until something hits them", before == 18, before)
+	await _put(Vector3(0, 0.3, 14))
+	await _shoot(Sandbox.Club.PUTTER, 6)
+	_check("a gentle tap breaks nothing", _crate_count() == before, _crate_count())
+	await _put(Vector3(0, 0.3, 14))
+	await _shoot(Sandbox.Club.PUTTER, 34)
+	_check("a hard putt smashes crates", _crate_count() < before, "%d left, ball %s after %.1f m, %.1f s" % [_crate_count(), game.ball.global_position, _run(), game._time])
+
+
+func _explosion() -> void:
+	game._build_world()
+	await _ticks(60)
+	var before := _crate_count()
+	await _put(Vector3(-4.6, 0.3, -9), 180.0)
+	await _shoot(Sandbox.Club.PUTTER, 34)
+	_check("a red one takes others with it", _crate_count() <= before - 3, "%d of %d left" % [_crate_count(), before])
+	_check("the blast throws the ball", _run() > 8.0 or game._peak > 1.0, "%.1f m, %.1f high" % [_run(), game._peak])
+
+
+func _bumper() -> void:
+	await _put(Vector3(-14, 0.3, 17))
+	game.club = Sandbox.Club.PUTTER
+	game.step = 22
+	game.hit_ball()
+	var fastest := 0.0
+	for i in 240:
+		await get_tree().physics_frame
+		fastest = maxf(fastest, game.ball.linear_velocity.z)
+	_check("bumpers kick the ball back", fastest > 11.0, fastest)
+	await _until(func() -> bool: return game.state != Sandbox.State.ROLLING, 25.0)
+
+
+func _cannon() -> void:
+	await _put(Vector3(-18, 0.3, -12))
+	game.club = Sandbox.Club.PUTTER
+	game.step = 16
+	game.hit_ball()
+	var caught := await _until(func() -> bool: return game.ball.held, 5.0)
+	_check("the cannon swallows the ball", caught)
+	var shot := await _until(func() -> bool: return game.ball.linear_velocity.length() > 18.0, 4.0)
+	_check("and fires it", shot, game.ball.linear_velocity)
+	await _until(func() -> bool: return game.state != Sandbox.State.ROLLING, 25.0)
+	print("      came down at %s" % game.ball.global_position)
+
+
+func _platform() -> void:
+	await _until(func() -> bool: return get_tree().get_nodes_in_group("shuttles")[0].position.z > -17.3, 16.0)
+	game._drop_ball(Vector3(42, 3.3, -17.1))
+	await _ticks(840)
+	var at := game.ball.global_position
+	_check("the platform carries a resting ball across", at.z < -29.0 and at.y > 2.8, at)
+	_check("and you can hit from it", game.ball.settled, game.ball.rest_speed)
+
+
+func _gravity() -> void:
+	await _put(Vector3(-42, 0.3, -24))
+	await _shoot(Sandbox.Club.PUTTER, 16)
+	var ball := game.ball
+	_check("the pad drops you on the ceiling", ball.up.y < 0 and ball.global_position.y > 9.0, ball.global_position)
+	_check("you come to rest up there", ball.settled)
+	game.aim_yaw = 90.0
+	var from := ball.global_position
+	await _shoot(Sandbox.Club.WEDGE, 10)
+	_check("a wedge upside down goes down, then back to the ceiling", game._peak > 0.3 and ball.global_position.y > 9.0, "%.2f %s" % [game._peak, ball.global_position - from])
+	ball.place(Vector3(-42, 9.7, -45), Vector3.DOWN)
+	game.aim_yaw = 0.0
+	await _until(func() -> bool: return ball.settled, 4.0)
+	await _shoot(Sandbox.Club.PUTTER, 12)
+	_check("the ceiling pad brings you back", ball.up.y > 0 and ball.global_position.y < 1.0, ball.global_position)
+
+
+func _updraft() -> void:
+	game._drop_ball(Vector3(10, 0.4, 27))
+	var up := await _until(func() -> bool: return game.ball.global_position.y > 7.0, 3.0)
+	_check("the updraft lifts the ball", up, game.ball.global_position)
+	await _until(func() -> bool: return game.ball.settled, 20.0)
+
+
+func _hole() -> void:
+	await _put(Vector3(0, 1.5, -41))
+	await _shoot(Sandbox.Club.PUTTER, 11)
+	_check("a decent putt drops in the hole", game.state == Sandbox.State.HOLED, game.ball.global_position)
+	game.go_to_spot(0)
+	_check("and you can start again", game.state == Sandbox.State.AIMING and game.shots == 0)
+
+
+func _lost() -> void:
+	await _put(Vector3(0, 0.3, 45), 180.0)
+	var from := game.ball.global_position
+	await _shoot(Sandbox.Club.WEDGE, 40)
+	await _ticks(60)
+	_check("off the edge costs a stroke and brings you back", game.shots == 2 and game.ball.global_position.distance_to(from) < 0.6, game.shots)
+
+
+func _ball_to_ball() -> void:
+	await _put(Vector3(0, 0.3, 30))
+	game.add_extra_ball()
+	await _ticks(200)
+	var other: Ball = game._extras[0]
+	var from := other.global_position
+	await _shoot(Sandbox.Club.PUTTER, 25)
+	_check("balls knock each other about", other.global_position.distance_to(from) > 3.0, other.global_position.distance_to(from))
+
+
+func _rebuild() -> void:
+	game._build_world()
+	await _ticks(10)
+	_check("rebuilding brings the crates back", _crate_count() == 18, _crate_count())
+
+
+func _press(button: JoyButton) -> void:
+	for down in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = button
+		event.pressed = down
+		Input.parse_input_event(event)
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+
+func _push_stick(axis: JoyAxis, amount: float, ticks: int) -> void:
+	for value in [amount, 0.0]:
+		var event := InputEventJoypadMotion.new()
+		event.axis = axis
+		event.axis_value = value
+		Input.parse_input_event(event)
+		await _ticks(ticks if value != 0.0 else 2)
+
+
+func _pad() -> void:
+	await _put(Vector3(54, 0.3, 40))
+	game.club = Sandbox.Club.WEDGE
+	game.step = 10
+	await _press(JOY_BUTTON_DPAD_UP)
+	_check("D-pad up adds one step", game.step == 11, game.step)
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	_check("D-pad right jumps a section", game.step == 21, game.step)
+	var yaw := game.aim_yaw
+	await _push_stick(JOY_AXIS_LEFT_X, 1.0, 30)
+	_check("left stick right turns right", game.aim_yaw < yaw - 5.0, game.aim_yaw)
+	var loft := game.loft
+	await _push_stick(JOY_AXIS_LEFT_Y, -1.0, 30)
+	_check("left stick up adds loft", game.loft > loft + 3.0, game.loft)
+	await _press(JOY_BUTTON_X)
+	_check("X swaps club", game.club == Sandbox.Club.PUTTER)
+	await _press(JOY_BUTTON_A)
+	_check("A hits", game.state == Sandbox.State.ROLLING and game.shots == 1)
+	await _press(JOY_BUTTON_B)
+	_check("B takes it back", game.state == Sandbox.State.AIMING and game.shots == 0)
+	await _press(JOY_BUTTON_START)
+	_check("Menu opens the sliders", game.hud.panel_open())
+	var gravity := Tuning.value("gravity")
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	_check("D-pad changes a slider, not the power", Tuning.value("gravity") > gravity and game.step == 21, Tuning.value("gravity"))
+	await _press(JOY_BUTTON_X)
+	_check("X repeats the shot from the sliders", game.state == Sandbox.State.ROLLING and game.club == Sandbox.Club.PUTTER)
+	await _press(JOY_BUTTON_B)
+	_check("B closes the sliders", not game.hud.panel_open())
+	Tuning.reset()
+	await _until(func() -> bool: return game.state == Sandbox.State.AIMING and game.ball.settled, 20.0)
+	await _press(JOY_BUTTON_Y)
+	var from := game._place_at
+	await _push_stick(JOY_AXIS_LEFT_Y, -1.0, 30)
+	_check("Y picks the ball up and the stick moves it", game.state == Sandbox.State.PLACING and game._place_at.distance_to(from) > 2.0)
+	await _press(JOY_BUTTON_A)
+	_check("A puts it down", game.state == Sandbox.State.AIMING and not game.ball.held)
+	var extras := game._extras.size()
+	await _press(JOY_BUTTON_RIGHT_SHOULDER)
+	_check("RB drops an extra ball", game._extras.size() == extras + 1)
