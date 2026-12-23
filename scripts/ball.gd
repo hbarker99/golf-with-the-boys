@@ -71,12 +71,12 @@ func _apply_tuning() -> void:
 	mass = Tuning.value("mass")
 
 
-## `spin` is a share of a natural roll: 1 starts a putt already rolling, and
-## anything below zero is backspin.
+## `spin` is how fast the surface of the ball turns, in metres a second. Forward
+## is positive, so a putt that starts out rolling has the same spin as speed.
 func launch(velocity: Vector3, spin := 0.0) -> void:
 	freeze = false
 	linear_velocity = velocity
-	angular_velocity = up.cross(velocity) / RADIUS * spin
+	angular_velocity = up.cross(velocity).normalized() / RADIUS * spin
 	_last_velocity = velocity
 	unsettle()
 

@@ -141,10 +141,11 @@ func aim_direction() -> Vector3:
 
 
 ## A putt starts out rolling. A wedge spins backwards, more so the higher its loft.
-func launch_spin() -> float:
+## The backspin setting is measured against how fast a 45 degree shot moves forward.
+func launch_spin(speed: float) -> float:
 	if club == Club.PUTTER:
-		return 1.0
-	return -Tuning.value("backspin") * loft / BACKSPIN_LOFT
+		return speed
+	return -Tuning.value("backspin") * speed * cos(deg_to_rad(BACKSPIN_LOFT)) * loft / BACKSPIN_LOFT
 
 
 func hit_ball() -> void:
@@ -162,7 +163,7 @@ func hit_ball() -> void:
 	_peak = 0.0
 	_airborne = club == Club.WEDGE
 	_time = 0.0
-	ball.launch(aim_direction() * speed, launch_spin())
+	ball.launch(aim_direction() * speed, launch_spin(speed))
 	state = State.ROLLING
 	slider = 0.0
 	camera.orbit = 0.0
@@ -375,7 +376,7 @@ func _process(delta: float) -> void:
 	var turn := Vector2.ZERO
 	var fine := Input.is_action_pressed("fine")
 	if not busy:
-		move = Input.get_vector("move_left", "move_right", "power_up", "power_down")
+		move = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		aim = Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
 		turn.y = Input.get_axis("tilt_down", "tilt_up")
 		if state != State.PLACING:
@@ -390,7 +391,7 @@ func _process(delta: float) -> void:
 		aim_yaw = wrapf(aim_yaw - aim.x * 95.0 * delta, -180.0, 180.0)
 		_place_ball(delta, move)
 	elif not busy:
-		_slide_power(-Input.get_axis("power_up", "power_down"), delta)
+		_slide_power(Input.get_axis("power_down", "power_up"), delta)
 		var pace := 0.15 if fine else 1.0
 		# Ease in, so small nudges of the stick make small changes.
 		var flipped := -1.0 if ball.up.y < 0.0 else 1.0
@@ -478,8 +479,8 @@ func _help_text() -> String:
 			return "Left stick  move\nRight stick  turn\nD-pad left/right  jump between areas\nA  drop the ball here"
 		return "WASD  move\nLeft/right arrows  turn\nQ/E  jump between areas\nSpace  drop the ball here"
 	if _using_pad:
-		return "Left stick up/down  power\nRight stick  aim and loft (hold LB for fine)\nA  hit\nX  swap club\nB  retake the last shot\nY  move the ball\nRB  drop an extra ball\nD-pad  look around\nLT/RT  zoom\nMenu  tuning sliders\nView  rebuild everything"
-	return "W/S  power\nArrow keys  aim and loft (hold Shift for fine)\nSpace  hit\nC  swap club\nR  retake the last shot\nF  move the ball\nB  drop an extra ball\nRight mouse, wheel  look around\nTab  tuning sliders\nBackspace  rebuild everything\nF11  full screen"
+		return "Left stick left/right  power\nRight stick  aim and loft (hold LB for fine)\nA  hit\nX  swap club\nB  retake the last shot\nY  move the ball\nRB  drop an extra ball\nD-pad  look around\nLT/RT  zoom\nMenu  tuning sliders\nView  rebuild everything"
+	return "A/D  power\nArrow keys  aim and loft (hold Shift for fine)\nSpace  hit\nC  swap club\nR  retake the last shot\nF  move the ball\nB  drop an extra ball\nRight mouse, wheel  look around\nTab  tuning sliders\nBackspace  rebuild everything\nF11  full screen"
 
 
 func _loudness(at: Vector3) -> float:

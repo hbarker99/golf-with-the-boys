@@ -108,15 +108,19 @@ func _distances() -> void:
 func _backspin() -> void:
 	game.club = Sandbox.Club.WEDGE
 	var spins := []
-	for loft in [20.0, 45.0, 70.0]:
-		game.loft = loft
-		spins.append(-game.launch_spin())
-	_check("backspin grows in step with loft", is_equal_approx(spins[1], Tuning.value("backspin"))
-		and is_equal_approx(spins[2] / spins[0], 70.0 / 20.0), spins)
+	var rolls := []
 	for loft in [15.0, 30.0, 45.0, 60.0, 75.0]:
 		await _put(Vector3(80, 0.3, 50))
-		await _shoot(Sandbox.Club.WEDGE, 30, loft)
-		print("      %d° loft: carry %.1f, total %.1f" % [loft, game._carry, _run()])
+		game.club = Sandbox.Club.WEDGE
+		game.slider = 0.75
+		game.loft = loft
+		game.hit_ball()
+		spins.append(game.ball.angular_velocity.length() / loft)
+		await _until(func() -> bool: return game.state != Sandbox.State.ROLLING, 45.0)
+		rolls.append(_run() - game._carry)
+		print("      %d° loft: carry %.1f, then %.1f" % [loft, game._carry, rolls[-1]])
+	_check("the ball's real backspin grows in step with loft", spins.max() - spins.min() < 0.01, spins)
+	_check("and steeper shots stop shorter", rolls[2] > rolls[3] and rolls[3] > rolls[4], rolls)
 
 
 func _surfaces() -> void:
@@ -343,10 +347,12 @@ func _pad() -> void:
 	await _put(Vector3(54, 0.3, 40))
 	game.club = Sandbox.Club.WEDGE
 	game.slider = 0.0
-	await _push_stick(JOY_AXIS_LEFT_Y, -1.0, 60)
+	await _push_stick(JOY_AXIS_LEFT_Y, -1.0, 20)
+	_check("left stick up does nothing", game.slider == 0.0)
+	await _push_stick(JOY_AXIS_LEFT_X, 1.0, 60)
 	var full_push := game.slider
-	_check("left stick up slides the power up", full_push > 0.2 and full_push < 0.4, full_push)
-	await _push_stick(JOY_AXIS_LEFT_Y, -0.5, 60)
+	_check("left stick right slides the power up", full_push > 0.2 and full_push < 0.4, full_push)
+	await _push_stick(JOY_AXIS_LEFT_X, 0.5, 60)
 	_check("a gentle push slides it slowly", game.slider - full_push < full_push * 0.5 and game.slider > full_push, game.slider - full_push)
 	var charged := game.slider
 	await _press(JOY_BUTTON_DPAD_UP)
