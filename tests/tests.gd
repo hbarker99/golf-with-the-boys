@@ -205,8 +205,13 @@ func _gravity() -> void:
 	ball.place(Vector3(-42, 9.7, -52.4), Vector3.DOWN)
 	game.aim_yaw = 180.0
 	await _until(func() -> bool: return ball.settled, 4.0)
-	await _shoot(Sandbox.Club.PUTTER, 6)
-	_check("the ceiling pad brings you back", ball.up.y > 0 and ball.global_position.y < 1.0, ball.global_position)
+	# Only watch the first drop: the floor pad further on can send it back up.
+	game.club = Sandbox.Club.PUTTER
+	game.slider = 0.15
+	game.hit_ball()
+	var dropped := await _until(func() -> bool: return ball.up.y > 0 and ball.global_position.y < 1.0, 6.0)
+	_check("the ceiling pad brings you back", dropped, ball.global_position)
+	await _until(func() -> bool: return game.state != Sandbox.State.ROLLING, 25.0)
 
 
 func _updraft() -> void:
