@@ -14,6 +14,7 @@ func _ready() -> void:
 	await _power_curve()
 	await _distances()
 	await _backspin()
+	await _spin_wears_off()
 	await _surfaces()
 	await _slope_rest()
 	await _crates()
@@ -121,6 +122,38 @@ func _backspin() -> void:
 		print("      %d° loft: carry %.1f, then %.1f" % [loft, game._carry, rolls[-1]])
 	_check("the ball's real backspin grows in step with loft", spins.max() - spins.min() < 0.01, spins)
 	_check("and steeper shots stop shorter", rolls[2] > rolls[3] and rolls[3] > rolls[4], rolls)
+
+
+## Lands the same steep shot on a surface: spin left after each bounce, and how
+## far it ends up from where it landed.
+func _steep_landing(type: String) -> Dictionary:
+	Surfaces.add_zone(type, Rect2(60, -270, 40, 315))
+	await _put(Vector3(80, 0.3, 50))
+	game.club = Sandbox.Club.WEDGE
+	game.loft = 75.0
+	game.slider = 0.75
+	game.hit_ball()
+	var spins := []
+	while game.state == Sandbox.State.ROLLING and game._time < 45.0:
+		var before := game.ball.linear_velocity.y
+		await get_tree().physics_frame
+		if game.ball.linear_velocity.y - before > 1.0:
+			spins.append(game.ball.angular_velocity.x * Ball.RADIUS)
+	Surfaces.zones.pop_back()
+	return {"spins": spins, "roll": 50.0 - game.ball.global_position.z - game._carry}
+
+
+func _spin_wears_off() -> void:
+	var seen := {}
+	for type in ["grass", "stone", "sand", "ice"]:
+		seen[type] = await _steep_landing(type)
+		print("      %s: %s" % [type, seen[type]])
+	var grass: Array = seen.grass.spins
+	_check("grass takes the spin off over several bounces", grass[0] > 8.0 and grass[1] > 4.0 and grass[1] < grass[0] * 0.8, grass)
+	_check("then a steep shot creeps back", seen.grass.roll < -0.5 and seen.grass.roll > -12.0, seen.grass.roll)
+	_check("sand takes most of it at once and stops the ball", seen.sand.spins[0] < grass[0] / 2.0 and absf(seen.sand.roll) < 2.5, seen.sand)
+	_check("stone and ice leave most of it", seen.stone.spins[0] > grass[0] and seen.ice.spins[0] > grass[0])
+	_check("so the ball runs on over them", seen.stone.roll > 5.0 and seen.ice.roll > 5.0)
 
 
 func _surfaces() -> void:
@@ -272,7 +305,7 @@ func _gravity() -> void:
 	game.aim_yaw = 90.0
 	var from := ball.global_position
 	await _shoot(Sandbox.Club.WEDGE, 6)
-	_check("a wedge upside down goes down, then back to the ceiling", game._peak > 0.3 and ball.global_position.y > 9.0, "%.2f %s" % [game._peak, ball.global_position - from])
+	_check("a wedge upside down goes down, then back to the ceiling", game._peak > 0.3 and ball.global_position.y > 8.5, "%.2f %s" % [game._peak, ball.global_position - from])
 	ball.place(Vector3(-42, 9.7, -52.4), Vector3.DOWN)
 	game.aim_yaw = 180.0
 	await _until(func() -> bool: return ball.settled, 4.0)

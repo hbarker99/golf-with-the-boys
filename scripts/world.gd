@@ -74,7 +74,7 @@ func _ground() -> void:
 
 func _surfaces() -> void:
 	var z := 36.0
-	for type in ["ice", "rubber", "sand"]:
+	for type in ["ice", "rubber", "sand", "stone"]:
 		var rect := Rect2(-49, z - 7, 22, 14)
 		Surfaces.add_zone(type, rect)
 		var middle := rect.get_center()

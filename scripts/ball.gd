@@ -5,6 +5,10 @@ extends RigidBody3D
 signal impacted(strength: float)
 
 const RADIUS := 0.16
+## How quickly spin fades by itself, rolling and in the air. In the air it has
+## to last, or a high shot would land with none left.
+const ROLL_FADE := 0.3
+const AIR_FADE := 0.05
 const SETTLE_SPEED := 0.15
 const SETTLE_TIME := 0.4
 
@@ -34,7 +38,7 @@ func _ready() -> void:
 	max_contacts_reported = 8
 	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
-	angular_damp = 0.3
+	angular_damp = AIR_FADE
 	physics_material_override = _material
 	_material.bounce = 0.6
 
@@ -119,12 +123,30 @@ func unsettle() -> void:
 	_still_for = 0.0
 
 
+## How fast the bottom of the ball rubs along whatever it is touching.
+func _slip(spin: Vector3, along: Vector3) -> Vector3:
+	return along + spin.cross(-up * RADIUS).slide(up)
+
+
+## Friction to use for the next contact. On its own, one hard landing would grab
+## all of the spin, so this picks the friction that uses up only the surface's
+## share of it. That lets the ball hop on, check, and then creep back.
+func _grip(state: PhysicsDirectBodyState3D, surface: Dictionary) -> float:
+	var falling := -state.linear_velocity.dot(up)
+	if grounded or falling < 1.0:
+		return surface.friction
+	var rubbing := _slip(state.angular_velocity, state.linear_velocity.slide(up)).length()
+	# For a solid ball, 2/7 of its mass is what resists at the point of contact.
+	var needed: float = surface.bite * rubbing * 2.0 / 7.0
+	return clampf(needed / ((1.0 + _material.bounce) * falling), 0.0, 1.0)
+
+
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var dt := state.step
 	var velocity := state.linear_velocity
 	var surface := Surfaces.at(state.transform.origin - up * RADIUS)
 	_material.bounce = clampf(Tuning.value("bounce") * surface.bounce, 0.0, 0.98)
-	_material.friction = surface.friction
+	_material.friction = _grip(state, surface)
 
 	var before := _last_velocity
 	var change := (velocity - before).length()
@@ -161,7 +183,10 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		if speed > 0.0001:
 			var slowed := maxf(0.0, speed - Tuning.value("roll") * surface.roll * dt)
 			velocity += along * (slowed / speed - 1.0)
-			state.angular_velocity *= slowed / speed
+			# Spin that the ball isn't rolling with is left for the ground to use up.
+			if _slip(state.angular_velocity, along).length() < maxf(0.4, speed * 0.2):
+				state.angular_velocity *= slowed / speed
+	angular_damp = ROLL_FADE if grounded else AIR_FADE
 	rest_speed = (velocity - ground_velocity).length()
 
 	if rest_speed < SETTLE_SPEED + Tuning.value("gravity") * dt:
