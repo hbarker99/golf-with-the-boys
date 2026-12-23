@@ -4,7 +4,7 @@ extends RigidBody3D
 
 signal impacted(strength: float)
 
-const RADIUS := 0.2
+const RADIUS := 0.16
 const SETTLE_SPEED := 0.15
 const SETTLE_TIME := 0.4
 
@@ -58,7 +58,7 @@ func _ready() -> void:
 	var ring := CylinderMesh.new()
 	ring.top_radius = RADIUS * 1.01
 	ring.bottom_radius = RADIUS * 1.01
-	ring.height = 0.055
+	ring.height = RADIUS * 0.28
 	stripe.mesh = ring
 	stripe.material_override = Build.material(Color("2b2f36"))
 	_visual.add_child(stripe)

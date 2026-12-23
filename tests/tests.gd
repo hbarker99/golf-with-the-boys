@@ -61,7 +61,7 @@ func _shoot(club: int, step: int, loft := 45.0) -> bool:
 	game.slider = step / 40.0
 	game.loft = loft
 	game.hit_ball()
-	return await _until(func() -> bool: return game.state != Sandbox.State.ROLLING, 25.0)
+	return await _until(func() -> bool: return game.state != Sandbox.State.ROLLING, 45.0)
 
 
 func _run() -> float:
@@ -81,20 +81,20 @@ func _distances() -> void:
 	var last := 0.0
 	var climbing := true
 	for step in [5, 10, 20, 30, 40]:
-		await _put(Vector3(54, 0.3, 55))
+		await _put(Vector3(80, 0.3, 50))
 		var stopped := await _shoot(Sandbox.Club.WEDGE, step)
 		var run := _run()
 		print("      wedge %d/40: carry %.1f, total %.1f, high %.1f, %.1f s, stopped=%s" % [step, game._carry, run, game._peak, game._time, stopped])
 		climbing = climbing and stopped and run > last
 		last = run
 	_check("wedge goes further with more power", climbing)
-	_check("full wedge crosses about half of the area", game._carry > 50 and game._carry < 72, game._carry)
+	_check("full wedge carries about twice the old 64 m", game._carry > 120 and game._carry < 138, game._carry)
 	for step in [5, 10, 20, 30, 40]:
-		await _put(Vector3(54, 0.3, 55))
+		await _put(Vector3(80, 0.3, 50))
 		await _shoot(Sandbox.Club.PUTTER, step)
 		print("      putter %d/40: %.1f m, high %.2f, %.1f s" % [step, _run(), game._peak, game._time])
 	_check("putter stays on the floor", game._peak < 0.1, game._peak)
-	await _put(Vector3(0, 0.3, 55))
+	await _put(Vector3(80, 0.3, 50))
 	await _shoot(Sandbox.Club.WEDGE, 25)
 	var first := game.ball.global_position
 	game.retake()
@@ -167,7 +167,7 @@ func _bumper() -> void:
 		await get_tree().physics_frame
 		fastest = maxf(fastest, game.ball.linear_velocity.z)
 	_check("bumpers kick the ball back", fastest > 11.0, fastest)
-	await _until(func() -> bool: return game.state != Sandbox.State.ROLLING, 25.0)
+	await _until(func() -> bool: return game.state != Sandbox.State.ROLLING, 45.0)
 
 
 func _cannon() -> void:
@@ -179,7 +179,7 @@ func _cannon() -> void:
 	_check("the cannon swallows the ball", caught)
 	var shot := await _until(func() -> bool: return game.ball.linear_velocity.length() > 18.0, 4.0)
 	_check("and fires it", shot, game.ball.linear_velocity)
-	await _until(func() -> bool: return game.state != Sandbox.State.ROLLING, 25.0)
+	await _until(func() -> bool: return game.state != Sandbox.State.ROLLING, 45.0)
 	print("      came down at %s" % game.ball.global_position)
 
 
@@ -194,7 +194,7 @@ func _platform() -> void:
 
 func _gravity() -> void:
 	await _put(Vector3(-42, 0.3, -24))
-	await _shoot(Sandbox.Club.PUTTER, 12)
+	await _shoot(Sandbox.Club.PUTTER, 8)
 	var ball := game.ball
 	_check("the pad drops you on the ceiling", ball.up.y < 0 and ball.global_position.y > 9.0, ball.global_position)
 	_check("you come to rest up there", ball.settled)
@@ -211,7 +211,7 @@ func _gravity() -> void:
 	game.hit_ball()
 	var dropped := await _until(func() -> bool: return ball.up.y > 0 and ball.global_position.y < 1.0, 6.0)
 	_check("the ceiling pad brings you back", dropped, ball.global_position)
-	await _until(func() -> bool: return game.state != Sandbox.State.ROLLING, 25.0)
+	await _until(func() -> bool: return game.state != Sandbox.State.ROLLING, 45.0)
 
 
 func _updraft() -> void:
@@ -223,7 +223,7 @@ func _updraft() -> void:
 
 func _hole() -> void:
 	await _put(Vector3(0, 1.5, -41))
-	await _shoot(Sandbox.Club.PUTTER, 11)
+	await _shoot(Sandbox.Club.PUTTER, 8)
 	_check("a decent putt drops in the hole", game.state == Sandbox.State.HOLED, game.ball.global_position)
 	game.go_to_spot(0)
 	_check("and you can start again", game.state == Sandbox.State.AIMING and game.shots == 0)

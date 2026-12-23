@@ -6,7 +6,9 @@ signal ball_holed(ball: Ball)
 signal boom(at: Vector3, explosive: bool)
 signal cannon_fired(at: Vector3)
 
-const HALF := 60.0
+## The floor, seen from above. Long enough for a full wedge to land and roll out.
+const AREA := Rect2(-60, -210, 160, 270)
+const RANGE_X := 80.0
 const TEE := Vector3(0, 0.3, 45)
 const CUP := Vector3(0, 1.2, -46)
 
@@ -29,6 +31,7 @@ const SPOTS := [
 	["Vanishing steps", Vector3(24, 2.4, -12), 0.0],
 	["Gravity flip", Vector3(-42, 0.3, -22), 0.0],
 	["Green", Vector3(0, 0.3, -26), 0.0],
+	["Long range", Vector3(RANGE_X, 0.3, 50), 0.0],
 ]
 
 
@@ -50,15 +53,23 @@ func _ready() -> void:
 
 
 func _ground() -> void:
-	Build.box(self, Vector3(0, -1, 0), Vector3(HALF * 2, 2, HALF * 2), GREY)
+	var middle := AREA.get_center()
+	var size := AREA.size
+	Build.box(self, Vector3(middle.x, -1, middle.y), Vector3(size.x, 2, size.y), GREY)
 	for side in [-1, 1]:
-		Build.box(self, Vector3(side * (HALF - 0.25), 0.5, 0), Vector3(0.5, 1, HALF * 2), DARK)
-		Build.box(self, Vector3(0, 0.5, side * (HALF - 0.25)), Vector3(HALF * 2 - 1, 1, 0.5), DARK)
+		Build.box(self, Vector3(middle.x + side * (size.x / 2 - 0.25), 0.5, middle.y), Vector3(0.5, 1, size.y), DARK)
+		Build.box(self, Vector3(middle.x, 0.5, middle.y + side * (size.y / 2 - 0.25)), Vector3(size.x - 1, 1, 0.5), DARK)
 	Build.mesh(self, Build.cylinder_mesh(1.2, 0.02), Vector3(TEE.x, 0.01, TEE.z), Build.material(Color("f4f4f0")))
 	for metres in range(10, 80, 10):
 		var z := TEE.z - metres
 		Build.label(self, Vector3(-5.5, 0.6, z), "%d m" % metres, 64)
 		Build.mesh(self, Build.box_mesh(Vector3(10, 0.02, 0.12)), Vector3(0, 0.01, z), Build.material(Color("e9ecec")))
+
+	# A clear lane down the side for hitting it as far as it goes.
+	for metres in range(20, 260, 20):
+		var z := 50.0 - metres
+		Build.label(self, Vector3(RANGE_X - 8, 1.2, z), "%d m" % metres, 160)
+		Build.mesh(self, Build.box_mesh(Vector3(14, 0.02, 0.2)), Vector3(RANGE_X, 0.01, z), Build.material(Color("e9ecec")))
 
 
 func _surfaces() -> void:

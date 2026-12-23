@@ -3,25 +3,25 @@ extends Node
 
 signal changed
 
-const SAVE_PATH := "user://sandbox_tuning_v2.json"
+const SAVE_PATH := "user://sandbox_tuning_v3.json"
 
 ## key, label, min, max, step, default
 const SPECS := [
-	["gravity", "Gravity", 2.0, 40.0, 0.5, 14.0],
+	["gravity", "Gravity", 2.0, 40.0, 0.5, 12.0],
 	["bounce", "Ball bounce", 0.0, 0.95, 0.01, 0.6],
-	["roll", "Roll resistance", 0.2, 15.0, 0.1, 5.0],
+	["roll", "Roll resistance", 0.2, 15.0, 0.1, 3.5],
 	["mass", "Ball weight", 0.2, 6.0, 0.1, 0.8],
 	["drag", "Air drag", 0.0, 1.0, 0.01, 0.0],
-	["wedge_power", "Wedge full power", 8.0, 60.0, 0.5, 30.0],
-	["putter_power", "Putter full power", 8.0, 60.0, 0.5, 30.0],
+	["wedge_power", "Wedge full power", 8.0, 80.0, 0.5, 39.5],
+	["putter_power", "Putter full power", 8.0, 80.0, 0.5, 39.5],
 	["slider_pace", "Power slider pace", 0.1, 2.0, 0.05, 0.6],
 	["backspin", "Wedge backspin", 0.0, 3.0, 0.1, 1.0],
-	["section_1", "Section 1 tops out at (%)", 2.0, 40.0, 1.0, 10.0],
-	["section_2", "Section 2 tops out at (%)", 5.0, 70.0, 1.0, 25.0],
-	["section_3", "Section 3 tops out at (%)", 10.0, 95.0, 1.0, 50.0],
+	["section_1", "Section 1 tops out at (%)", 2.0, 40.0, 1.0, 6.0],
+	["section_2", "Section 2 tops out at (%)", 5.0, 70.0, 1.0, 16.0],
+	["section_3", "Section 3 tops out at (%)", 10.0, 95.0, 1.0, 40.0],
 	["crate_strength", "Crate toughness", 0.5, 30.0, 0.5, 3.5],
-	["blast", "Explosion force", 2.0, 50.0, 1.0, 18.0],
-	["cannon_power", "Cannon power", 8.0, 60.0, 1.0, 24.0],
+	["blast", "Explosion force", 2.0, 50.0, 1.0, 24.0],
+	["cannon_power", "Cannon power", 8.0, 60.0, 1.0, 22.0],
 	["bumper_kick", "Bumper kick", 2.0, 40.0, 1.0, 14.0],
 ]
 

@@ -37,6 +37,11 @@ func _ready() -> void:
 	game._start_placing()
 	await _wait(30)
 	await _snap("6-moving-ball")
+	game._drop_ball(game._place_at)
+	game.go_to_spot(11)
+	game.camera.pitch = 18.0
+	await _wait(140)
+	await _snap("7-range")
 	get_tree().quit()
 
 

@@ -284,8 +284,9 @@ func _place_ball(delta: float, move: Vector2) -> void:
 	var travel := Vector3(move.x, 0, move.y).rotated(Vector3.UP, facing)
 	var pace := 6.0 if Input.is_action_pressed("fine") else 26.0
 	_place_at += travel * pace * delta
-	_place_at.x = clampf(_place_at.x, -World.HALF + 1, World.HALF - 1)
-	_place_at.z = clampf(_place_at.z, -World.HALF + 1, World.HALF - 1)
+	var inside := World.AREA.grow(-1.0)
+	_place_at.x = clampf(_place_at.x, inside.position.x, inside.end.x)
+	_place_at.z = clampf(_place_at.z, inside.position.y, inside.end.y)
 	var top := Vector3(_place_at.x, 9.0, _place_at.z)
 	var ray := PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * 12.0, Build.SOLID | Build.LOOSE)
 	ray.exclude = [ball.get_rid()]
@@ -356,7 +357,7 @@ func _physics_process(delta: float) -> void:
 
 func _is_lost(which: Ball) -> bool:
 	var at := which.global_position
-	return absf(at.x) > World.HALF + 8 or absf(at.z) > World.HALF + 8 or at.y < -8.0 or at.y > 75.0
+	return not World.AREA.grow(8.0).has_point(Vector2(at.x, at.z)) or at.y < -8.0 or at.y > 300.0
 
 
 func _process(delta: float) -> void:
