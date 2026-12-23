@@ -1,0 +1,256 @@
+class_name CourseFiles
+extends Node
+## Keeps the game and the folder it lives in up to date with each other.
+##
+## courses/ holds one file per course. Edits there show up in the game, and moves
+## made in the game are written back. notes/ is where drawings, pins and a log go.
+
+signal course_changed(data: Dictionary)
+signal gadgets_changed
+signal pins_changed(pins: Array)
+signal new_version
+signal problem(text: String)
+
+const LOOK_EVERY := 0.4
+
+var folder := ""
+var notes := ""
+var current := "sandbox"
+
+var _text := ""
+var _bad_text := ""
+var _pins_text := ""
+var _gadget_times := {}
+var _pack := ""
+var _pack_time := 0
+var _pack_waiting := 0
+var _wait := 0.0
+
+
+func setup() -> void:
+	folder = _find_folder()
+	notes = folder.path_join("../notes").simplify_path()
+	DirAccess.make_dir_recursive_absolute(notes)
+	# Stops the Godot editor from importing every drawing.
+	if not FileAccess.file_exists(notes.path_join(".gdignore")):
+		_write(notes.path_join(".gdignore"), "")
+	var open := FileAccess.get_file_as_string(notes.path_join("open.txt")).strip_edges()
+	if open in names():
+		current = open
+	_gadget_times = _look_at_gadgets()
+	if not OS.has_feature("editor"):
+		_pack = OS.get_executable_path().get_basename() + ".pck"
+		_pack_time = FileAccess.get_modified_time(_pack)
+
+
+func _find_folder() -> String:
+	for each in OS.get_cmdline_user_args():
+		if each.begins_with("--courses="):
+			return each.trim_prefix("--courses=")
+	if OS.has_feature("editor"):
+		return ProjectSettings.globalize_path("res://courses")
+	var here := OS.get_executable_path().get_base_dir()
+	for each in [here.path_join("../courses").simplify_path(), here.path_join("courses")]:
+		if DirAccess.dir_exists_absolute(each):
+			return each
+	# On its own, away from the project: unpack the built-in courses next to the game.
+	var fresh := here.path_join("courses")
+	DirAccess.make_dir_recursive_absolute(fresh)
+	for file in DirAccess.get_files_at("res://courses"):
+		if file.ends_with(".json"):
+			_write(fresh.path_join(file), FileAccess.get_file_as_string("res://courses".path_join(file)))
+	return fresh
+
+
+func names() -> PackedStringArray:
+	var found := PackedStringArray()
+	for file in DirAccess.get_files_at(folder):
+		if file.ends_with(".json"):
+			found.append(file.get_basename())
+	return found
+
+
+func path() -> String:
+	return folder.path_join(current + ".json")
+
+
+func open_course(course_name: String) -> void:
+	current = course_name
+	_write(notes.path_join("open.txt"), course_name)
+	_text = ""
+
+
+## Reads the course again. Empty if it can't be used.
+func read() -> Dictionary:
+	var text := FileAccess.get_file_as_string(path())
+	var data := _understand(text)
+	if not data.is_empty():
+		_text = text
+	return data
+
+
+func _understand(text: String) -> Dictionary:
+	var parser := JSON.new()
+	if text.is_empty() or parser.parse(text) != OK or not parser.data is Dictionary:
+		return {}
+	var seen := {}
+	if not parser.data.get("pieces") is Array:
+		return {}
+	for each: Variant in parser.data.pieces:
+		if not each is Dictionary or not each.get("id") is String or seen.has(each.id):
+			return {}
+		seen[each.id] = true
+	return parser.data
+
+
+## Changes pieces in the file: id to new contents, or null to remove one.
+## Reads the file first, so that it never undoes an edit made a moment ago.
+func save_pieces(changes: Dictionary) -> Dictionary:
+	var data := read()
+	if data.is_empty():
+		problem.emit("Couldn't save that. The course file has a mistake in it.")
+		return {}
+	var left := changes.duplicate()
+	var kept := []
+	for each: Dictionary in data.pieces:
+		if not left.has(each.id):
+			kept.append(each)
+			continue
+		if left[each.id] != null:
+			kept.append(left[each.id])
+		left.erase(each.id)
+	for id: String in left:
+		if left[id] != null:
+			kept.append(left[id])
+	data.pieces = kept
+	var text := as_text(data)
+	if not _write(path(), text):
+		problem.emit("Couldn't save that. Is the course file open somewhere?")
+		return {}
+	_text = text
+	return data
+
+
+## One piece per line, so that changes are easy to read.
+static func as_text(data: Dictionary) -> String:
+	var lines := PackedStringArray(["{"])
+	for key: String in data:
+		if key != "pieces":
+			lines.append("\t%s: %s," % [JSON.stringify(key), JSON.stringify(data[key], "", false)])
+	lines.append("\t\"pieces\": [")
+	var rows := PackedStringArray()
+	for each: Dictionary in data.pieces:
+		rows.append("\t\t" + JSON.stringify(each, "", false))
+	lines.append(",\n".join(rows))
+	lines.append_array(["\t]", "}", ""])
+	return "\n".join(lines)
+
+
+func _write(where: String, text: String) -> bool:
+	var file := FileAccess.open(where, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(text)
+	return true
+
+
+func write_log(line: String) -> void:
+	var where := notes.path_join("log.txt")
+	var file := FileAccess.open(where, FileAccess.READ_WRITE if FileAccess.file_exists(where) else FileAccess.WRITE)
+	if file == null:
+		return
+	file.seek_end()
+	file.store_line("%s  %s: %s" % [Time.get_datetime_string_from_system(false, true), current, line])
+
+
+func next_note() -> int:
+	var highest := 0
+	for file in DirAccess.get_files_at(notes):
+		if file.begins_with("note-"):
+			highest = maxi(highest, file.trim_prefix("note-").to_int())
+	return highest + 1
+
+
+func save_note(index: int, picture: Image, details: Dictionary) -> bool:
+	var stem := notes.path_join("note-%03d" % index)
+	var saved := picture.save_jpg(stem + ".jpg", 0.88) == OK
+	var lines := PackedStringArray()
+	for key: String in details:
+		lines.append("\t%s: %s" % [JSON.stringify(key), JSON.stringify(details[key], "", false)])
+	return _write(stem + ".json", "{\n%s\n}\n" % ",\n".join(lines)) and saved
+
+
+## Pins stay in the world until they are dealt with and taken out of this file.
+func add_pins(new_pins: Array) -> void:
+	var all := read_pins()
+	all.append_array(new_pins)
+	_write(notes.path_join("pins.json"), JSON.stringify(all, "\t", false))
+
+
+func read_pins() -> Array:
+	var text := FileAccess.get_file_as_string(notes.path_join("pins.json"))
+	if text.is_empty():
+		return []
+	var parser := JSON.new()
+	return parser.data if parser.parse(text) == OK and parser.data is Array else []
+
+
+func _process(delta: float) -> void:
+	_wait -= delta
+	if _wait > 0.0 or folder.is_empty():
+		return
+	_wait = LOOK_EVERY
+	_look_at_course()
+	_look_at_pins()
+	var times := _look_at_gadgets()
+	if times != _gadget_times:
+		_gadget_times = times
+		gadgets_changed.emit()
+	if not _pack.is_empty():
+		_look_at_pack()
+
+
+func _look_at_course() -> void:
+	var text := FileAccess.get_file_as_string(path())
+	if text.is_empty() or text == _text:
+		_bad_text = ""
+		return
+	var data := _understand(text)
+	if not data.is_empty():
+		_text = text
+		_bad_text = ""
+		course_changed.emit(data)
+	elif text == _bad_text:
+		# Still broken on a second look, so it isn't just half written.
+		_text = text
+		problem.emit("The course file has a mistake in it, so nothing changed.")
+	else:
+		_bad_text = text
+
+
+func _look_at_pins() -> void:
+	var text := FileAccess.get_file_as_string(notes.path_join("pins.json"))
+	if text != _pins_text:
+		_pins_text = text
+		pins_changed.emit(read_pins())
+
+
+func _look_at_gadgets() -> Dictionary:
+	var times := {}
+	var where := folder.path_join("gadgets")
+	if DirAccess.dir_exists_absolute(where):
+		for file in DirAccess.get_files_at(where):
+			if file.ends_with(".gd"):
+				times[file] = FileAccess.get_file_as_string(where.path_join(file)).hash()
+	return times
+
+
+func _look_at_pack() -> void:
+	var time := FileAccess.get_modified_time(_pack)
+	if time == 0 or time == _pack_time:
+		return
+	# Give it a moment to finish copying.
+	if time == _pack_waiting:
+		_pack_time = time
+		new_version.emit()
+	_pack_waiting = time

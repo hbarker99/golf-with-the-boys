@@ -4,7 +4,7 @@ class_name Contraptions
 
 class Shuttle extends AnimatableBody3D:
 	## A platform that glides back and forth, carrying whatever is on it.
-	var from: Vector3
+	var from := Vector3.ZERO
 	var to: Vector3
 	var period := 14.0
 	var _time := 0.0
@@ -42,7 +42,7 @@ class Bumper extends StaticBody3D:
 
 
 class Thruster extends Area3D:
-	## Pushes everything inside it. `push` is an acceleration.
+	## Pushes everything inside it. `push` is an acceleration, and turns with the thruster.
 	var push := Vector3.ZERO
 	var arrows: Array[Node3D] = []
 	var travel := 4.0
@@ -50,12 +50,13 @@ class Thruster extends Area3D:
 
 	func _physics_process(delta: float) -> void:
 		_time += delta
+		var force := global_basis * push
 		for body in get_overlapping_bodies():
 			if body is Ball and body.held:
 				continue
 			if body is RigidBody3D:
 				body.sleeping = false
-				body.apply_central_force(push * body.mass)
+				body.apply_central_force(force * body.mass)
 		var direction := push.normalized()
 		for i in arrows.size():
 			var along := fposmod(_time * 0.7 + float(i) / arrows.size(), 1.0)
@@ -88,7 +89,6 @@ class Cannon extends Node3D:
 
 	const PITCH := 38.0
 	const SWEEP := 16.0
-	var facing := 0.0
 	var barrel: Node3D
 	var _time := 0.0
 	var _loaded: Array[Dictionary] = []
@@ -116,7 +116,7 @@ class Cannon extends Node3D:
 
 	func _physics_process(delta: float) -> void:
 		_time += delta
-		barrel.rotation_degrees = Vector3(PITCH, facing + sin(_time * 0.9) * SWEEP, 0)
+		barrel.rotation_degrees = Vector3(PITCH, sin(_time * 0.9) * SWEEP, 0)
 		var direction := -barrel.global_basis.z
 		for shot in _loaded.duplicate():
 			var ball: Variant = shot.ball

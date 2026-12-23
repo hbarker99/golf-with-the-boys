@@ -14,6 +14,8 @@ const PAD := {
 	"orbit_left": JOY_BUTTON_DPAD_LEFT,
 	"tuning": JOY_BUTTON_START,
 	"rebuild": JOY_BUTTON_BACK,
+	"note": JOY_BUTTON_LEFT_STICK,
+	"editor": JOY_BUTTON_RIGHT_STICK,
 }
 
 const KEYS := {
@@ -25,6 +27,15 @@ const KEYS := {
 	"fine": KEY_SHIFT,
 	"tuning": KEY_TAB,
 	"rebuild": KEY_BACKSPACE,
+	"note": KEY_N,
+	"editor": KEY_V,
+	"save_note": KEY_ENTER,
+	"leave": KEY_ESCAPE,
+	"restart": KEY_F5,
+	"tilt_up": KEY_T,
+	"tilt_down": KEY_G,
+	"climb": KEY_PAGEUP,
+	"sink": KEY_PAGEDOWN,
 	"move_left": KEY_A,
 	"move_right": KEY_D,
 	"move_forward": KEY_W,
@@ -52,6 +63,8 @@ const STICKS := {
 	"aim_down": [JOY_AXIS_RIGHT_Y, 1.0],
 	"zoom_in": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
 	"zoom_out": [JOY_AXIS_TRIGGER_LEFT, 1.0],
+	"climb": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
+	"sink": [JOY_AXIS_TRIGGER_LEFT, 1.0],
 }
 
 

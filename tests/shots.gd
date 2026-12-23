@@ -10,8 +10,8 @@ func _ready() -> void:
 	await _wait(100)
 	await _snap("1-tee")
 	for name_and_pitch in [["Surfaces", 35.0], ["Bank walls", 40.0]]:
-		for i in World.SPOTS.size():
-			if World.SPOTS[i][0] == name_and_pitch[0]:
+		for i in game.course.spot_count():
+			if game.course.spot(i).name == name_and_pitch[0]:
 				game.go_to_spot(i)
 		game.camera.pitch = name_and_pitch[1]
 		await _wait(140)
@@ -42,6 +42,14 @@ func _ready() -> void:
 	game.camera.pitch = 18.0
 	await _wait(140)
 	await _snap("7-range")
+	game.go_to_spot(4)
+	await _wait(60)
+	game.toggle_editor()
+	game.camera.global_position += Vector3(4, 2, 0)
+	await _wait(30)
+	game.editor.grab(game.course.pieces["barrel-1"])
+	await _wait(10)
+	await _snap("8-editor")
 	get_tree().quit()
 
 

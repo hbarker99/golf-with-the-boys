@@ -10,6 +10,12 @@ If there is a `build` folder, open `build/GolfSandbox.exe`. That folder is not k
 
 Otherwise, open the folder in Godot 4.8 and press F5. An Xbox pad works straight away, and so do keyboard and mouse. The buttons are listed on screen.
 
+While you play:
+
+- **Editor:** click the right stick (or V) to fly around, and pick up, copy, turn and remove pieces.
+- **Draw or pin:** click the left stick (or N) to freeze the picture, draw on it and drop pins. It saves to `notes/`.
+- **Live changes:** edits to the files in `courses/` show up straight away. See [courses/README.md](courses/README.md).
+
 Press Menu (or Tab) for the tuning sliders. "Save and copy" keeps your settings and puts them on the clipboard.
 
 ## Where things are
@@ -19,7 +25,11 @@ Press Menu (or Tab) for the tuning sliders. "Save and copy" keeps your settings 
 | `scripts/tuning.gd` | Every number that shapes the feel, with its default |
 | `scripts/power_curve.gd` | How the four-section slider turns into power |
 | `scripts/ball.gd` | The ball: gravity, rolling, bouncing |
-| `scripts/world.gd` | The layout of the sandbox |
+| `courses/` | The layouts, as text files, and how to write them |
+| `scripts/course.gd`, `scripts/piece.gd` | Builds a course from its file |
+| `scripts/course_files.gd` | Watches the files, and saves moves and notes |
+| `scripts/editor.gd`, `scripts/note_mode.gd` | The editor, and drawing and pins |
+| `tools/course.py` | Changes a course file from the command line |
 | `scripts/contraptions.gd`, `scripts/crate.gd` | Cannon, platforms, pads, things that break |
 | `scripts/sandbox.gd` | Aiming, hitting and moving the ball |
 
@@ -27,6 +37,7 @@ Press Menu (or Tab) for the tuning sliders. "Save and copy" keeps your settings 
 
 ```
 godot --headless --fixed-fps 120 res://tests/tests.tscn
+godot --headless --fixed-fps 120 res://tests/tools.tscn -- --courses=/tmp/golf/courses
 ```
 
 ## Making the Windows version (the game itself is the small `.pck` file)

@@ -2,7 +2,8 @@ class_name Hud
 extends CanvasLayer
 ## Power slider, shot numbers, button help and the live tuning panel.
 
-signal repeat_pressed
+signal restart_pressed
+signal course_picked(course_name: String)
 
 const INK := Color("22262d")
 const PAPER := Color("f3f1ea")
@@ -10,11 +11,15 @@ const HEAT: Array[Color] = [Color("7cc48a"), Color("e8c14f"), Color("e8903f"), C
 
 var power_bar: PowerBar
 var panel: PanelContainer
+var crosshair: Label
 var _shot: Label
 var _numbers: Label
 var _help: Label
 var _toast: Label
 var _toast_left := 0.0
+var _news: Label
+var _restart: Button
+var _courses: HBoxContainer
 var _sliders := {}
 var _first: Control
 
@@ -57,6 +62,13 @@ func _ready() -> void:
 	_anchor(_help, 0.0, 1.0, Rect2(28, -400, 430, 374))
 	_toast = _text(root, 40, HORIZONTAL_ALIGNMENT_CENTER)
 	_anchor(_toast, 0.5, 0.0, Rect2(-600, 120, 1200, 120))
+	crosshair = _text(root, 34, HORIZONTAL_ALIGNMENT_CENTER)
+	crosshair.text = "+"
+	crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_anchor(crosshair, 0.5, 0.5, Rect2(-40, -40, 80, 80))
+	crosshair.visible = false
+	_news = _text(root, 21, HORIZONTAL_ALIGNMENT_CENTER)
+	_anchor(_news, 0.5, 0.0, Rect2(-500, 22, 1000, 32))
 	_build_panel(root)
 
 
@@ -80,6 +92,26 @@ func set_help(text: String) -> void:
 func toast(text: String, seconds := 2.2) -> void:
 	_toast.text = text
 	_toast_left = seconds
+
+
+## A line that stays until something changes, such as a new version being ready.
+func set_news(text: String) -> void:
+	_news.text = text
+
+
+func offer_restart() -> void:
+	_restart.visible = true
+	set_news("New version ready. Press F5, or pick \"Restart\" in the menu.")
+
+
+func set_courses(names: PackedStringArray, current: String) -> void:
+	for old in _courses.get_children():
+		_courses.remove_child(old)
+		old.queue_free()
+	_courses.visible = names.size() > 1
+	for each in names:
+		var made := _button(_courses, each.capitalize(), func() -> void: course_picked.emit(each))
+		made.disabled = each == current
 
 
 func panel_open() -> bool:
@@ -146,6 +178,10 @@ func _build_panel(root: Control) -> void:
 	hint.text = "Up and down to choose, left and right to change.\nX or Enter hits the same shot again."
 	hint.add_theme_color_override("font_color", Color(PAPER, 0.7))
 	column.add_child(hint)
+	_courses = HBoxContainer.new()
+	column.add_child(_courses)
+	_restart = _button(column, "Restart into the new version", func() -> void: restart_pressed.emit())
+	_restart.visible = false
 	for spec in Tuning.SPECS:
 		_add_slider(column, spec)
 
@@ -164,7 +200,7 @@ func _add_slider(column: Control, spec: Array) -> void:
 	var row := HBoxContainer.new()
 	var caption := Label.new()
 	caption.text = spec[1]
-	caption.custom_minimum_size = Vector2(205, 38)
+	caption.custom_minimum_size = Vector2(205, 33)
 	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(caption)
 	var number := Label.new()
@@ -198,10 +234,11 @@ func _refresh() -> void:
 		_sliders[key].value = Tuning.value(key)
 
 
-func _button(parent: Control, text: String, action: Callable) -> void:
+func _button(parent: Control, text: String, action: Callable) -> Button:
 	var made := Button.new()
 	made.text = text
 	made.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	made.custom_minimum_size.y = 38
 	made.pressed.connect(action)
 	parent.add_child(made)
+	return made

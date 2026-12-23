@@ -12,6 +12,8 @@ const BACKSPIN_LOFT := 45.0
 const MAX_EXTRA_BALLS := 12
 const EXTRA_COLORS: Array[Color] = [
 	Color("f0b429"), Color("6fa3d6"), Color("ee6fa8"), Color("7cc48a"), Color("a98be0")]
+## Remembers where you were while the game restarts into a new version.
+const RESUME_PATH := "user://resume.json"
 
 var state := State.AIMING
 var club := Club.WEDGE
@@ -21,13 +23,17 @@ var aim_yaw := 0.0
 var loft := 45.0
 var shots := 0
 var ball: Ball
-var world: World
+var course: Course
+var files: CourseFiles
+var editor: Editor
+var notes: NoteMode
 var camera: ChaseCamera
 var hud: Hud
 var sounds: Sounds
 
 var _arrow: Node3D
 var _marker: Node3D
+var _pins: Node3D
 var _extras: Array[Ball] = []
 var _before := {}
 var _place_at := Vector3.ZERO
@@ -52,6 +58,9 @@ func _ready() -> void:
 	_light()
 	sounds = Sounds.new()
 	add_child(sounds)
+	files = CourseFiles.new()
+	add_child(files)
+	files.setup()
 	_build_world()
 	ball = _new_ball(Color("fbfaf5"))
 	ball.impacted.connect(_on_impact)
@@ -64,11 +73,29 @@ func _ready() -> void:
 	camera.make_current()
 	hud = Hud.new()
 	add_child(hud)
+	editor = Editor.new()
+	editor.game = self
+	add_child(editor)
+	notes = NoteMode.new()
+	notes.game = self
+	add_child(notes)
+	_pins = Node3D.new()
+	add_child(_pins)
+	files.course_changed.connect(_on_course_changed)
+	files.gadgets_changed.connect(_on_gadgets_changed)
+	files.pins_changed.connect(_show_pins)
+	files.problem.connect(_on_problem)
+	files.new_version.connect(hud.offer_restart)
+	hud.restart_pressed.connect(restart)
+	hud.course_picked.connect(_open_course)
+	hud.set_courses(files.names(), files.current)
 	Tuning.changed.connect(_apply_gravity)
 	_apply_gravity()
 	go_to_spot(0)
 	camera.snap_to(ball.global_position)
-	hud.toast("Sandbox. Go and break something.", 3.0)
+	if not _resume():
+		hud.toast("Sandbox. Go and break something.", 3.0)
+	files.write_log("Opened version %s" % ProjectSettings.get_setting("application/config/version"))
 
 
 func _light() -> void:
@@ -90,19 +117,22 @@ func _light() -> void:
 
 
 func _build_world() -> void:
-	if world:
-		remove_child(world)
-		world.queue_free()
-	world = World.new()
-	world.ball_holed.connect(_on_holed)
-	world.boom.connect(func(at: Vector3, explosive: bool) -> void:
+	if course:
+		remove_child(course)
+		course.queue_free()
+	course = Course.new()
+	course.gadget_folder = files.folder.path_join("gadgets")
+	course.ball_holed.connect(_on_holed)
+	course.problem.connect(_on_problem)
+	course.boom.connect(func(at: Vector3, explosive: bool) -> void:
 		sounds.play("boom" if explosive else "smash", _loudness(at), randf_range(0.85, 1.15))
 		if explosive:
 			_rumble(0.9, 0.35))
-	world.cannon_fired.connect(func(at: Vector3) -> void:
+	course.cannon_fired.connect(func(at: Vector3) -> void:
 		sounds.play("boom", _loudness(at), 1.5)
 		_rumble(0.7, 0.25))
-	add_child(world)
+	add_child(course)
+	course.apply(files.read())
 
 
 func _new_ball(color: Color) -> Ball:
@@ -127,6 +157,173 @@ func _build_arrow() -> Node3D:
 func _apply_gravity() -> void:
 	PhysicsServer3D.area_set_param(
 		get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, Tuning.value("gravity"))
+
+
+# --- Changes while you play ----------------------------------------------
+
+func _on_course_changed(data: Dictionary) -> void:
+	if editor.holding():
+		# Don't pull the course out from under what is being carried. Putting it
+		# down reads the file again.
+		hud.toast("The course changed. You'll see it when you put that down.", 2.0)
+		return
+	var changed := show_course(data)
+	if changed.is_empty():
+		return
+	hud.toast("Updated: %s" % ", ".join(changed) if changed.size() < 4
+		else "Updated %d things." % changed.size(), 2.0)
+
+
+## Puts a new version of the course in place around the ball.
+func show_course(data: Dictionary) -> PackedStringArray:
+	var changed := course.apply(data)
+	if not changed.is_empty():
+		_keep_ball_safe()
+	return changed
+
+
+## Reads the course again, for anything that was missed.
+func catch_up() -> void:
+	var data := files.read()
+	if not data.is_empty():
+		show_course(data)
+
+
+func _on_gadgets_changed() -> void:
+	course.refresh_gadgets()
+	_keep_ball_safe()
+	hud.toast("Gadgets updated.", 1.5)
+
+
+func _on_problem(text: String) -> void:
+	files.write_log("Problem: " + text)
+	if hud:
+		hud.toast(text, 4.0)
+
+
+func _open_course(course_name: String) -> void:
+	files.open_course(course_name)
+	_build_world()
+	_apply_gravity()
+	for each in _extras:
+		if is_instance_valid(each):
+			each.queue_free()
+	_extras.clear()
+	go_to_spot(0)
+	camera.snap_to(ball.global_position)
+	hud.set_courses(files.names(), files.current)
+
+
+## Leaves the ball alone unless the change buried it or took away the ground.
+func _keep_ball_safe() -> void:
+	# New pieces join the physics on the next step.
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if ball.held and state != State.PLACING:
+		# Whatever was holding it, such as a cannon, has just been replaced.
+		ball.release(Vector3.ZERO)
+	if state == State.PLACING or state == State.HOLED:
+		return
+	var at := ball.global_position
+	if not _blocked(at) and _ground_below(at, ball.up, 80.0):
+		ball.unsettle()
+		return
+	var safe := _nearest_safe(at)
+	ball.place(safe, ball.up)
+	state = State.AIMING
+	camera.snap_to(safe)
+	hud.toast("Moved your ball out of the way.", 2.0)
+
+
+func _blocked(at: Vector3) -> bool:
+	var probe := PhysicsShapeQueryParameters3D.new()
+	var shape := SphereShape3D.new()
+	shape.radius = Ball.RADIUS * 0.7
+	probe.shape = shape
+	probe.transform.origin = at
+	probe.collision_mask = Build.SOLID
+	return not get_world_3d().direct_space_state.intersect_shape(probe, 1).is_empty()
+
+
+func _ground_below(at: Vector3, up: Vector3, reach: float) -> Dictionary:
+	var ray := PhysicsRayQueryParameters3D.create(at, at - up * reach, Build.SOLID)
+	return get_world_3d().direct_space_state.intersect_ray(ray)
+
+
+## The closest open ground to stand on, looking in wider and wider circles.
+func _nearest_safe(at: Vector3) -> Vector3:
+	var best := Vector3.INF
+	for ring: float in [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 9.0, 13.0, 18.0, 25.0, 35.0, 50.0]:
+		if best.distance_to(at) <= ring:
+			break
+		for i in (1 if ring == 0.0 else 16):
+			var beside := at + Vector3(ring, 0, 0).rotated(Vector3.UP, TAU * i / 16.0)
+			for start: float in [0.0, 3.0, 12.0]:
+				var ground := _ground_below(beside + ball.up * start, ball.up, start + 30.0)
+				if ground.is_empty() or not _open_ground(ground.position, ground.normal):
+					continue
+				var stand: Vector3 = ground.position + ball.up * (Ball.RADIUS + 0.02)
+				if stand.distance_to(at) < best.distance_to(at):
+					best = stand
+	if best != Vector3.INF:
+		return best
+	ball.up = Vector3.UP
+	return course.spot(0).at
+
+
+## Flat, with room for the ball, and not just the top of a wall.
+func _open_ground(at: Vector3, normal: Vector3) -> bool:
+	if normal.dot(ball.up) < 0.95 or _blocked(at + ball.up * (Ball.RADIUS + 0.02)):
+		return false
+	for way: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+		if _ground_below(at + way * 0.6 + ball.up * 0.3, ball.up, 0.6).is_empty():
+			return false
+	return true
+
+
+func _show_pins(pins: Array) -> void:
+	for old in _pins.get_children():
+		old.queue_free()
+	for pin: Variant in pins:
+		if not pin is Dictionary or not pin.get("at") is Array:
+			continue
+		var at := Piece.to_vector(pin.at, Vector3.ZERO)
+		Build.mesh(_pins, Build.cylinder_mesh(0.04, 2.0), at + Vector3(0, 1, 0), Build.material(NoteMode.PIN, 0.6))
+		var words := "Pin %s" % pin.get("label", "")
+		if pin.has("text"):
+			words += "\n" + str(pin.text)
+		var sign_text := Build.label(_pins, at + Vector3(0, 2.4, 0), words, 56)
+		sign_text.modulate = NoteMode.PIN
+
+
+## Starts the game again in its new version, and carries on from the same place.
+func restart() -> void:
+	var file := FileAccess.open(RESUME_PATH, FileAccess.WRITE)
+	if file:
+		var at := ball.global_position
+		file.store_string(JSON.stringify({
+			"when": Time.get_unix_time_from_system(), "at": [at.x, at.y, at.z],
+			"upside_down": ball.up.y < 0.0, "yaw": aim_yaw, "loft": loft, "club": club, "shots": shots}))
+		file.close()
+	OS.set_restart_on_exit(true, OS.get_cmdline_args())
+	get_tree().quit()
+
+
+func _resume() -> bool:
+	if not FileAccess.file_exists(RESUME_PATH):
+		return false
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(RESUME_PATH))
+	DirAccess.remove_absolute(RESUME_PATH)
+	if not saved is Dictionary or Time.get_unix_time_from_system() - float(saved.get("when", 0)) > 60.0:
+		return false
+	aim_yaw = saved.yaw
+	loft = saved.loft
+	club = int(saved.club) as Club
+	ball.place(Piece.to_vector(saved.at, course.spot(0).at), Vector3.DOWN if saved.upside_down else Vector3.UP)
+	shots = int(saved.shots)
+	camera.snap_to(ball.global_position)
+	hud.toast("New version. Carry on.", 2.0)
+	return true
 
 
 # --- Shots ---------------------------------------------------------------
@@ -212,7 +409,7 @@ func _lost_ball(which: Ball) -> void:
 	shots += 1
 	hud.toast("Gone. One stroke penalty.")
 	if _before.is_empty():
-		ball.place(World.TEE)
+		ball.place(course.spot(0).at)
 	else:
 		ball.place(_before.at, _before.up)
 	state = State.AIMING
@@ -262,14 +459,21 @@ func add_extra_ball() -> void:
 # --- Moving the ball -----------------------------------------------------
 
 func go_to_spot(index: int) -> void:
-	_spot = posmod(index, World.SPOTS.size())
-	var spot: Array = World.SPOTS[_spot]
-	aim_yaw = spot[2]
+	_spot = posmod(index, maxi(1, course.spot_count()))
+	var spot := course.spot(_spot)
+	aim_yaw = spot.yaw
 	if state == State.PLACING:
-		_place_at = spot[1]
-		hud.toast(spot[0], 1.2)
+		_place_at = spot.at
+		hud.toast(spot.name, 1.2)
 	else:
-		_drop_ball(spot[1])
+		_drop_ball(spot.at)
+
+
+func start_from(at: Vector3, yaw: float) -> void:
+	aim_yaw = yaw
+	camera.orbit = 0.0
+	_drop_ball(at)
+	camera.snap_to(at)
 
 
 func _start_placing() -> void:
@@ -293,7 +497,7 @@ func _place_ball(delta: float, move: Vector2) -> void:
 	var travel := Vector3(move.x, 0, move.y).rotated(Vector3.UP, facing)
 	var pace := 6.0 if Input.is_action_pressed("fine") else 26.0
 	_place_at += travel * pace * delta
-	var inside := World.AREA.grow(-1.0)
+	var inside := course.area().grow(-1.0)
 	_place_at.x = clampf(_place_at.x, inside.position.x, inside.end.x)
 	_place_at.z = clampf(_place_at.z, inside.position.y, inside.end.y)
 	var top := Vector3(_place_at.x, 9.0, _place_at.z)
@@ -326,7 +530,17 @@ func _input(event: InputEvent) -> void:
 		_using_pad = true
 	elif event is InputEventKey or event is InputEventMouseButton:
 		_using_pad = false
-	if event.is_action_pressed("tuning"):
+	if event.is_action_pressed("restart") and not event.is_echo():
+		restart()
+	elif event.is_action_pressed("note") and not hud.panel_open():
+		notes.open()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("editor") and not hud.panel_open():
+		toggle_editor()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("leave") and editor.active:
+		toggle_editor()
+	elif event.is_action_pressed("tuning") and not editor.active:
 		hud.toggle_panel()
 		get_viewport().set_input_as_handled()
 	elif hud.panel_open():
@@ -366,10 +580,31 @@ func _physics_process(delta: float) -> void:
 
 func _is_lost(which: Ball) -> bool:
 	var at := which.global_position
-	return not World.AREA.grow(8.0).has_point(Vector2(at.x, at.z)) or at.y < -8.0 or at.y > 300.0
+	return not course.area().grow(8.0).has_point(Vector2(at.x, at.z)) or at.y < course.lost_below() or at.y > 300.0
+
+
+func toggle_editor() -> void:
+	if editor.active:
+		editor.close()
+	elif state == State.PLACING:
+		hud.toast("Put the ball down first.", 1.2)
+	else:
+		slider = 0.0
+		editor.open()
+
+
+func using_pad() -> bool:
+	return _using_pad
 
 
 func _process(delta: float) -> void:
+	if editor.active:
+		editor.run(delta)
+	if editor.active:
+		_arrow.visible = false
+		hud.power_bar.visible = false
+		hud.set_help(editor.help_text(_using_pad))
+		return
 	var busy := hud.panel_open()
 	var move := Vector2.ZERO
 	var aim := Vector2.ZERO
@@ -479,8 +714,8 @@ func _help_text() -> String:
 			return "Left stick  move\nRight stick  turn\nD-pad left/right  jump between areas\nA  drop the ball here"
 		return "WASD  move\nLeft/right arrows  turn\nQ/E  jump between areas\nSpace  drop the ball here"
 	if _using_pad:
-		return "Left stick left/right  power\nRight stick  aim and loft (hold LB for fine)\nA  hit\nX  swap club\nB  retake the last shot\nY  move the ball\nRB  drop an extra ball\nD-pad  look around\nLT/RT  zoom\nMenu  tuning sliders\nView  rebuild everything"
-	return "A/D  power\nArrow keys  aim and loft (hold Shift for fine)\nSpace  hit\nC  swap club\nR  retake the last shot\nF  move the ball\nB  drop an extra ball\nRight mouse, wheel  look around\nTab  tuning sliders\nBackspace  rebuild everything\nF11  full screen"
+		return "Left stick left/right  power\nRight stick  aim and loft (hold LB for fine)\nA  hit\nX  swap club\nB  retake the last shot\nY  move the ball\nRB  drop an extra ball\nLeft stick click  draw or pin\nRight stick click  editor\nD-pad  look around\nLT/RT  zoom\nMenu  tuning sliders\nView  rebuild everything"
+	return "A/D  power\nArrow keys  aim and loft (hold Shift for fine)\nSpace  hit\nC  swap club\nR  retake the last shot\nF  move the ball\nB  drop an extra ball\nN  draw or pin\nV  editor\nRight mouse, wheel  look around\nTab  tuning sliders\nBackspace  rebuild everything\nF11  full screen"
 
 
 func _loudness(at: Vector3) -> float:

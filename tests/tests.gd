@@ -127,7 +127,7 @@ func _backspin() -> void:
 ## Lands the same steep shot on a surface: spin left after each bounce, and how
 ## far it ends up from where it landed.
 func _steep_landing(type: String) -> Dictionary:
-	Surfaces.add_zone(type, Rect2(60, -270, 40, 315))
+	Surfaces.add_zone("test", type, Transform3D(Basis.IDENTITY, Vector3(80, 0, -112)), Vector3(40, 0, 315))
 	await _put(Vector3(80, 0.3, 50))
 	game.club = Sandbox.Club.WEDGE
 	game.loft = 75.0
@@ -139,7 +139,7 @@ func _steep_landing(type: String) -> Dictionary:
 		await get_tree().physics_frame
 		if game.ball.linear_velocity.y - before > 1.0:
 			spins.append(game.ball.angular_velocity.x * Ball.RADIUS)
-	Surfaces.zones.pop_back()
+	Surfaces.remove_zone("test")
 	return {"spins": spins, "roll": 50.0 - game.ball.global_position.z - game._carry}
 
 
@@ -214,7 +214,7 @@ func _barrel(at: Vector3) -> Crate:
 	var barrel := Crate.new()
 	barrel.explosive = true
 	barrel.position = at
-	game.world.add_child(barrel)
+	game.course.add_child(barrel)
 	return barrel
 
 
@@ -226,7 +226,7 @@ func _falling_barrel() -> void:
 		for turn in [0.0, 25.0, 45.0]:
 			var under := Crate.new()
 			under.position = Vector3(80, 0.62, 0)
-			game.world.add_child(under)
+			game.course.add_child(under)
 			var barrel := _barrel(Vector3(80, 1.85, 0))
 			await _ticks(60)
 			if not is_instance_valid(barrel):
@@ -288,7 +288,7 @@ func _cannon() -> void:
 
 
 func _platform() -> void:
-	await _until(func() -> bool: return get_tree().get_nodes_in_group("shuttles")[0].position.z > -17.3, 16.0)
+	await _until(func() -> bool: return get_tree().get_nodes_in_group("shuttles")[0].global_position.z > -17.3, 16.0)
 	game._drop_ball(Vector3(42, 3.3, -17.1))
 	await _ticks(840)
 	var at := game.ball.global_position

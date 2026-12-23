@@ -10,17 +10,31 @@ const TYPES := {
 	"sand": {"color": Color("d9c48f"), "bounce": 0.15, "roll": 5.0, "friction": 1.0, "bite": 1.0},
 	"rubber": {"color": Color("e08a7d"), "bounce": 1.45, "roll": 0.9, "friction": 0.9, "bite": 0.7},
 }
+## How far above a surface the ball already counts as being on it.
+const REACH := 1.0
 
-static var zones: Array[Dictionary] = []
+static var _zones := {}
 
 
-static func add_zone(type: String, rect: Rect2) -> void:
-	zones.append({"type": type, "rect": rect})
+## A box-shaped patch, which can sit at any height and angle.
+static func add_zone(id: String, type: String, place: Transform3D, size: Vector3) -> void:
+	_zones[id] = {
+		"type": type, "inverse": place.affine_inverse(),
+		"half": size / 2.0 + Vector3(0, REACH, 0)}
+
+
+static func remove_zone(id: String) -> void:
+	_zones.erase(id)
+
+
+static func clear() -> void:
+	_zones.clear()
 
 
 static func at(point: Vector3) -> Dictionary:
-	if absf(point.y) < 1.0:
-		for zone in zones:
-			if (zone.rect as Rect2).has_point(Vector2(point.x, point.z)):
-				return TYPES[zone.type]
+	for zone: Dictionary in _zones.values():
+		var local := ((zone.inverse as Transform3D) * point).abs()
+		var half: Vector3 = zone.half
+		if local.x <= half.x and local.y <= half.y and local.z <= half.z:
+			return TYPES[zone.type]
 	return TYPES["grass"]
