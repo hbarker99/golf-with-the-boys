@@ -13,6 +13,8 @@ const FACETS := 10
 const SUNK := 0.04
 ## Metres of road to a body. The physics can't take a whole hole's blocks in one.
 const CHUNK := 16
+## How thick the card looks where you can see its edge.
+const CARD := 0.3
 
 var _road: Array = []
 var _radius := 3.5
@@ -47,8 +49,7 @@ func setup(piece: Piece) -> void:
 					_block(body, [[i, side, k], [i, side, k + 1], [i + 1, side, k], [i + 1, side, k + 1]])
 		faces.append_array(deck)
 		faces.append_array(banks)
-		_show(deck, Color(section[2]))
-		_show(banks, Color(section[3]))
+		_draw(int(section[0]), int(section[1]), Color(section[2]), Color(section[3]))
 	var shape := ConcavePolygonShape3D.new()
 	shape.backface_collision = true
 	shape.set_faces(faces)
@@ -91,16 +92,71 @@ func _in_gap(i: int, side: float) -> bool:
 	return false
 
 
-func _show(faces: PackedVector3Array, color: Color) -> void:
-	for flip: bool in [false, true]:
-		var tool := SurfaceTool.new()
-		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		tool.set_smooth_group(-1)
-		for i in range(0, faces.size(), 3):
-			for k: int in ([0, 2, 1] if flip else [0, 1, 2]):
-				tool.add_vertex(faces[i + k])
-		tool.generate_normals()
-		Build.mesh(self, tool.commit(), Vector3.ZERO, Build.grid_material(color))
+## What you see of a stretch of road: the floor, the banks inside and out, and the
+## cut edge of the card wherever it ends.
+func _draw(first: int, last: int, floor_color: Color, bank_color: Color) -> void:
+	var deck := _sheet()
+	var banks := _sheet()
+	var edges := _sheet()
+	for i in range(first, last):
+		for under: float in [0.0, CARD]:
+			_strip(deck, [_point(i, -1.0, 0, under), _point(i, 1.0, 0, under), _point(i + 1, -1.0, 0, under), _point(i + 1, 1.0, 0, under)],
+				[Vector2(-_wide(i), i), Vector2(_wide(i), i), Vector2(-_wide(i + 1), i + 1), Vector2(_wide(i + 1), i + 1)], under == 0.0)
+		for side: float in [-1.0, 1.0]:
+			var top := 0 if _bare(i, side) else FACETS
+			for k in top:
+				for under: float in [0.0, CARD]:
+					var up := _climb(i, k)
+					var on := _climb(i, k + 1)
+					_strip(banks, [_point(i, side, k, under), _point(i, side, k + 1, under), _point(i + 1, side, k, under), _point(i + 1, side, k + 1, under)],
+						[Vector2(up, i), Vector2(on, i), Vector2(up, i + 1), Vector2(on, i + 1)], (under == 0.0) == (side > 0.0))
+			_strip(edges, [_point(i, side, top, 0.0), _point(i, side, top, CARD), _point(i + 1, side, top, 0.0), _point(i + 1, side, top, CARD)],
+				[Vector2(i, 1), Vector2(i, 0), Vector2(i + 1, 1), Vector2(i + 1, 0)], side > 0.0)
+			# The ends of a gap.
+			for end: Array in [[i, i - 1], [i + 1, i + 1]]:
+				if _bare(i, side) or not (int(end[1]) < 0 or int(end[1]) >= _road.size() - 1 or _bare(end[1], side)):
+					continue
+				for k in FACETS:
+					_strip(edges, [_point(end[0], side, k, 0.0), _point(end[0], side, k, CARD), _point(end[0], side, k + 1, 0.0), _point(end[0], side, k + 1, CARD)],
+						[Vector2(_climb(i, k), 1), Vector2(_climb(i, k), 0), Vector2(_climb(i, k + 1), 1), Vector2(_climb(i, k + 1), 0)], true)
+	_show(deck, floor_color, "road")
+	_show(banks, bank_color, "bank")
+	_show(edges, bank_color, "edge")
+
+
+## Whether the road has no bank on that side after point `i`.
+func _bare(i: int, side: float) -> bool:
+	return _in_gap(i, side) or _flat(i) or _flat(i + 1)
+
+
+func _wide(i: int) -> float:
+	return float(_road[i][3])
+
+
+## Metres up the curve of the bank.
+func _climb(i: int, k: int) -> float:
+	var line: Array = _road[i]
+	return (deg_to_rad(float(line[4])) if line.size() > 4 else _sweep) * k / FACETS * _radius
+
+
+func _sheet() -> SurfaceTool:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(0)
+	return tool
+
+
+## Four corners, near pair then far pair, and where each is on the card in metres.
+func _strip(tool: SurfaceTool, corners: Array, places: Array, facing: bool) -> void:
+	for k: int in ([0, 2, 1, 1, 2, 3] if facing else [0, 1, 2, 1, 3, 2]):
+		tool.set_uv(places[k])
+		tool.add_vertex(corners[k])
+
+
+func _show(tool: SurfaceTool, color: Color, look: String) -> void:
+	tool.generate_normals()
+	var made := Build.mesh(self, tool.commit(), Vector3.ZERO, Build.grid_material(color))
+	made.set_meta("look", look)
 
 
 func _quad(faces: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:

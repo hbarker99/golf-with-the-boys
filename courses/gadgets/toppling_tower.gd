@@ -2,7 +2,8 @@ extends AnimatableBody3D
 ## A tall cardboard chute that stands on end until something sets it off. Then it
 ## falls the way its own negative z points and stays down as a bridge with low sides.
 ## `at` is its hinge, `size` is [width, thickness, length] and `rest` is how many
-## degrees uphill it comes to lie.
+## degrees uphill it comes to lie. `words` are printed on it, one to a line, to be
+## read upwards while it stands and forwards once it's down.
 
 const PULL := 1.5
 
@@ -26,6 +27,19 @@ func setup(piece: Piece) -> void:
 			[Vector3(_size.x / 2.0, 0.3, -_size.z / 2.0), Vector3(0.4, 1.4, _size.z)]]:
 		Build.collision(self, Build.box_shape(part[1]), part[0])
 		Build.mesh(self, Build.box_mesh(part[1]), part[0], look)
+	var words := str(piece.data.get("words", ""))
+	for i in 3 if words else 0:
+		var print := Label3D.new()
+		print.text = words
+		print.font_size = 128
+		print.line_spacing = -20
+		print.pixel_size = 0.0085
+		print.outline_size = 0
+		print.shaded = true
+		print.modulate = Color("f3ead6")
+		print.rotation_degrees.x = -90.0
+		print.position = Vector3(0, 0.02, -_size.z * (i * 0.3 + 0.17))
+		add_child(print)
 
 
 func trigger() -> void:
