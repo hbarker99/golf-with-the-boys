@@ -3,13 +3,13 @@ extends Node
 
 signal changed
 
-const SAVE_PATH := "user://sandbox_tuning_v4.json"
+const SAVE_PATH := "user://sandbox_tuning_v5.json"
 
 ## key, label, min, max, step, default
 const SPECS := [
 	["gravity", "Gravity", 2.0, 40.0, 0.5, 12.0],
-	["bounce", "Ball bounce", 0.0, 0.95, 0.01, 0.39],
-	["roll", "Roll resistance", 0.2, 15.0, 0.05, 4.25],
+	["bounce", "Ball bounce", 0.0, 0.95, 0.01, 0.35],
+	["roll", "Roll resistance", 0.2, 15.0, 0.05, 1.9],
 	["mass", "Ball weight", 0.2, 6.0, 0.1, 1.9],
 	["drag", "Air drag", 0.0, 1.0, 0.01, 0.0],
 	["wedge_power", "Wedge full power", 8.0, 80.0, 0.5, 39.5],
@@ -20,6 +20,9 @@ const SPECS := [
 	["section_2", "Section 2 tops out at (%)", 5.0, 70.0, 1.0, 16.0],
 	["section_3", "Section 3 tops out at (%)", 10.0, 95.0, 1.0, 40.0],
 	["crate_strength", "Crate toughness", 0.5, 30.0, 0.5, 3.5],
+	["crate_weight", "Crate weight", 0.2, 12.0, 0.1, 1.2],
+	["barrel_weight", "Barrel weight", 0.2, 12.0, 0.1, 3.0],
+	["sheep_weight", "Sheep weight", 0.2, 12.0, 0.1, 4.0],
 	["blast", "Explosion force", 2.0, 50.0, 1.0, 24.0],
 	["cannon_power", "Cannon power", 8.0, 60.0, 1.0, 22.0],
 	["bumper_kick", "Bumper kick", 2.0, 40.0, 1.0, 14.0],

@@ -9,6 +9,8 @@ const MAX_PIECES := 320
 const BLAST_RADIUS := 7.0
 ## How fast an explosive one can land without going off. Falling off a crate is about 5.
 const SAFE_LANDING := 3.0
+## Blasts throw anything heavier than this less far.
+const NORMAL_WEIGHT := 1.2
 
 static var _pieces: Array[RigidBody3D] = []
 
@@ -16,6 +18,8 @@ var explosive := false
 ## A crystal stays put until something breaks it, and has its own color.
 var crystal := false
 var tint := Color.WHITE
+## Its own weight, or 0 to go by the sliders. The ball is 1.9.
+var weight := 0.0
 var _broken := false
 var _last_velocity := Vector3.ZERO
 
@@ -25,7 +29,8 @@ func _ready() -> void:
 	add_to_group("crates")
 	collision_layer = Build.LOOSE
 	collision_mask = Build.SOLID | Build.LOOSE
-	mass = 1.2
+	_weigh()
+	Tuning.changed.connect(_weigh)
 	contact_monitor = true
 	max_contacts_reported = 6
 	var color := _color()
@@ -54,6 +59,19 @@ func _ready() -> void:
 					Vector3(x, 0, z) * SIZE * 0.45, Build.material(Color("8f7a60")))
 
 
+func _weigh() -> void:
+	mass = weight if weight > 0.0 else _usual_weight()
+
+
+func _usual_weight() -> float:
+	return Tuning.value("barrel_weight" if explosive else "crate_weight")
+
+
+## One that is heavier than its kind is that much harder to break.
+func _toughness() -> float:
+	return Tuning.value("crate_strength") * mass / _usual_weight()
+
+
 func _color() -> Color:
 	if crystal:
 		return tint
@@ -69,7 +87,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var other := state.get_contact_collider_object(i)
 		if other is Ball:
 			continue
-		if state.get_contact_impulse(i).length() > Tuning.value("crate_strength") * 1.5:
+		if state.get_contact_impulse(i).length() > Tuning.value("crate_strength") * mass / NORMAL_WEIGHT * 1.5:
 			shatter.call_deferred(state.get_contact_collider_position(i))
 			return
 		# Go by speed, because a tumbling landing spreads its force over several points.
@@ -83,7 +101,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 ## The ball reports its own hits, because a sleeping crate misses quick ones.
 ## Returns true if the ball should smash on through. Red ones blow it back.
 func take_hit(at: Vector3, velocity: Vector3, strength: float) -> bool:
-	if _broken or strength < Tuning.value("crate_strength"):
+	if _broken or strength < _toughness():
 		return false
 	shatter.call_deferred(at, velocity * 0.5)
 	return not explosive
@@ -143,7 +161,8 @@ func _explode() -> void:
 			continue
 		body.sleeping = false
 		var lift := (body as Ball).up if body is Ball else Vector3.UP
-		body.linear_velocity += (away.normalized() + lift * 0.6) * force * near
+		var throw := 1.0 if body is Ball else minf(1.0, sqrt(NORMAL_WEIGHT / body.mass))
+		body.linear_velocity += (away.normalized() + lift * 0.6) * force * near * throw
 		if body is Ball:
 			(body as Ball).unsettle()
 		elif body is Crate and near > 0.35:

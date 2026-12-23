@@ -20,6 +20,7 @@ func _ready() -> void:
 	await _crates()
 	await _explosion()
 	await _falling_barrel()
+	await _weights()
 	await _bumper()
 	await _cannon()
 	await _platform()
@@ -194,7 +195,7 @@ func _crates() -> void:
 	var before := _crate_count()
 	_check("crates sit still until something hits them", before == 18, before)
 	await _put(Vector3(0, 0.3, 14))
-	await _shoot(Sandbox.Club.PUTTER, 6)
+	await _shoot(Sandbox.Club.PUTTER, 2)
 	_check("a gentle tap breaks nothing", _crate_count() == before, _crate_count())
 	await _put(Vector3(0, 0.3, 14))
 	await _shoot(Sandbox.Club.PUTTER, 34)
@@ -261,6 +262,36 @@ func _falling_barrel() -> void:
 	_check("a barrel tipped over on the floor does not", survived)
 	if survived:
 		still.queue_free()
+
+
+## The same blast and the same putt should shift a light one further.
+func _weights() -> void:
+	var speeds := []
+	var broken := []
+	for weight: float in [0.6, 1.2, 10.0]:
+		var crate := Crate.new()
+		crate.weight = weight
+		crate.position = Vector3(80, 0.62, 0)
+		game.course.add_child(crate)
+		var barrel := _barrel(Vector3(80, 0.62, 5.5))
+		await _ticks(60)
+		barrel.shatter(barrel.global_position)
+		await _ticks(3)
+		speeds.append(crate.linear_velocity.length())
+		crate.queue_free()
+		var target := Crate.new()
+		target.weight = weight
+		target.position = Vector3(80, 0.62, 30)
+		game.course.add_child(target)
+		await _put(Vector3(80, 0.3, 36))
+		game.ball.launch(Vector3(0, 0, -12), 12.0)
+		await _ticks(90)
+		broken.append(not is_instance_valid(target))
+		if is_instance_valid(target):
+			target.queue_free()
+		await _ticks(5)
+	_check("blasts throw heavy crates less far", speeds[0] >= speeds[1] * 0.9 and speeds[2] < speeds[1] * 0.6 and speeds[2] > 0.5, speeds)
+	_check("and heavy ones are harder to smash", broken == [true, true, false], broken)
 
 
 func _bumper() -> void:

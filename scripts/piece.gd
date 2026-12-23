@@ -138,7 +138,9 @@ func build() -> void:
 		"falling":
 			_falling()
 		"sheep":
-			add_child(Hazards.Sheep.new())
+			var sheep := Hazards.Sheep.new()
+			sheep.weight = number("weight", 0.0)
+			add_child(sheep)
 		"crystal":
 			_crate()
 		"script":
@@ -441,6 +443,7 @@ func _crate() -> void:
 	crate.explosive = data.type == "barrel"
 	crate.crystal = data.type == "crystal"
 	crate.tint = color("6fe8ff")
+	crate.weight = number("weight", 0.0)
 	crate.broke.connect(func(where: Vector3, big: bool) -> void: course.boom.emit(where, big))
 	add_child(crate)
 

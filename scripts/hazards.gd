@@ -404,11 +404,14 @@ class Falling extends AnimatableBody3D:
 
 class Sheep extends RigidBody3D:
 	## In the way, and not bothered.
+	var weight := 0.0
+
 	func _ready() -> void:
 		add_to_group("loose")
 		collision_layer = Build.LOOSE
 		collision_mask = Build.SOLID | Build.LOOSE
-		mass = 4.0
+		_weigh()
+		Tuning.changed.connect(_weigh)
 		angular_damp = 2.0
 		linear_damp = 0.4
 		Build.collision(self, Build.box_shape(Vector3(1.6, 1.9, 2.6)))
@@ -419,3 +422,6 @@ class Sheep extends RigidBody3D:
 		for x: float in [-0.5, 0.5]:
 			for z: float in [-0.7, 0.8]:
 				Build.mesh(self, Build.box_mesh(Vector3(0.25, 0.7, 0.25)), Vector3(x, -0.6, z), dark)
+
+	func _weigh() -> void:
+		mass = weight if weight > 0.0 else Tuning.value("sheep_weight")

@@ -24,6 +24,8 @@ const SKIM_TIME := 0.13
 ## Topspin makes the ball climb a wall it hits. This is how much of that is left.
 const WALL_CLIMB := 0.35
 const SETTLE_TIME := 0.4
+## A ball at rest resists at least this much, so that a moving platform carries it.
+const RESTING_GRIP := 4.25
 
 var up := Vector3.UP
 var ground_normal := Vector3.UP
@@ -279,7 +281,10 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var along := relative - ground_normal * relative.dot(ground_normal)
 		var speed := along.length()
 		if speed > 0.0001:
-			var slowed := maxf(0.0, speed - Tuning.value("roll") * surface.roll * dt)
+			var resist := Tuning.value("roll")
+			if settled:
+				resist = maxf(resist, RESTING_GRIP)
+			var slowed := maxf(0.0, speed - resist * surface.roll * dt)
 			velocity += along * (slowed / speed - 1.0)
 			# Spin that the ball isn't rolling with is left for the ground to use up.
 			if _slip(state.angular_velocity, along).length() < maxf(0.4, speed * 0.2):

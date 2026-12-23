@@ -33,6 +33,7 @@ Every piece has an `id`, a `type` and `at`: `[x, y, z]` of its middle unless it 
 - `locked`: `true` stops it being picked up in the editor.
 - `chance`: such as `0.4`, for something that only turns up in some games. It is decided again when the course is rebuilt.
 - `scenery`: `true` makes a `box`, `cylinder` or `sphere` something you can only look at. `glow` lights it up.
+- `weight`: for a `crate`, `barrel` or `sheep`, in place of the one set in the sliders (1.2, 3 and 4; the ball is 1.9). Heavier ones move less when hit, are harder to smash, and fly less far in explosions. Gadgets with loose parts should read the same key.
 - `surface`: `ice`, `rubber`, `sand` or `stone`, for anything with a `size`. Without it the ground counts as grass.
 
 | Type | What it understands |
