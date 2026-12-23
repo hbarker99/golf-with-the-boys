@@ -5,7 +5,8 @@ extends Node3D
 ## `road` has a line for every point, about a metre apart: [x, y, z, half width of the
 ## flat part], and a fifth number for a `sweep` of its own. `radius` and `sweep` (in degrees) shape the banks; past 90 they lean in.
 ## `gaps` leaves out a bit of bank: [first, last, side]. Side 1 is right of the way
-## you travel, -1 is left. `sections` paints it: [first, last, floor color, bank color].
+## you travel, -1 is left. `sections` paints it: [first, last, floor color, bank color,
+## what it's made of], the last from the list in cardboard_look.gd.
 
 const THICK := 0.8
 const FACETS := 10
@@ -49,7 +50,7 @@ func setup(piece: Piece) -> void:
 					_block(body, [[i, side, k], [i, side, k + 1], [i + 1, side, k], [i + 1, side, k + 1]])
 		faces.append_array(deck)
 		faces.append_array(banks)
-		_draw(int(section[0]), int(section[1]), Color(section[2]), Color(section[3]))
+		_draw(int(section[0]), int(section[1]), Color(section[2]), Color(section[3]), str(section[4]) if section.size() > 4 else "")
 	var shape := ConcavePolygonShape3D.new()
 	shape.backface_collision = true
 	shape.set_faces(faces)
@@ -94,7 +95,7 @@ func _in_gap(i: int, side: float) -> bool:
 
 ## What you see of a stretch of road: the floor, the banks inside and out, and the
 ## cut edge of the card wherever it ends.
-func _draw(first: int, last: int, floor_color: Color, bank_color: Color) -> void:
+func _draw(first: int, last: int, floor_color: Color, bank_color: Color, look := "") -> void:
 	var deck := _sheet()
 	var banks := _sheet()
 	var edges := _sheet()
@@ -119,9 +120,9 @@ func _draw(first: int, last: int, floor_color: Color, bank_color: Color) -> void
 				for k in FACETS:
 					_strip(edges, [_point(end[0], side, k, 0.0), _point(end[0], side, k, CARD), _point(end[0], side, k + 1, 0.0), _point(end[0], side, k + 1, CARD)],
 						[Vector2(_climb(i, k), 1), Vector2(_climb(i, k), 0), Vector2(_climb(i, k + 1), 1), Vector2(_climb(i, k + 1), 0)], true)
-	_show(deck, floor_color, "road")
-	_show(banks, bank_color, "bank")
-	_show(edges, bank_color, "edge")
+	_show(deck, floor_color, look if look else "road")
+	_show(banks, bank_color, look if look else "bank")
+	_show(edges, bank_color, "metal" if look and look != "wood_bank" else "edge")
 
 
 ## Whether the road has no bank on that side after point `i`.
