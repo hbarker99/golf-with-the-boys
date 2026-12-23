@@ -38,6 +38,8 @@ Press Menu (or Tab) for the tuning sliders. "Save and copy" keeps your settings 
 ```
 godot --headless --fixed-fps 120 res://tests/tests.tscn
 godot --headless --fixed-fps 120 res://tests/tools.tscn -- --courses=/tmp/golf/courses
+godot --headless --fixed-fps 120 res://tests/dungeon.tscn
+godot --headless --fixed-fps 120 res://tests/routes.tscn   # how often each route ends in the lava
 ```
 
 ## Making the Windows version (the game itself is the small `.pck` file)

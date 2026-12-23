@@ -13,6 +13,9 @@ const SAFE_LANDING := 3.0
 static var _pieces: Array[RigidBody3D] = []
 
 var explosive := false
+## A crystal stays put until something breaks it, and has its own color.
+var crystal := false
+var tint := Color.WHITE
 var _broken := false
 var _last_velocity := Vector3.ZERO
 
@@ -25,8 +28,17 @@ func _ready() -> void:
 	mass = 1.2
 	contact_monitor = true
 	max_contacts_reported = 6
-	var color := Color("c4483c") if explosive else Color("b9a184")
-	if explosive:
+	var color := _color()
+	if crystal:
+		freeze = true
+		var spike := CylinderShape3D.new()
+		spike.radius = SIZE * 0.45
+		spike.height = SIZE * 2.0
+		Build.collision(self, spike)
+		for part: Array in [[0.0, 0.0, 2.4], [0.4, 0.2, 1.5], [-0.35, 0.3, 1.7], [0.1, -0.4, 1.4]]:
+			Build.mesh(self, Build.cylinder_mesh(0.3, part[2], 0.0),
+				Vector3(part[0], part[2] / 2.0 - SIZE, part[1]), Build.material(color, 0.6))
+	elif explosive:
 		var shape := CylinderShape3D.new()
 		shape.radius = SIZE * 0.42
 		shape.height = SIZE
@@ -40,6 +52,12 @@ func _ready() -> void:
 			for z in [-1, 1]:
 				Build.mesh(self, Build.box_mesh(Vector3(0.14, SIZE * 1.02, 0.14)),
 					Vector3(x, 0, z) * SIZE * 0.45, Build.material(Color("8f7a60")))
+
+
+func _color() -> Color:
+	if crystal:
+		return tint
+	return Color("c4483c") if explosive else Color("b9a184")
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
@@ -77,7 +95,7 @@ func shatter(at: Vector3, push := Vector3.ZERO) -> void:
 	_broken = true
 	var parts := 3
 	var piece := SIZE / parts
-	var look := Build.material(Color("c4483c") if explosive else Color("b9a184"))
+	var look := Build.material(_color(), 0.5 if crystal else 0.0)
 	for x in parts:
 		for y in parts:
 			for z in parts:

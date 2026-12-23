@@ -7,13 +7,24 @@ signal ball_holed(ball: Ball)
 signal boom(at: Vector3, explosive: bool)
 signal cannon_fired(at: Vector3)
 signal problem(text: String)
+## A ball went in the lava.
+signal burned(ball: Ball)
+signal whoosh(at: Vector3)
+## Something big moved, so the ball may need rescuing.
+signal shifted
 
 var data := {}
 var pieces := {}
 ## The folder that gadget code is read from.
 var gadget_folder := ""
+## Rolls for what happens this time round.
+var dice := RandomNumberGenerator.new()
+## Switches the random events off, for checking the course itself.
+var calm := false
 
 var _gadgets := {}
+## Which of the pieces with a `chance` turned up in this game.
+var _rolled := {}
 
 
 func _ready() -> void:
@@ -60,11 +71,45 @@ func remove_piece(id: String) -> void:
 	piece.queue_free()
 
 
-## Rebuild whatever uses gadget code, after that code has changed.
+## Works whatever a lever is wired to.
+func trigger(id: String) -> void:
+	if not pieces.has(id):
+		problem.emit("Nothing here is called %s" % id)
+		return
+	for part in pieces[id].get_children():
+		if part.has_method("trigger"):
+			part.trigger()
+
+
+## Whether something that only happens in some games happens in this one.
+## The answer stays the same until the course is rebuilt.
+func happens(id: String, chance: float) -> bool:
+	if not _rolled.has(id):
+		_rolled[id] = dice.randf()
+	return not calm and float(_rolled[id]) < chance
+
+
+func in_lava(at: Vector3) -> bool:
+	for lava: Hazards.Lava in get_tree().get_nodes_in_group("lava"):
+		if lava.covers(at):
+			return true
+	return false
+
+
+## The ground heights in a file next to the course.
+func ground(file: String) -> Dictionary:
+	var path := gadget_folder.path_join("..").path_join(file).simplify_path()
+	if not file.is_valid_filename() or not FileAccess.file_exists(path):
+		return {}
+	var parser := JSON.new()
+	return parser.data if parser.parse(FileAccess.get_file_as_string(path)) == OK and parser.data is Dictionary else {}
+
+
+## Rebuild whatever uses gadget code or a ground file, after one has changed.
 func refresh_gadgets() -> void:
 	_gadgets.clear()
 	for piece: Piece in pieces.values():
-		if piece.data.get("type") == "script":
+		if piece.data.get("type") in ["script", "ground"]:
 			add_piece(piece.data)
 
 
@@ -88,6 +133,10 @@ func area() -> Rect2:
 
 func lost_below() -> float:
 	return data.get("lost_below", -8.0)
+
+
+func lost_above() -> float:
+	return data.get("lost_above", 300.0)
 
 
 func spot_count() -> int:

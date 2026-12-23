@@ -13,7 +13,7 @@ var _roll := 0.0
 
 func _ready() -> void:
 	fov = 65.0
-	far = 400.0
+	far = 900.0
 
 
 func snap_to(point: Vector3) -> void:

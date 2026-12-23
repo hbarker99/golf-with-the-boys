@@ -20,14 +20,17 @@ class Blinker extends StaticBody3D:
 	var shape: CollisionShape3D
 	var visual: MeshInstance3D
 	var offset := 0.0
+	var period := 5.0
+	## How long it is gone for, out of every period.
+	var gone := 1.8
 	var _time := 0.0
 
 	func _physics_process(delta: float) -> void:
 		_time += delta
-		var phase := fposmod(_time + offset, 5.0)
-		var solid := phase < 3.2
+		var phase := fposmod(_time + offset, period)
+		var solid := phase < period - gone
 		shape.disabled = not solid
-		var warning := phase > 2.2 and fposmod(phase, 0.3) < 0.15
+		var warning := phase > period - gone - 1.0 and fposmod(phase, 0.3) < 0.15
 		visual.visible = solid and not warning
 
 
@@ -90,6 +93,8 @@ class Cannon extends Node3D:
 	const PITCH := 38.0
 	const SWEEP := 16.0
 	var barrel: Node3D
+	## How hard it fires, compared to the setting in the sliders.
+	var power := 1.0
 	var _time := 0.0
 	var _loaded: Array[Dictionary] = []
 
@@ -128,5 +133,5 @@ class Cannon extends Node3D:
 			if shot.wait <= 0.0:
 				_loaded.erase(shot)
 				ball.place(barrel.global_position + direction * 3.0)
-				ball.release(direction * Tuning.value("cannon_power"))
+				ball.release(direction * Tuning.value("cannon_power") * power)
 				fired.emit(barrel.global_position)

@@ -51,7 +51,7 @@ void fragment() {
 	vec3 n = abs(world_normal);
 	vec2 p = n.y > 0.6 ? world.xz : (n.x > n.z ? world.zy : world.xy);
 	float shade = max(lines(p, 1.0, 0.012) * 0.10, lines(p, 5.0, 0.04) * 0.28);
-	ALBEDO = base.rgb * (1.0 - shade);
+	ALBEDO = base.rgb * COLOR.rgb * (1.0 - shade);
 	ROUGHNESS = 0.9;
 }
 """
@@ -82,6 +82,52 @@ static func cylinder_mesh(radius: float, height: float, top := -1.0) -> Cylinder
 	made.top_radius = radius if top < 0.0 else top
 	made.height = height
 	return made
+
+
+static func sphere_mesh(radius: float, detail := 14) -> SphereMesh:
+	var made := SphereMesh.new()
+	made.radius = radius
+	made.height = radius * 2.0
+	made.radial_segments = detail
+	made.rings = maxi(3, detail / 2)
+	return made
+
+
+## A solid with the given outline, `depth` thick along z. The outline has to be
+## convex and go round anticlockwise.
+static func slab(outline: PackedVector2Array, depth: float) -> Dictionary:
+	var points := PackedVector3Array()
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	var count := outline.size()
+	var back := func(i: int) -> Vector3: return Vector3(outline[i].x, outline[i].y, -depth / 2.0)
+	var front := func(i: int) -> Vector3: return Vector3(outline[i].x, outline[i].y, depth / 2.0)
+	for i in count:
+		points.append(back.call(i))
+		points.append(front.call(i))
+		var next := (i + 1) % count
+		for corner: Vector3 in [front.call(i), back.call(i), back.call(next), front.call(i), back.call(next), front.call(next)]:
+			tool.add_vertex(corner)
+		if i > 0 and i < count - 1:
+			for corner: Vector3 in [front.call(0), front.call(next), front.call(i), back.call(0), back.call(i), back.call(next)]:
+				tool.add_vertex(corner)
+	tool.generate_normals()
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	return {"shape": shape, "mesh": tool.commit()}
+
+
+## A cylinder that is narrower or wider at the top.
+static func cone_shape(radius: float, height: float, top: float) -> ConvexPolygonShape3D:
+	var points := PackedVector3Array()
+	for i in 16:
+		var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 16.0)
+		points.append(way * radius + Vector3.DOWN * height / 2.0)
+		points.append(way * maxf(top, 0.01) + Vector3.UP * height / 2.0)
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	return shape
 
 
 static func collision(parent: Node, shape: Shape3D, at := Vector3.ZERO) -> CollisionShape3D:

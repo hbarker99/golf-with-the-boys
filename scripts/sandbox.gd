@@ -42,6 +42,12 @@ var _mouse_look := Vector2.ZERO
 var _mouse_zoom := 0.0
 var _using_pad := false
 var _bounce_quiet := 0.0
+## The last place you hit from that is sure to still be there.
+var _firm := {}
+## Losing the ball again without hitting it costs nothing more.
+var _lost_since_hit := false
+var _sun: DirectionalLight3D
+var _air: Environment
 
 # The shot in progress, for the numbers in the corner.
 var _from := Vector3.ZERO
@@ -94,7 +100,7 @@ func _ready() -> void:
 	go_to_spot(0)
 	camera.snap_to(ball.global_position)
 	if not _resume():
-		hud.toast("Sandbox. Go and break something.", 3.0)
+		hud.toast("%s. Go and break something." % course.data.get("name", "Sandbox"), 3.0)
 	files.write_log("Opened version %s" % ProjectSettings.get_setting("application/config/version"))
 
 
@@ -105,15 +111,37 @@ func _light() -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 90.0
 	add_child(sun)
-	var settings := Environment.new()
-	settings.background_mode = Environment.BG_COLOR
-	settings.background_color = Color("c9d6de")
-	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	settings.ambient_light_color = Color("dfe6ee")
-	settings.ambient_light_energy = 0.38
+	_sun = sun
+	_air = Environment.new()
+	_air.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	var holder := WorldEnvironment.new()
-	holder.environment = settings
+	holder.environment = _air
 	add_child(holder)
+
+
+## Plain daylight, unless the course asks for a sky of its own.
+func _light_course() -> void:
+	var sky: Dictionary = course.data.get("sky", {})
+	var pick := func(key: String, plain: String) -> Color: return Color.from_string(str(sky.get(key, plain)), Color(plain))
+	_air.background_mode = Environment.BG_COLOR if sky.is_empty() else Environment.BG_SKY
+	_air.background_color = Color("c9d6de")
+	_air.ambient_light_color = pick.call("ambient", "dfe6ee")
+	_air.ambient_light_energy = float(sky.get("ambient_energy", 0.38))
+	_sun.light_color = pick.call("sun", "ffffff")
+	_sun.light_energy = float(sky.get("sun_energy", 0.72))
+	_sun.rotation_degrees = Piece.to_vector(sky.get("sun_turn"), Vector3(-52, -38, 0))
+	_sun.directional_shadow_max_distance = float(sky.get("shadows", 90.0))
+	if sky.is_empty():
+		return
+	var paint := ProceduralSkyMaterial.new()
+	paint.sky_top_color = pick.call("top", "4a7ab0")
+	paint.sky_horizon_color = pick.call("horizon", "c9d6de")
+	paint.sky_curve = 0.09
+	paint.ground_horizon_color = paint.sky_horizon_color
+	paint.ground_bottom_color = pick.call("bottom", "8a9aa8")
+	paint.sun_angle_max = 6.0
+	_air.sky = Sky.new()
+	_air.sky.sky_material = paint
 
 
 func _build_world() -> void:
@@ -131,8 +159,13 @@ func _build_world() -> void:
 	course.cannon_fired.connect(func(at: Vector3) -> void:
 		sounds.play("boom", _loudness(at), 1.5)
 		_rumble(0.7, 0.25))
+	course.burned.connect(_on_burned)
+	course.whoosh.connect(func(at: Vector3) -> void: sounds.play("holed", _loudness(at) * 0.6, 1.6))
+	course.shifted.connect(_keep_ball_safe)
+	course.dice.randomize()
 	add_child(course)
 	course.apply(files.read())
+	_light_course()
 
 
 func _new_ball(color: Color) -> Ball:
@@ -177,6 +210,7 @@ func _on_course_changed(data: Dictionary) -> void:
 ## Puts a new version of the course in place around the ball.
 func show_course(data: Dictionary) -> PackedStringArray:
 	var changed := course.apply(data)
+	_light_course()
 	if not changed.is_empty():
 		_keep_ball_safe()
 	return changed
@@ -302,7 +336,7 @@ func restart() -> void:
 	if file:
 		var at := ball.global_position
 		file.store_string(JSON.stringify({
-			"when": Time.get_unix_time_from_system(), "at": [at.x, at.y, at.z],
+			"course": files.current, "when": Time.get_unix_time_from_system(), "at": [at.x, at.y, at.z],
 			"upside_down": ball.up.y < 0.0, "yaw": aim_yaw, "loft": loft, "club": club, "shots": shots}))
 		file.close()
 	OS.set_restart_on_exit(true, OS.get_cmdline_args())
@@ -315,6 +349,8 @@ func _resume() -> bool:
 	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(RESUME_PATH))
 	DirAccess.remove_absolute(RESUME_PATH)
 	if not saved is Dictionary or Time.get_unix_time_from_system() - float(saved.get("when", 0)) > 60.0:
+		return false
+	if saved.get("course", files.current) != files.current:
 		return false
 	aim_yaw = saved.yaw
 	loft = saved.loft
@@ -352,6 +388,10 @@ func hit_ball() -> void:
 	_before = {
 		"at": ball.global_position, "up": ball.up, "yaw": aim_yaw,
 		"loft": loft, "slider": slider, "club": club, "shots": shots}
+	_lost_since_hit = false
+	var under := _ground_below(ball.global_position, ball.up, 1.0)
+	if not under.is_empty() and not under.collider is Contraptions.Blinker and not under.collider is AnimatableBody3D:
+		_firm = _before
 	shots += 1
 	var full := Tuning.value("wedge_power" if club == Club.WEDGE else "putter_power")
 	var speed := PowerCurve.speed(slider, full)
@@ -398,7 +438,7 @@ func _finish_shot() -> void:
 		_last_numbers += "\nFirst bounce at %.1f m, %.1f m high" % [_carry, _peak]
 
 
-func _lost_ball(which: Ball) -> void:
+func _lost_ball(which: Ball, why := "Gone. One stroke penalty.") -> void:
 	if which != ball:
 		_extras.erase(which)
 		which.queue_free()
@@ -406,13 +446,24 @@ func _lost_ball(which: Ball) -> void:
 	sounds.play("lost", 0.8)
 	if state == State.PLACING:
 		return
-	shots += 1
-	hud.toast("Gone. One stroke penalty.")
-	if _before.is_empty():
+	# If the place you hit from has gone too, go back to one that is still there.
+	var back := _firm if _lost_since_hit or _before.is_empty() else _before
+	if _lost_since_hit:
+		hud.toast("Gone again. That one's free.")
+	else:
+		shots += 1
+		hud.toast(why)
+	_lost_since_hit = true
+	if back.is_empty():
 		ball.place(course.spot(0).at)
 	else:
-		ball.place(_before.at, _before.up)
+		ball.place(back.at, back.up)
 	state = State.AIMING
+
+
+func _on_burned(which: Ball) -> void:
+	if is_instance_valid(which) and which.is_inside_tree():
+		_lost_ball.call_deferred(which, "Straight in the lava. One stroke penalty.")
 
 
 func _on_holed(which: Ball) -> void:
@@ -489,6 +540,8 @@ func _drop_ball(at: Vector3) -> void:
 	shots = 0
 	slider = 0.0
 	_before = {}
+	_firm = {"at": at + Vector3.UP * 0.1, "up": Vector3.UP}
+	_lost_since_hit = false
 	state = State.AIMING
 
 
@@ -500,11 +553,16 @@ func _place_ball(delta: float, move: Vector2) -> void:
 	var inside := course.area().grow(-1.0)
 	_place_at.x = clampf(_place_at.x, inside.position.x, inside.end.x)
 	_place_at.z = clampf(_place_at.z, inside.position.y, inside.end.y)
-	var top := Vector3(_place_at.x, 9.0, _place_at.z)
-	var ray := PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * 12.0, Build.SOLID | Build.LOOSE)
-	ray.exclude = [ball.get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-	_place_at.y = (hit.position.y if hit else 0.0) + Ball.RADIUS
+	# Follow the ground from a little above, and if there is none look from the sky.
+	for above: float in [_place_at.y + 6.0, 90.0]:
+		var top := Vector3(_place_at.x, above, _place_at.z)
+		var ray := PhysicsRayQueryParameters3D.create(top, Vector3(top.x, -12.0, top.z), Build.SOLID | Build.LOOSE)
+		ray.exclude = [ball.get_rid()]
+		ray.hit_from_inside = true
+		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		if hit and hit.normal != Vector3.ZERO:
+			_place_at.y = hit.position.y + Ball.RADIUS
+			break
 	ball.global_position = _place_at + Vector3.UP * 0.4
 	_marker.global_position = _place_at - Vector3.UP * (Ball.RADIUS - 0.03)
 
@@ -580,7 +638,7 @@ func _physics_process(delta: float) -> void:
 
 func _is_lost(which: Ball) -> bool:
 	var at := which.global_position
-	return not course.area().grow(8.0).has_point(Vector2(at.x, at.z)) or at.y < course.lost_below() or at.y > 300.0
+	return not course.area().grow(8.0).has_point(Vector2(at.x, at.z)) or at.y < course.lost_below() or at.y > course.lost_above()
 
 
 func toggle_editor() -> void:

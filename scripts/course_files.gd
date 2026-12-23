@@ -57,7 +57,7 @@ func _find_folder() -> String:
 	var fresh := here.path_join("courses")
 	DirAccess.make_dir_recursive_absolute(fresh)
 	for file in DirAccess.get_files_at("res://courses"):
-		if file.ends_with(".json"):
+		if file.ends_with(".json") or file.ends_with(".ground"):
 			_write(fresh.path_join(file), FileAccess.get_file_as_string("res://courses".path_join(file)))
 	return fresh
 
@@ -242,6 +242,9 @@ func _look_at_gadgets() -> Dictionary:
 		for file in DirAccess.get_files_at(where):
 			if file.ends_with(".gd"):
 				times[file] = FileAccess.get_file_as_string(where.path_join(file)).hash()
+	for file in DirAccess.get_files_at(folder):
+		if file.ends_with(".ground"):
+			times[file] = FileAccess.get_modified_time(folder.path_join(file))
 	return times
 
 
