@@ -21,6 +21,7 @@ var _text := ""
 var _bad_text := ""
 var _pins_text := ""
 var _gadget_times := {}
+var _gadgets_seen := {}
 var _pack := ""
 var _pack_time := 0
 var _pack_waiting := 0
@@ -75,7 +76,8 @@ func titles() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	for file in names():
 		var data := _understand(FileAccess.get_file_as_string(folder.path_join(file + ".json")))
-		found.append({"file": file, "title": "" if data.is_empty() else str(data.get("name", file.capitalize()))})
+		found.append({"file": file, "title": "" if data.is_empty() else str(data.get("name", file.capitalize())),
+			"testing": data.get("testing", false)})
 	return found
 
 
@@ -83,9 +85,11 @@ func path() -> String:
 	return folder.path_join(current + ".json")
 
 
-func open_course(course_name: String) -> void:
+## `remember` makes it the course that the game opens with next time.
+func open_course(course_name: String, remember := true) -> void:
 	current = course_name
-	_write(notes.path_join("open.txt"), course_name)
+	if remember:
+		_write(notes.path_join("open.txt"), course_name)
 	_text = ""
 
 
@@ -212,9 +216,11 @@ func _process(delta: float) -> void:
 	_look_at_course()
 	_look_at_pins()
 	var times := _look_at_gadgets()
-	if times != _gadget_times:
+	# Wait until they look the same twice, so that none are still being copied.
+	if times != _gadget_times and times == _gadgets_seen:
 		_gadget_times = times
 		gadgets_changed.emit()
+	_gadgets_seen = times
 	if not _pack.is_empty():
 		_look_at_pack()
 
@@ -253,7 +259,7 @@ func _look_at_gadgets() -> Dictionary:
 				times[file] = FileAccess.get_file_as_string(where.path_join(file)).hash()
 	for file in DirAccess.get_files_at(folder):
 		if file.ends_with(".ground"):
-			times[file] = FileAccess.get_modified_time(folder.path_join(file))
+			times[file] = FileAccess.get_file_as_string(folder.path_join(file)).hash()
 	return times
 
 

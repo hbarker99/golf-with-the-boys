@@ -90,7 +90,7 @@ func _chosen() -> String:
 
 
 func _button(text: String) -> Button:
-	for each: Button in game.menu._list.get_children():
+	for each: Button in game.menu._list.get_children().filter(func(node: Node) -> bool: return node is Button):
 		if each.text == text:
 			return each
 	return null
@@ -117,4 +117,4 @@ func _picture(title: String) -> void:
 	if folder.is_empty() or DisplayServer.get_name() == "headless":
 		return
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_jpg(folder.path_join("menu-%s.jpg" % title))
+	get_viewport().get_texture().get_image().save_jpg(folder.path_join("%s.jpg" % title))

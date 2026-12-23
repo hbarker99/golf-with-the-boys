@@ -130,6 +130,14 @@ func hold() -> void:
 	unsettle()
 
 
+## Out of the way for good, such as once it is in the hole.
+func leave_play() -> void:
+	hold()
+	visible = false
+	collision_layer = 0
+	collision_mask = 0
+
+
 func release(velocity: Vector3) -> void:
 	held = false
 	launch(velocity)

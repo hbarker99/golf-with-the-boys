@@ -17,6 +17,9 @@ var _numbers: Label
 var _help: Label
 var _clock: Label
 var _panic: Label
+var _players: VBoxContainer
+var _players_shown: Array[Dictionary] = []
+var _board: PanelContainer
 var _toast: Label
 var _toast_left := 0.0
 var _news: Label
@@ -76,6 +79,19 @@ func _ready() -> void:
 	crosshair.visible = false
 	_news = _text(root, 21, HORIZONTAL_ALIGNMENT_CENTER)
 	_anchor(_news, 0.5, 0.0, Rect2(-500, 22, 1000, 32))
+	_players = VBoxContainer.new()
+	_players.add_theme_constant_override("separation", 0)
+	root.add_child(_players)
+	_anchor(_players, 0.0, 0.0, Rect2(28, 22, 420, 300))
+	_board = PanelContainer.new()
+	_board.add_theme_stylebox_override("panel", _backing())
+	var middle := CenterContainer.new()
+	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(middle)
+	middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	middle.offset_bottom = -120
+	middle.add_child(_board)
+	_board.visible = false
 	_build_panel(root)
 
 
@@ -109,6 +125,60 @@ func set_clock(left: float, running: bool) -> void:
 func set_panic(seconds: int) -> void:
 	_panic.visible = seconds > 0
 	_panic.text = str(seconds)
+
+
+## Everyone's shots on this hole and in total, down the side of the screen.
+func set_players(rows: Array[Dictionary]) -> void:
+	if rows == _players_shown:
+		return
+	_players_shown = rows
+	for old in _players.get_children():
+		_players.remove_child(old)
+		old.queue_free()
+	for row in rows:
+		var made := _text(_players, 30 if row.now else 22, HORIZONTAL_ALIGNMENT_LEFT)
+		var after := "  out" if row.slow else ("  in" if row.done else "")
+		made.text = "%s  %d%s" % [row.name, row.shots, after]
+		if row.total != row.shots:
+			made.text += "   (%d in all)" % row.total
+		made.add_theme_color_override("font_color", row.color)
+		made.modulate.a = 0.6 if row.done else 1.0
+
+
+## The scores, as rows of words with the headings first, and something to say below.
+func show_board(title: String, table: Array, colors: Array[Color], words: String) -> void:
+	hide_board()
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 18)
+	_board.add_child(column)
+	_text(column, 44, HORIZONTAL_ALIGNMENT_CENTER).text = title
+	var grid := GridContainer.new()
+	grid.columns = (table[0] as Array).size()
+	grid.add_theme_constant_override("h_separation", 34)
+	grid.add_theme_constant_override("v_separation", 6)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.add_child(grid)
+	for i in table.size():
+		for j in grid.columns:
+			var cell := _text(grid, 20 if i == 0 else 28, HORIZONTAL_ALIGNMENT_LEFT if j == 0 else HORIZONTAL_ALIGNMENT_RIGHT)
+			cell.text = str(table[i][j])
+			cell.size_flags_horizontal = Control.SIZE_FILL
+			if i > 0 and j == 0:
+				cell.add_theme_color_override("font_color", colors[i - 1])
+	if not words.is_empty():
+		var said := _text(column, 24, HORIZONTAL_ALIGNMENT_CENTER)
+		said.text = words
+		said.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		said.custom_minimum_size.x = 760
+	_board.visible = true
+	toast("", 0.0)
+
+
+func hide_board() -> void:
+	_board.visible = false
+	for old in _board.get_children():
+		_board.remove_child(old)
+		old.queue_free()
 
 
 func toast(text: String, seconds := 2.2) -> void:
@@ -166,13 +236,17 @@ func _text(parent: Node, font_size: int, align: HorizontalAlignment) -> Label:
 	return made
 
 
-func _build_panel(root: Control) -> void:
-	panel = PanelContainer.new()
+func _backing() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(INK, 0.94)
 	style.set_corner_radius_all(10)
 	style.set_content_margin_all(20)
-	panel.add_theme_stylebox_override("panel", style)
+	return style
+
+
+func _build_panel(root: Control) -> void:
+	panel = PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _backing())
 	root.add_child(panel)
 	panel.anchor_left = 1.0
 	panel.anchor_right = 1.0

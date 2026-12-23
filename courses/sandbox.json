@@ -1,6 +1,7 @@
 {
 	"name": "Sandbox",
 	"clock": false,
+	"testing": true,
 	"area": [-60, -270, 160, 330],
 	"lost_below": -8,
 	"spots": [["Tee", [0, 0.3, 45], 0], ["Surfaces", [-38, 0.3, 50], 0], ["Ramps", [34, 0.3, 50], 0], ["Bank walls", [16, 0.3, 17], 0], ["Crates", [0, 0.3, 14], 0], ["Bumpers", [-14, 0.3, 17], 0], ["Cannon", [-18, 0.3, -12], 0], ["Moving platform", [42, 3.3, -10], 0], ["Vanishing steps", [24, 2.4, -12], 0], ["Gravity flip", [-42, 0.3, -22], 0], ["Green", [0, 0.3, -26], 0], ["Long range", [80, 0.3, 50], 0]],

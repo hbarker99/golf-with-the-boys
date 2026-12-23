@@ -66,7 +66,8 @@ func _ready() -> void:
 	_check("which wait for you in the menu", game.panic > 4.8 and not game.timed_out)
 	game.menu.close()
 	var stop := game.shots
-	await _ticks(620)
+	# The dungeon may knock the ball about, which stops the clock for a while.
+	await _until(func() -> bool: return game.timed_out, 20.0)
 	_check("too slow ends the hole with 15 more", game.timed_out and game.state == Sandbox.State.HOLED and game.shots == stop + 15, game.shots)
 	game.slider = 0.5
 	game._lost_ball(game.ball)

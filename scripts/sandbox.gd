@@ -2,7 +2,9 @@ class_name Sandbox
 extends Node3D
 ## Runs the sandbox: aiming, hitting, following the ball and moving it about.
 
-enum State { AIMING, ROLLING, PLACING, HOLED }
+## The last three are only for a round: passing the controller on, watching where
+## everything ends up, and looking at the scores.
+enum State { AIMING, ROLLING, PLACING, HOLED, PASSING, WATCHING, BOARD }
 enum Club { WEDGE, PUTTER }
 
 const MIN_LOFT := 10.0
@@ -32,8 +34,12 @@ var loft := 45.0
 var shots := 0
 ## Seconds spent deciding on shots since the tee.
 var thought := 0.0
-## Whether there is a limit on that. The main menu switches it.
+## Whether there is a limit on that while testing. A round has its own setting.
 var clock_on := false
+## The game being played, or null while testing a course by yourself.
+var game_round: Round
+## The choices made for the last round, to start from next time.
+var round_options := {}
 ## What is left of the few seconds for this shot, once the thinking time has gone.
 var panic := PANIC_TIME
 var timed_out := false
@@ -87,8 +93,7 @@ func _ready() -> void:
 	files.setup()
 	_load_options()
 	_build_world()
-	ball = _new_ball(Color("fbfaf5"))
-	ball.impacted.connect(_on_impact)
+	_practice_ball()
 	_arrow = _build_arrow()
 	_marker = Build.mesh(self, Build.cylinder_mesh(0.5, 0.05), Vector3.ZERO, Build.material(Color("f0b429"), 0.6))
 	Build.mesh(_marker, Build.cylinder_mesh(0.03, 6.0), Vector3(0, 3, 0), Build.material(Color("f0b429"), 0.6))
@@ -118,6 +123,7 @@ func _ready() -> void:
 	menu.course_picked.connect(_open_course)
 	menu.closed.connect(_leave_menu)
 	menu.clock_switched.connect(_switch_clock)
+	menu.round_picked.connect(start_round)
 	menu.restart_pressed.connect(restart)
 	menu.quit_pressed.connect(func() -> void: get_tree().quit())
 	Tuning.changed.connect(_apply_gravity)
@@ -142,7 +148,7 @@ func open_menu(playing := true) -> void:
 		hud.toggle_panel()
 	hud.visible = false
 	menu.set_pad(_using_pad)
-	menu.open(files.titles(), files.current, playing, hud.restart_waiting(), clock_on)
+	menu.open(files.titles(), files.current, playing, hud.restart_waiting(), clock_on, round_options)
 
 
 func _leave_menu() -> void:
@@ -199,6 +205,8 @@ func _build_world() -> void:
 	course.problem.connect(_on_problem)
 	course.boom.connect(func(at: Vector3, explosive: bool) -> void:
 		sounds.play("boom" if explosive else "smash", _loudness(at), randf_range(0.85, 1.15))
+		if game_round:
+			game_round.smashed()
 		if explosive:
 			_rumble(0.9, 0.35))
 	course.cannon_fired.connect(func(at: Vector3) -> void:
@@ -212,6 +220,11 @@ func _build_world() -> void:
 	course.apply(files.read())
 	_light_course()
 	_check_club()
+
+
+func _practice_ball() -> void:
+	ball = _new_ball(Color("fbfaf5"))
+	ball.impacted.connect(_on_impact)
 
 
 func _new_ball(color: Color) -> Ball:
@@ -292,19 +305,61 @@ func _on_problem(text: String) -> void:
 
 func _open_course(course_name: String) -> void:
 	_leave_menu()
+	_drop_round()
 	files.open_course(course_name)
 	state = State.AIMING
 	camera.orbit = 0.0
 	_last_numbers = ""
+	rebuild_course()
+	go_to_spot(0)
+	camera.snap_to(ball.global_position)
+	_welcome()
+
+
+func rebuild_course() -> void:
 	_build_world()
 	_apply_gravity()
 	for each in _extras:
 		if is_instance_valid(each):
 			each.queue_free()
 	_extras.clear()
-	go_to_spot(0)
-	camera.snap_to(ball.global_position)
-	_welcome()
+
+
+# --- Playing a round -----------------------------------------------------
+
+func start_round(options: Dictionary) -> void:
+	_leave_menu()
+	_drop_round()
+	round_options = options
+	_save_options()
+	ball.queue_free()
+	_marker.visible = false
+	game_round = Round.new()
+	add_child(game_round)
+	var playing := options.duplicate()
+	playing.names = (options.names as Array).slice(0, int(options.players))
+	game_round.begin(self, playing)
+
+
+## Back to testing by yourself, without finishing.
+func _drop_round() -> void:
+	if game_round == null:
+		return
+	hud.hide_board()
+	hud.set_players([])
+	game_round.clear()
+	remove_child(game_round)
+	game_round.queue_free()
+	game_round = null
+	_practice_ball()
+	timed_out = false
+	state = State.AIMING
+
+
+func end_round() -> void:
+	_drop_round()
+	_open_course(files.current)
+	open_menu(false)
 
 
 ## Leaves the ball alone unless the change buried it or took away the ground.
@@ -312,7 +367,11 @@ func _keep_ball_safe() -> void:
 	# New pieces join the physics on the next step.
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	if ball.held and state != State.PLACING:
+	if game_round:
+		for each in game_round.balls():
+			if each != ball and not each.held and _blocked(each.global_position):
+				each.place(_nearest_safe(each.global_position, each.up), each.up)
+	if ball.held and state != State.PLACING and state != State.HOLED:
 		# Whatever was holding it, such as a cannon, has just been replaced.
 		ball.release(Vector3.ZERO)
 	if state == State.PLACING or state == State.HOLED:
@@ -321,9 +380,10 @@ func _keep_ball_safe() -> void:
 	if not _blocked(at) and _ground_below(at, ball.up, 80.0):
 		ball.unsettle()
 		return
-	var safe := _nearest_safe(at)
+	var safe := _nearest_safe(at, ball.up)
 	ball.place(safe, ball.up)
-	state = State.AIMING
+	if not game_round:
+		state = State.AIMING
 	camera.snap_to(safe)
 	hud.toast("Moved your ball out of the way.", 2.0)
 
@@ -344,7 +404,7 @@ func _ground_below(at: Vector3, up: Vector3, reach: float) -> Dictionary:
 
 
 ## The closest open ground to stand on, looking in wider and wider circles.
-func _nearest_safe(at: Vector3) -> Vector3:
+func _nearest_safe(at: Vector3, up: Vector3) -> Vector3:
 	var best := Vector3.INF
 	for ring: float in [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 9.0, 13.0, 18.0, 25.0, 35.0, 50.0]:
 		if best.distance_to(at) <= ring:
@@ -352,24 +412,23 @@ func _nearest_safe(at: Vector3) -> Vector3:
 		for i in (1 if ring == 0.0 else 16):
 			var beside := at + Vector3(ring, 0, 0).rotated(Vector3.UP, TAU * i / 16.0)
 			for start: float in [0.0, 3.0, 12.0]:
-				var ground := _ground_below(beside + ball.up * start, ball.up, start + 30.0)
-				if ground.is_empty() or not _open_ground(ground.position, ground.normal):
+				var ground := _ground_below(beside + up * start, up, start + 30.0)
+				if ground.is_empty() or not _open_ground(ground.position, ground.normal, up):
 					continue
-				var stand: Vector3 = ground.position + ball.up * (Ball.RADIUS + 0.02)
+				var stand: Vector3 = ground.position + up * (Ball.RADIUS + 0.02)
 				if stand.distance_to(at) < best.distance_to(at):
 					best = stand
 	if best != Vector3.INF:
 		return best
-	ball.up = Vector3.UP
 	return course.spot(0).at
 
 
 ## Flat, with room for the ball, and not just the top of a wall.
-func _open_ground(at: Vector3, normal: Vector3) -> bool:
-	if normal.dot(ball.up) < 0.95 or _blocked(at + ball.up * (Ball.RADIUS + 0.02)):
+func _open_ground(at: Vector3, normal: Vector3, up: Vector3) -> bool:
+	if normal.dot(up) < 0.95 or _blocked(at + up * (Ball.RADIUS + 0.02)):
 		return false
 	for way: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
-		if _ground_below(at + way * 0.6 + ball.up * 0.3, ball.up, 0.6).is_empty():
+		if _ground_below(at + way * 0.6 + up * 0.3, up, 0.6).is_empty():
 			return false
 	return true
 
@@ -391,6 +450,9 @@ func _show_pins(pins: Array) -> void:
 
 ## Starts the game again in its new version, and carries on from the same place.
 func restart() -> void:
+	if game_round:
+		hud.toast("Finish the round first, or leave it from the menu.", 2.5)
+		return
 	var file := FileAccess.open(RESUME_PATH, FileAccess.WRITE)
 	if file:
 		var at := ball.global_position
@@ -471,10 +533,12 @@ func hit_ball() -> void:
 	camera.orbit = 0.0
 	sounds.play("hit", 0.3 + 0.7 * speed / full, 0.9 + 0.4 * speed / full)
 	_rumble(0.2 + 0.6 * speed / full, 0.12)
+	if game_round:
+		game_round.live = true
 
 
 func retake() -> void:
-	if _before.is_empty():
+	if _before.is_empty() or game_round:
 		return
 	aim_yaw = _before.yaw
 	loft = _before.loft
@@ -488,7 +552,7 @@ func retake() -> void:
 
 
 func repeat_shot() -> void:
-	if _before.is_empty():
+	if _before.is_empty() or game_round:
 		return
 	var same: float = _before.slider
 	retake()
@@ -503,9 +567,14 @@ func _finish_shot() -> void:
 	_last_numbers = "Last shot: %.1f m in %.1f s" % [flat.length(), _time]
 	if _carry >= 0.0:
 		_last_numbers += "\nFirst bounce at %.1f m, %.1f m high" % [_carry, _peak]
+	if game_round and game_round.live:
+		game_round.shot_done()
 
 
 func _lost_ball(which: Ball, why := "Gone. One stroke penalty.") -> void:
+	if game_round and not (which == ball and game_round.live):
+		game_round.lost_for_free(which)
+		return
 	if which != ball:
 		_extras.erase(which)
 		which.queue_free()
@@ -529,6 +598,8 @@ func _lost_ball(which: Ball, why := "Gone. One stroke penalty.") -> void:
 		ball.place(back.at, back.up)
 	if not timed_out:
 		state = State.AIMING
+	if game_round:
+		game_round.shot_done()
 
 
 func _on_burned(which: Ball) -> void:
@@ -537,6 +608,9 @@ func _on_burned(which: Ball) -> void:
 
 
 func _on_holed(which: Ball) -> void:
+	if game_round:
+		game_round.holed(which)
+		return
 	if which != ball:
 		hud.toast("That one's not yours, but well done.")
 		return
@@ -581,7 +655,7 @@ func add_extra_ball() -> void:
 
 ## Some courses, such as the sandbox, never have one.
 func has_clock() -> bool:
-	return clock_on and course.data.get("clock", true)
+	return (game_round.clock if game_round else clock_on) and course.data.get("clock", true)
 
 
 ## Only true while it is up to you: not while anything is still rolling, and not
@@ -633,21 +707,31 @@ func _too_slow() -> void:
 	sounds.play("lost", 1.0)
 	_rumble(0.8, 0.5)
 	hud.toast("Too slow. Plus %d, and that's your hole over on %d." % [TOO_SLOW, shots], 6.0)
+	if game_round:
+		game_round.out_of_time()
 
 
 func _switch_clock(on: bool) -> void:
 	clock_on = on
+	_save_options()
+
+
+func _save_options() -> void:
 	var file := FileAccess.open(OPTIONS_PATH, FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"testing_clock": on}))
+		file.store_string(JSON.stringify({"testing_clock": clock_on, "round": round_options}))
 
 
 func _load_options() -> void:
 	if not FileAccess.file_exists(OPTIONS_PATH):
 		return
 	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(OPTIONS_PATH))
-	if saved is Dictionary and saved.get("testing_clock") is bool:
+	if not saved is Dictionary:
+		return
+	if saved.get("testing_clock") is bool:
 		clock_on = saved.testing_clock
+	if saved.get("round") is Dictionary:
+		round_options = saved.round
 
 
 # --- Moving the ball -----------------------------------------------------
@@ -741,6 +825,11 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed("note") and not hud.panel_open():
 		notes.open()
 		get_viewport().set_input_as_handled()
+	elif game_round and (event.is_action_pressed("editor") or event.is_action_pressed("tuning")):
+		# The pad's way to the menu goes through the sliders, which are only for testing.
+		if event.is_action_pressed("tuning"):
+			open_menu()
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("editor") and not hud.panel_open():
 		toggle_editor()
 		get_viewport().set_input_as_handled()
@@ -786,7 +875,8 @@ func _physics_process(delta: float) -> void:
 			_carry = -1.0
 			_airborne = false
 			state = State.ROLLING
-	for each in [ball] + _extras.duplicate():
+	var all: Array = game_round.balls() if game_round else [ball] + _extras.duplicate()
+	for each: Variant in all:
 		if is_instance_valid(each) and _is_lost(each):
 			_lost_ball(each)
 
@@ -869,6 +959,15 @@ func _show_off(delta: float) -> void:
 
 
 func _buttons() -> void:
+	if game_round:
+		if Input.is_action_just_pressed("hit"):
+			if state == State.PASSING:
+				game_round.ready_up()
+			elif state == State.BOARD:
+				game_round.carry_on()
+			elif state == State.AIMING and ball.settled:
+				hit_ball()
+		return
 	if Input.is_action_just_pressed("rebuild"):
 		_build_world()
 		_apply_gravity()
@@ -922,25 +1021,46 @@ func _show() -> void:
 		var side := ball.up if absf(direction.dot(ball.up)) < 0.99 else Vector3.RIGHT
 		_arrow.look_at(ball.global_position + direction, side)
 	hud.power_bar.fill = slider
-	hud.power_bar.visible = state != State.PLACING
+	hud.power_bar.visible = not state in [State.PLACING, State.PASSING, State.BOARD]
 
 	match state:
 		State.PLACING:
 			hud.set_shot("Moving the ball")
 		State.HOLED:
-			hud.set_shot("%s to go again from the tee" % ("A" if _using_pad else "Space"))
+			hud.set_shot("" if game_round else "%s to go again from the tee" % _hit_button())
+		State.PASSING:
+			hud.set_shot("%s, you're up. %s when you've got the controller." % [game_round.current().name, _hit_button()])
+		State.WATCHING:
+			hud.set_shot("")
+		State.BOARD:
+			hud.set_shot("%s %s" % [_hit_button(), game_round.board_hint()])
 		_:
 			if club == Club.WEDGE:
 				hud.set_shot("Wedge   %d° loft" % roundi(loft))
 			else:
 				hud.set_shot("Putter   flat")
-	hud.set_numbers("Shots: %d\n%s" % [shots, _last_numbers])
-	hud.set_clock(time_left() if has_clock() else -1.0, thinking())
+	hud.set_numbers("" if game_round else "Shots: %d\n%s" % [shots, _last_numbers])
+	if game_round:
+		var rows: Array[Dictionary] = []
+		if state != State.BOARD:
+			rows = game_round.rows()
+		hud.set_players(rows)
+	hud.set_clock(time_left() if has_clock() and state != State.BOARD else -1.0, thinking())
 	hud.set_panic(ceili(panic) if thinking() and time_left() <= 0.0 else 0)
 	hud.set_help(_help_text())
 
 
+func _hit_button() -> String:
+	return "A" if _using_pad else "Space"
+
+
 func _help_text() -> String:
+	if game_round:
+		if state == State.BOARD:
+			return ""
+		if _using_pad:
+			return "Left stick left/right  power\nRight stick  aim (hold LB for fine)\nA  hit\nD-pad  look around\nLT/RT  zoom\nMenu  main menu"
+		return "A/D  power\nArrow keys  aim (hold Shift for fine)\nSpace  hit\nRight mouse, wheel  look around\nEsc  main menu"
 	if state == State.PLACING:
 		if _using_pad:
 			return "Left stick  move\nRight stick  turn\nD-pad left/right  jump between areas\nA  drop the ball here"

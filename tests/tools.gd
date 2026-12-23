@@ -134,10 +134,10 @@ func _gadget() -> void:
 	var made: Node = game.course.pieces["spinner"].get_child(0)
 	_check("new gadget code runs without a new version", made.speed == 1.0 and made.rotation.y > 0.0)
 	_write(path, code % "2.0")
-	await _ticks(80)
+	await _ticks(150)
 	_check("and updates live", game.course.pieces["spinner"].get_child(0).speed == 2.0)
 	_write(path, "extends Node3D\nfunc nope(\n")
-	await _ticks(80)
+	await _ticks(150)
 	_check("broken code doesn't stop the game", game.course.pieces.has("spinner"))
 	await _edit("spinner", null)
 
