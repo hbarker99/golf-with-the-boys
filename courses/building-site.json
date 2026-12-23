@@ -276,7 +276,7 @@
   {"id": "truss-29", "type": "box", "at": [-26.8, 13.8, 16.18], "size": [0.25, 0.25, 5.03], "color": "e9b12f", "scenery": true, "locked": true, "turn": [33.82, 16.69, 0]},
   {"id": "truss-30", "type": "box", "at": [-26.8, 13.8, 20.18], "size": [0.25, 0.25, 5.03], "color": "e9b12f", "scenery": true, "locked": true, "turn": [-33.82, -16.69, 0]},
   {"id": "swinging-portaloo", "type": "script", "at": [-24.0, 36.15, 0.16], "file": "swinging_load.gd", "color": "e8622a", "length": 20, "swing": 15, "period": 4.5},
-  {"id": "city", "type": "script", "file": "cardboard_city.gd", "at": [0, 0, 0], "locked": true, "signs": [["DO NOT TOUCH THE BOXES", [-10, 20.2, -64.5], 55, 0.8], ["JUST HAMMER IT", [-16.6, 21.4, -22], 200, 0.8], ["MIND THE LOO", [-16.6, 18.8, -22], 200, 0.8]]},
+  {"id": "city", "type": "script", "file": "cardboard_city.gd", "at": [0, 0, 0], "locked": true, "signs": [["DO NOT TOUCH THE BOXES", [-10, 20.2, -64.5], 55, 0.8], ["JUST HAMMER IT", [-16.6, 27.4, -22], 200, 0.8], ["MIND THE LOO", [-16.6, 24.8, -22], 200, 0.8]]},
   {"id": "cardboard", "type": "script", "file": "cardboard_look.gd", "at": [0, 0, 0], "locked": true, "looks": {"container": "ridged", "skip": "ridged", "crate": "crate", "paint-pot": "pot", "insulation": "roll", "brickwork": "brick", "concrete": "concrete", "green": "grass", "floor": "layers", "tower-block": "layers"}}
  ]
 }
