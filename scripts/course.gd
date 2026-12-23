@@ -139,6 +139,11 @@ func lost_above() -> float:
 	return data.get("lost_above", 300.0)
 
 
+## Which clubs you get. Both of them, unless the course says otherwise.
+func has_club(club_name: String) -> bool:
+	return club_name in data.get("clubs", ["wedge", "putter"])
+
+
 func spot_count() -> int:
 	return data.get("spots", []).size()
 

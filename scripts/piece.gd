@@ -322,6 +322,8 @@ func _drawbridge() -> void:
 	var deck := size(Vector3(10, 0.9, 16))
 	var bridge := Hazards.Drawbridge.new()
 	bridge.angle = number("angle", 35.0)
+	bridge.down_for = number("down", 0.0)
+	bridge.up_for = number("up", 0.0)
 	add_child(bridge)
 	var middle := Vector3(0, 0, deck.z / 2.0)
 	Build.collision(bridge, Build.box_shape(deck), middle)
@@ -347,6 +349,7 @@ func _whirlwind() -> void:
 	wind.course = course
 	wind.height = number("height", 25.0)
 	wind.collision_mask = Build.LOOSE
+	wind.wobble = number("wobble", 22.0)
 	var radius := number("radius", 4.6)
 	add_child(wind)
 	wind.target = to_vector(data.get("target"), global_position + Vector3.FORWARD * 20.0)

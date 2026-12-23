@@ -11,6 +11,7 @@ One `.json` file per course. The game reads it again within half a second of it 
 | `name` | The course's name |
 | `area` | `[x, z, width, depth]` of the floor, seen from above. Balls further than 8 m outside are lost |
 | `lost_below` | Balls below this height are lost |
+| `clubs` | Such as `["putter"]`. Both clubs if left out |
 | `lost_above` | The same for balls that fall up. 300 if left out |
 | `sky` | Leave out for plain daylight. Colors `top`, `horizon`, `bottom`, `sun`, `ambient`, and `sun_energy`, `ambient_energy`, `sun_turn`, `shadows` (how far they reach) |
 | `spots` | Places to start from: `[name, [x, y, z], direction in degrees]`. The first one is the tee |
@@ -52,10 +53,10 @@ Every piece has an `id`, a `type` and `at`: `[x, y, z]` of its middle unless it 
 | `gravity_pad` | `radius`. Turn it 180 around `x` to hang it from a ceiling |
 | `axe` | `at` is the pivot: `length`, `width`, `swing` in degrees, `period` |
 | `dragon` | Breathes fire every few seconds, and sometimes turns its head first. `at` is the mouth and `turn` points it: `reach`, `wide`, `every`, `push` |
-| `drawbridge` | `at` is the hinge: `size`, and the `angle` it starts at |
-| `lever` | Hit it with a ball to work the piece called `target` |
-| `whirlwind` | Lifts the ball and throws it roughly at `target`, `[x, y, z]`: `radius`, `height` |
-| `portal` | `radius`, and `to`, the `id` of the portal it leads to. Balls come out of its front, towards its own negative `z` |
+| `drawbridge` | `at` is the hinge: `size`, and the `angle` it starts at. With `down` and `up` in seconds it moves by itself |
+| `lever` | Hit it with a ball to work the piece called `target`. It holds a moving drawbridge down for 25 seconds |
+| `whirlwind` | Lifts the ball and throws it roughly at `target`, `[x, y, z]`: `radius`, `height`, and `wobble`, how many degrees off it can be |
+| `portal` | `radius`, and `to`, the `id` of the portal it leads to. `speed` sets how fast balls come out of this one. Balls come out of its front, towards its own negative `z` |
 | `geyser` | Bubbles, then goes off, now and then: `radius`, `height`, `force` |
 | `volcano` | Throws rocks at `over`, `[x, z, width, depth]`. They stay where they land |
 | `falling` | A beam that comes down some time in the game and stays: `size`, `wait` as `[soonest, latest]` in seconds |

@@ -166,6 +166,7 @@ func _build_world() -> void:
 	add_child(course)
 	course.apply(files.read())
 	_light_course()
+	_check_club()
 
 
 func _new_ball(color: Color) -> Ball:
@@ -211,9 +212,18 @@ func _on_course_changed(data: Dictionary) -> void:
 func show_course(data: Dictionary) -> PackedStringArray:
 	var changed := course.apply(data)
 	_light_course()
+	_check_club()
 	if not changed.is_empty():
 		_keep_ball_safe()
 	return changed
+
+
+## Puts away a club that this course does not have.
+func _check_club() -> void:
+	if not course.has_club("wedge"):
+		club = Club.PUTTER
+	elif not course.has_club("putter"):
+		club = Club.WEDGE
 
 
 ## Reads the course again, for anything that was missed.
@@ -355,6 +365,7 @@ func _resume() -> bool:
 	aim_yaw = saved.yaw
 	loft = saved.loft
 	club = int(saved.club) as Club
+	_check_club()
 	ball.place(Piece.to_vector(saved.at, course.spot(0).at), Vector3.DOWN if saved.upside_down else Vector3.UP)
 	shots = int(saved.shots)
 	camera.snap_to(ball.global_position)
@@ -691,6 +702,9 @@ func _process(delta: float) -> void:
 		aim_yaw = wrapf(aim_yaw - signf(aim.x) * aim.x * aim.x * 95.0 * pace * flipped * delta, -180.0, 180.0)
 		if club == Club.WEDGE:
 			loft = clampf(loft - signf(aim.y) * aim.y * aim.y * 50.0 * pace * delta, MIN_LOFT, MAX_LOFT)
+		else:
+			# With nothing to tilt, up and down looks over the course instead.
+			camera.look(Vector2(0.0, aim.y * absf(aim.y) * 50.0 * delta), 0.0)
 
 	camera.yaw = aim_yaw
 	camera.follow(ball.global_position, ball.up, delta)
@@ -720,6 +734,7 @@ func _buttons() -> void:
 		add_extra_ball()
 	if Input.is_action_just_pressed("swap_club"):
 		club = Club.PUTTER if club == Club.WEDGE else Club.WEDGE
+		_check_club()
 	if Input.is_action_just_pressed("free_shot"):
 		retake()
 	if Input.is_action_just_pressed("hit"):
@@ -771,9 +786,11 @@ func _help_text() -> String:
 		if _using_pad:
 			return "Left stick  move\nRight stick  turn\nD-pad left/right  jump between areas\nA  drop the ball here"
 		return "WASD  move\nLeft/right arrows  turn\nQ/E  jump between areas\nSpace  drop the ball here"
+	var both := course.has_club("wedge") and course.has_club("putter")
+	var aiming := "aim and loft" if course.has_club("wedge") else "aim"
 	if _using_pad:
-		return "Left stick left/right  power\nRight stick  aim and loft (hold LB for fine)\nA  hit\nX  swap club\nB  retake the last shot\nY  move the ball\nRB  drop an extra ball\nLeft stick click  draw or pin\nRight stick click  editor\nD-pad  look around\nLT/RT  zoom\nMenu  tuning sliders\nView  rebuild everything"
-	return "A/D  power\nArrow keys  aim and loft (hold Shift for fine)\nSpace  hit\nC  swap club\nR  retake the last shot\nF  move the ball\nB  drop an extra ball\nN  draw or pin\nV  editor\nRight mouse, wheel  look around\nTab  tuning sliders\nBackspace  rebuild everything\nF11  full screen"
+		return "Left stick left/right  power\nRight stick  %s (hold LB for fine)\nA  hit\n%sB  retake the last shot\nY  move the ball\nRB  drop an extra ball\nLeft stick click  draw or pin\nRight stick click  editor\nD-pad  look around\nLT/RT  zoom\nMenu  tuning sliders\nView  rebuild everything" % [aiming, "X  swap club\n" if both else ""]
+	return "A/D  power\nArrow keys  %s (hold Shift for fine)\nSpace  hit\n%sR  retake the last shot\nF  move the ball\nB  drop an extra ball\nN  draw or pin\nV  editor\nRight mouse, wheel  look around\nTab  tuning sliders\nBackspace  rebuild everything\nF11  full screen" % [aiming, "C  swap club\n" if both else ""]
 
 
 func _loudness(at: Vector3) -> float:

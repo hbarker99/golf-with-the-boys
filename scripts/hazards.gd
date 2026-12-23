@@ -136,20 +136,35 @@ class Dragon extends Node3D:
 
 
 class Drawbridge extends AnimatableBody3D:
-	## Starts half up. Each knock of its lever drops it or lifts it.
-	const UP := 82.0
-	const PACE := 45.0
+	## Goes up and down by itself. Knocking its lever brings it down for a while.
+	const UP := 60.0
+	const PACE := 28.0
+	const HOLD := 25.0
 	var angle := 35.0
+	## Seconds it stays down and up for. With 0 it only moves for the lever.
+	var down_for := 0.0
+	var up_for := 0.0
 	var _target := 35.0
+	var _time := 0.0
+	var _held := 0.0
 
 	func _ready() -> void:
 		_target = angle
 		rotation_degrees.x = -angle
 
 	func trigger() -> void:
-		_target = UP if _target == 0.0 else 0.0
+		if down_for > 0.0:
+			_held = HOLD
+			_time = 0.0
+		else:
+			_target = UP if _target == 0.0 else 0.0
 
 	func _physics_process(delta: float) -> void:
+		if down_for > 0.0:
+			_held -= delta
+			if _held <= 0.0:
+				_time += delta
+			_target = 0.0 if fposmod(_time, down_for + up_for) < down_for else UP
 		angle = move_toward(angle, _target, PACE * delta)
 		rotation_degrees.x = -angle
 
@@ -180,9 +195,10 @@ class Lever extends Area3D:
 class Whirlwind extends Area3D:
 	## Carries a ball round and up, then throws it roughly at its target.
 	const LOB := 10.0
-	const WOBBLE := 0.38
 	var height := 25.0
 	var target := Vector3.ZERO
+	## How far off the throw can be, either way, in degrees.
+	var wobble := 22.0
 	var course: Course
 	var swirl: Node3D
 	var _resting := {}
@@ -206,8 +222,8 @@ class Whirlwind extends Area3D:
 				# Lob it so that it comes down a bit short, because it will bounce on.
 				var pull := Tuning.value("gravity")
 				var seconds := (LOB + sqrt(maxf(0.0, LOB * LOB - 2.0 * pull * there.y))) / pull
-				var wobble := 0.0 if course.calm else course.dice.randf_range(-WOBBLE, WOBBLE)
-				ball.linear_velocity = flat.rotated(Vector3.UP, wobble) * 0.75 / seconds + Vector3.UP * LOB
+				var off := 0.0 if course.calm else deg_to_rad(course.dice.randf_range(-wobble, wobble))
+				ball.linear_velocity = flat.rotated(Vector3.UP, off) * 0.75 / seconds + Vector3.UP * LOB
 				# Spinning backwards, so that it has a chance of staying up there.
 				ball.angular_velocity = -ball.up.cross(flat).normalized() * 14.0 / Ball.RADIUS
 				_resting[ball.get_instance_id()] = _time + 3.0
@@ -232,11 +248,11 @@ class Portal extends Area3D:
 			_send.call_deferred(body)
 
 	func _send(ball: Ball) -> void:
-		var out: Node3D = course.pieces[to]
+		var out: Piece = course.pieces[to]
 		var way := -out.global_basis.z
-		var speed := clampf(ball.linear_velocity.length(), 6.0, 18.0)
+		var fast := out.number("speed", clampf(ball.linear_velocity.length(), 6.0, 18.0))
 		ball.place(out.global_position + way * 2.0 + Vector3.UP * 2.0)
-		ball.launch(way * speed)
+		ball.launch(way * fast)
 		course.whoosh.emit(out.global_position)
 
 

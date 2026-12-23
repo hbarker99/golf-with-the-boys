@@ -80,7 +80,7 @@ func _every_spot(course_name: String) -> void:
 	above.far = 900.0
 	add_child(above)
 	above.make_current()
-	for view: Array in [["above", Vector3(-39, 210, -80), Vector3(-39, 0, -81)], ["corner", Vector3(70, 75, 50), Vector3(-30, 5, -90)], ["behind", Vector3(-30, 45, 45), Vector3(-30, 8, -90)]]:
+	for view: Array in [["above", Vector3(-39, 210, -80), Vector3(-39, 0, -81)], ["corner", Vector3(70, 75, 50), Vector3(-20, 5, -90)], ["road", Vector3(8, 48, 34), Vector3(-10, 2, -75)], ["behind", Vector3(-30, 45, 45), Vector3(-30, 8, -90)]]:
 		above.look_at_from_position(view[1], view[2])
 		await _wait(10)
 		await _snap("view-" + view[0])
