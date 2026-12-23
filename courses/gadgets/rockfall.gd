@@ -17,9 +17,13 @@ func setup(piece: Piece) -> void:
 	_between = piece.data.get("wait", _between)
 	_spots = piece.data.get("spots", []).duplicate()
 	_volcano.course = _course
-	_volcano.set_physics_process(false)
 	add_child(_volcano)
 	_wait = _next()
+
+
+func _ready() -> void:
+	# Godot turns this back on as the volcano gets ready, which is just before this.
+	_volcano.set_physics_process(false)
 
 
 func _next() -> float:
