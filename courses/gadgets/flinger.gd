@@ -1,10 +1,11 @@
 extends Node3D
 ## A sprung cardboard flap that faces its own negative z and throws the ball `skew`
 ## degrees to the left of that, or to the right if it is below zero. `size` is how wide and tall the flap is, `power` the least speed it
-## gives, `lift` how many degrees up it throws, and `wobble` how many degrees off it
+## gives, `top` the most, `lift` how many degrees up it throws, and `wobble` how many degrees off it
 ## can be to either side.
 
 var _power := 24.0
+var _top := 60.0
 var _lift := 8.0
 var _wobble := 8.0
 var _skew := 0.0
@@ -15,6 +16,7 @@ var _kick := 0.0
 func setup(piece: Piece) -> void:
 	var size := piece.size(Vector3(4, 1.6, 0.5))
 	_power = piece.number("power", 24.0)
+	_top = piece.number("top", 60.0)
 	_lift = piece.number("lift", 8.0)
 	_wobble = piece.number("wobble", 8.0)
 	_skew = piece.number("skew", 0.0)
@@ -50,6 +52,6 @@ func _on_body_entered(body: Node3D) -> void:
 	var way := -global_basis.z.rotated(Vector3.UP, deg_to_rad(_skew + randf_range(-_wobble, _wobble)))
 	way = way.rotated(way.cross(Vector3.UP).normalized(), deg_to_rad(_lift))
 	body.global_position += way * 0.6
-	body.linear_velocity = way * maxf(_power, body.linear_velocity.length() * 0.8)
+	body.linear_velocity = way * clampf(body.linear_velocity.length() * 0.8, _power, _top)
 	body.unsettle()
 	_kick = 1.0
