@@ -13,7 +13,9 @@ const WALLS := ["cdb9a0", "8fa9bd", "d8cdb8", "93b8b0", "cf9c8c", "7f9fbd", "e2d
 const SIGNS := ["HOTEL", "CASH 4 BOXES", "BINGO", "FISH", "TAPE!", "FLAT PACK LTD", "GLUE", "HOTEL-ISH", "THIS WAY UP", "NOT A BOX"]
 ## The look's place in the list in cardboard_look.gd.
 const LOOKS := {"card": 0, "layers": 1, "ridged": 2, "fence": 3, "brick": 4, "windows": 5, "crate": 6,
-	"roll": 8, "grass": 10, "ground": 11, "asphalt": 16, "flat": 17}
+	"roll": 8, "grass": 10, "ground": 11, "concrete": 12, "asphalt": 16, "flat": 17, "metal": 19, "plastic": 20, "wood": 21, "dirt": 22}
+## Marks something made in Blender, which brings its own paint.
+const MODEL := 99
 
 var _dice := RandomNumberGenerator.new()
 var _clear: Array = []
@@ -36,7 +38,7 @@ func setup(piece: Piece) -> void:
 
 
 func _ground() -> void:
-	_box(Vector3(0, YARD - 0.6, 0), Vector3(169, 1.2, 141), "d9b27a", "ground")
+	_box(Vector3(0, YARD - 0.6, 0), Vector3(169, 1.2, 141), "b9905c", "dirt")
 	_box(Vector3(0, STREET - 1.0, 0), Vector3(760, 2, 760), "b08a5a", "ground", 0.0, "far")
 	for side: float in [-1.0, 1.0]:
 		_box(Vector3(0, YARD + 1.6, side * 70.0), Vector3(168, 3.2, 0.5), "2f7a5c", "fence")
@@ -147,7 +149,7 @@ func _building(at: Vector3, size: Vector3) -> void:
 func _crane() -> void:
 	var foot := Vector3(-24, YARD, -64)
 	var top := 44.0
-	_box(foot + Vector3.UP * 0.8, Vector3(8, 1.6, 8), "efe6d6", "layers")
+	_box(foot + Vector3.UP * 0.8, Vector3(8, 1.6, 8), "b4b2aa", "concrete")
 	for x: float in [-1.6, 1.6]:
 		for z: float in [-1.6, 1.6]:
 			_beam(foot + Vector3(x, 1, z), foot + Vector3(x, top, z), 0.5, YELLOW)
@@ -158,8 +160,8 @@ func _crane() -> void:
 			_beam(foot + Vector3(-lean, low, side), foot + Vector3(lean, low + 3.25, side), 0.28, YELLOW)
 			_beam(foot + Vector3(side, low, lean), foot + Vector3(side, low + 3.25, -lean), 0.28, YELLOW)
 	var head := foot + Vector3.UP * top
-	_box(head + Vector3(0, 1.4, 0), Vector3(4.6, 2.8, 4.6), YELLOW, "card")
-	_box(head + Vector3(3.6, 0.6, 1), Vector3(2.8, 3.2, 3.2), "9cc7d6", "card")
+	_box(head + Vector3(0, 1.4, 0), Vector3(4.6, 2.8, 4.6), YELLOW, "metal")
+	_box(head + Vector3(3.6, 0.6, 1), Vector3(2.8, 3.2, 3.2), "7fb0c2", "plastic")
 	_beam(head, head + Vector3.UP * 9.0, 0.7, YELLOW)
 	for side: float in [-1.2, 1.2]:
 		_beam(head + Vector3(side, 1, -16), head + Vector3(side, 1, 74), 0.45, YELLOW)
@@ -170,59 +172,45 @@ func _crane() -> void:
 			_beam(head + Vector3(0, 3.5, 3.5 + i * 3.1), head + Vector3(side, 1, 5.1 + i * 3.1), 0.22, YELLOW)
 	_beam(head + Vector3.UP * 9.0, head + Vector3(0, 3.4, 50), 0.14, "3a322c")
 	_beam(head + Vector3.UP * 9.0, head + Vector3(0, 1.4, -15), 0.14, "3a322c")
-	_box(head + Vector3(0, -1, -14), Vector3(3.4, 4, 4), "b8b0a0", "layers")
+	_box(head + Vector3(0, -1, -14), Vector3(3.4, 4, 4), "a8a69e", "concrete")
 	for side: float in [-1.0, 1.0]:
 		_sign(head + Vector3(side * 1.5, 2.2, 30), Vector3(side, 0, 0), "NO REFUNDS", 1.2)
 
 
 func _yard() -> void:
 	for each: Array in [[-73, 14], [-70, 50], [-34, 44], [-8, 12], [14, -14], [26, 14], [70, 12], [70, -24], [-40, -20], [-6, -34], [40, 62], [-58, -8]]:
-		_cone(Vector3(each[0], YARD, each[1]))
+		_prop("cone", Vector3(each[0], YARD, each[1]), each[0])
 	# Pipes nobody ordered.
 	for i in 3:
 		_pipe(Vector3(-46.0 + i * 3.5, YARD + 1.7, 5.0))
 	for i in 2:
 		_pipe(Vector3(-44.2 + i * 3.5, YARD + 4.7, 5.0))
-	_office(Vector3(-70, YARD, 8))
-	_digger(Vector3(-52, YARD, -30), 0.5)
-	_digger(Vector3(12, YARD, 40), 2.6)
+	_prop("cabin", Vector3(-70, YARD, 8))
+	_sign(Vector3(-65.8, YARD + 5.8, 8), Vector3.RIGHT, "SITE OFFICE", 1.3)
+	_prop("digger", Vector3(-52, YARD, -30), 0.5)
+	_prop("digger", Vector3(22, YARD, 46), 2.0)
+	for each: Array in [[-62, 14, 0.4], [16, -40, 2.0], [66, 20, 4.0]]:
+		_prop("mixer", Vector3(each[0], YARD, each[1]), each[2], 1.2)
+	for each: Array in [[-57, 0, 0.3], [-53, 1.5, 0.9], [18, -30, 0.1], [22, -31, 1.4], [71, 52, 0.5], [-34, 38, 1.0]]:
+		_prop("pallet", Vector3(each[0], YARD, each[1]), each[2], 1.2)
+	for each: Array in [[-72, 40, -2.2], [-14, 6, 0.8], [72, -4, 1.6], [-44, -46, 3.6], [24, 58, 0.3]]:
+		_prop("lamp", Vector3(each[0], YARD, each[1]), each[2], 1.3)
 	_scaffold(Vector3(70, YARD, -30), 18.0, 14.0)
 	_scaffold(Vector3(-42, YARD, -60), 18.0, 14.0)
 	for each: Array in [[-60, 24, 1.2, "1f7bff"], [-57, 24.4, 1.6, "e02f8a"], [-54.5, 23.8, 1.9, "39a845"], [-30, 20, 0.4, "ff8a2a"], [28, 8, 2.8, "ff8a2a"], [70, 44, 4.4, "ff8a2a"], [68, 38, 4.9, "1f7bff"]]:
 		_worker(Vector3(each[0], YARD, each[1]), each[2], each[3])
 
 
-func _cone(at: Vector3) -> void:
-	_box(at + Vector3.UP * 0.1, Vector3(1.6, 0.2, 1.6), "e8622a", "card")
-	_put("cone near", Transform3D(Basis.IDENTITY, at + Vector3.UP * 1.2), Vector3(1.1, 2.1, 1.1), "e8622a", "card")
-	_round(at + Vector3.UP * 1.05, 0.36, 0.4, "fff4e0", "card")
-
-
 func _pipe(at: Vector3) -> void:
-	var lie := Basis(Vector3.RIGHT, PI / 2.0)
-	_round(at, 1.65, 12.0, "dcc59a", "roll", lie)
+	_round(at, 1.65, 12.0, "b9b6ac", "concrete", Basis(Vector3.RIGHT, PI / 2.0))
+	for end: float in [-6.0, 6.0]:
+		_round(at + Vector3(0, 0, end), 1.3, 0.06, "2a2622", "concrete", Basis(Vector3.RIGHT, PI / 2.0))
 
 
-func _office(at: Vector3) -> void:
-	_box(at + Vector3.UP * 2.2, Vector3(8, 4.4, 13), "3f8f86", "card")
-	_box(at + Vector3.UP * 4.6, Vector3(9, 0.5, 14), KRAFT, "layers")
-	_box(at + Vector3(4.05, 2.4, 3.4), Vector3(0.14, 1.8, 3.4), "f3dc9a", "card")
-	_box(at + Vector3(4.05, 1.7, -3.6), Vector3(0.14, 3.4, 1.8), "efe6d6", "card")
-	_sign(at + Vector3(4.2, 6.0, 0), Vector3.RIGHT, "SITE OFFICE", 1.3)
-
-
-func _digger(at: Vector3, yaw: float) -> void:
-	var turn := Basis(Vector3.UP, yaw)
-	for side: float in [-1.7, 1.7]:
-		_box(at + turn * Vector3(0, 0.8, side), Vector3(6.4, 1.6, 1.2), "3a322c", "ridged", yaw)
-	_box(at + turn * Vector3(-0.4, 2.8, 0), Vector3(5, 2.4, 3.8), YELLOW, "card", yaw)
-	_box(at + turn * Vector3(-0.2, 5.0, 0.6), Vector3(2.4, 2.2, 2.4), "9cc7d6", "card", yaw)
-	_box(at + turn * Vector3(-0.2, 6.2, 0.6), Vector3(2.9, 0.35, 2.9), YELLOW, "layers", yaw)
-	var knee := at + turn * Vector3(6.4, 8.4, -0.8)
-	var wrist := at + turn * Vector3(10, 4.2, -0.8)
-	_beam(at + turn * Vector3(1.8, 3.2, -0.8), knee, 0.9, YELLOW)
-	_beam(knee, wrist, 0.7, YELLOW)
-	_put("box near", Transform3D(turn * Basis(Vector3.BACK, 0.4), at + turn * Vector3(10.3, 3.0, -0.8)), Vector3(2.4, 2.2, 2.8), "3a322c", "ridged")
+## One of the props in courses/models.
+func _prop(file: String, at: Vector3, yaw := 0.0, scale_by := 1.0) -> void:
+	var where := Transform3D(Basis(Vector3.UP, yaw), at)
+	_put("%s near" % file, where, Vector3.ONE * scale_by, "ffffff", "")
 
 
 func _scaffold(at: Vector3, long: float, tall: float) -> void:
@@ -232,7 +220,7 @@ func _scaffold(at: Vector3, long: float, tall: float) -> void:
 			_beam(at + Vector3(side, 0, i * 4.5 - long / 2.0), at + Vector3(side, tall, i * 4.5 - long / 2.0), 0.3, "cfc8ba")
 	for level in int(tall / 4.4):
 		var y := 4.2 + level * 4.4
-		_box(at + Vector3(0, y, 0), Vector3(3, 0.35, long), "d8a86c", "card")
+		_box(at + Vector3(0, y, 0), Vector3(3, 0.35, long), "c79a64", "wood")
 		for i in steps:
 			var low := at + Vector3(-1.4, y - 4.0, i * 4.5 - long / 2.0)
 			_beam(low, low + Vector3(0, 4.0, 4.5), 0.2, "cfc8ba")
@@ -296,7 +284,7 @@ func _round(at: Vector3, radius: float, tall: float, color: String, look: String
 func _beam(from: Vector3, to: Vector3, thick: float, color: String, group := "near") -> void:
 	var way := (to - from).normalized()
 	var turn := Basis.looking_at(way, Vector3.RIGHT if absf(way.y) > 0.95 else Vector3.UP)
-	_put("box " + group, Transform3D(turn, (from + to) / 2.0), Vector3(thick, thick, from.distance_to(to)), color, "card")
+	_put("box " + group, Transform3D(turn, (from + to) / 2.0), Vector3(thick, thick, from.distance_to(to)), color, "metal")
 
 
 func _put(shape: String, where: Transform3D, size: Vector3, color: String, look: String) -> void:
@@ -305,7 +293,7 @@ func _put(shape: String, where: Transform3D, size: Vector3, color: String, look:
 			return
 	if not _parts.has(shape):
 		_parts[shape] = []
-	_parts[shape].append([where.scaled_local(size), size, Color(color), LOOKS[look]])
+	_parts[shape].append([where.scaled_local(size), size, Color(color), LOOKS.get(look, MODEL)])
 
 
 func _finish() -> void:
@@ -315,7 +303,8 @@ func _finish() -> void:
 		many.transform_format = MultiMesh.TRANSFORM_3D
 		many.use_colors = true
 		many.use_custom_data = true
-		many.mesh = _shape(shape.get_slice(" ", 0))
+		var kind := shape.get_slice(" ", 0)
+		many.mesh = _shape(kind)
 		many.instance_count = list.size()
 		for i in list.size():
 			var size: Vector3 = list[i][1]
@@ -324,6 +313,8 @@ func _finish() -> void:
 			many.set_instance_custom_data(i, Color(size.x, size.y, size.z, list[i][3] + 1))
 		var shown := MultiMeshInstance3D.new()
 		shown.multimesh = many
+		if list[0][3] == MODEL:
+			shown.set_meta("model", kind)
 		if shape.ends_with("far"):
 			shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(shown)
