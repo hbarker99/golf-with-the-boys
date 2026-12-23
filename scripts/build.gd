@@ -4,6 +4,8 @@ class_name Build
 ## Physics layers: things that stay put, and things that get knocked about.
 const SOLID := 1
 const LOOSE := 2
+## How far the curve at the foot of a ramp reaches, at most.
+const RAMP_FOOT := 2.0
 
 static var _materials := {}
 static var _grid: Shader
@@ -178,7 +180,35 @@ static func ramp(parent: Node, at: Vector3, width: float, length: float, height:
 	parent.add_child(body)
 	collision(body, shape)
 	mesh(body, tool.commit(), Vector3.ZERO, grid_material(color))
+	_ramp_foot(body, width, length, height, color)
 	return body
+
+
+## A curve that eases the floor into the foot of a ramp. It reaches as far out in
+## front as it does up the slope, and leaves the rest of the ramp as it is.
+static func _ramp_foot(body: Node3D, width: float, length: float, height: float, color: Color) -> void:
+	var reach := minf(RAMP_FOOT, length * 0.3)
+	var steep := height / length
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	var parts := 10
+	for i in parts:
+		var edges: Array[Vector3] = []
+		for along: float in [lerpf(-reach, reach, float(i) / parts), lerpf(-reach, reach, float(i + 1) / parts)]:
+			for side: float in [-width / 2.0, width / 2.0]:
+				edges.append(Vector3(side, steep * (along + reach) ** 2 / (4.0 * reach) + 0.002, -along))
+				edges.append(Vector3(side, maxf(0.0, steep * along), -along))
+		# Near left, its base, near right, its base, then the same four further on.
+		for corner: int in [0, 4, 6, 0, 6, 2, 0, 1, 5, 0, 5, 4, 2, 7, 3, 2, 6, 7]:
+			tool.add_vertex(edges[corner])
+	tool.generate_normals()
+	var skin := tool.commit()
+	mesh(body, skin, Vector3.ZERO, grid_material(color))
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(skin.get_faces())
+	collision(body, shape)
 
 
 static func label(parent: Node, at: Vector3, text: String, size := 96) -> Label3D:

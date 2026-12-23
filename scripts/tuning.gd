@@ -3,17 +3,17 @@ extends Node
 
 signal changed
 
-const SAVE_PATH := "user://sandbox_tuning_v3.json"
+const SAVE_PATH := "user://sandbox_tuning_v4.json"
 
 ## key, label, min, max, step, default
 const SPECS := [
 	["gravity", "Gravity", 2.0, 40.0, 0.5, 12.0],
-	["bounce", "Ball bounce", 0.0, 0.95, 0.01, 0.46],
-	["roll", "Roll resistance", 0.2, 15.0, 0.1, 5.0],
+	["bounce", "Ball bounce", 0.0, 0.95, 0.01, 0.39],
+	["roll", "Roll resistance", 0.2, 15.0, 0.05, 4.25],
 	["mass", "Ball weight", 0.2, 6.0, 0.1, 1.9],
 	["drag", "Air drag", 0.0, 1.0, 0.01, 0.0],
 	["wedge_power", "Wedge full power", 8.0, 80.0, 0.5, 39.5],
-	["putter_power", "Putter full power", 8.0, 80.0, 0.5, 59.5],
+	["putter_power", "Putter full power", 8.0, 80.0, 0.5, 50.5],
 	["slider_pace", "Power slider pace", 0.1, 2.0, 0.05, 0.6],
 	["backspin", "Wedge backspin (at 45°)", 0.0, 3.0, 0.1, 1.5],
 	["section_1", "Section 1 tops out at (%)", 2.0, 40.0, 1.0, 6.0],

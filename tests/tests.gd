@@ -25,6 +25,7 @@ func _ready() -> void:
 	await _platform()
 	await _gravity()
 	await _updraft()
+	await _joins()
 	await _hole()
 	await _lost()
 	await _ball_to_ball()
@@ -349,6 +350,75 @@ func _ball_to_ball() -> void:
 	var from := other.global_position
 	await _shoot(Sandbox.Club.PUTTER, 25)
 	_check("balls knock each other about", other.global_position.distance_to(from) > 3.0, other.global_position.distance_to(from))
+
+
+## Rolls the ball and gives back how high it got and its hardest knock upwards.
+func _roll(at: Vector3, yaw: float, speed: float, seconds: float, up := Vector3.UP) -> Dictionary:
+	game.ball.place(at + up * (Ball.RADIUS + 0.01), up)
+	await _ticks(40)
+	var from := game.ball.global_position
+	game.ball.launch(Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(yaw)) * speed, speed)
+	game.state = Sandbox.State.ROLLING
+	var top := 0.0
+	var knock := 0.0
+	var before := 0.0
+	for i in int(seconds * 120):
+		await get_tree().physics_frame
+		top = maxf(top, (game.ball.global_position - from).dot(up))
+		var rising := game.ball.linear_velocity.dot(up)
+		knock = maxf(knock, rising - maxf(before, 0.0))
+		before = rising
+	return {"top": top, "knock": knock}
+
+
+## Rolling should be smooth wherever two pieces of a course meet.
+func _joins() -> void:
+	for i in 24:
+		game.course.add_piece({"id": "tile-%d" % i, "type": "box", "size": [6, 1, 6], "at": [70 + 6 * (i % 4), 0.5, -100 - 6 * (i / 4)]})
+	await _ticks(5)
+	var worst := 0.0
+	for yaw: float in [0.0, 12.0, 30.0, -21.0]:
+		for speed: float in [5.0, 12.0, 25.0, 50.0]:
+			worst = maxf(worst, (await _roll(Vector3(78, 1, -98), yaw, speed, minf(1.5, 20.0 / speed))).top)
+	_check("flush floors roll like one floor", worst < 0.05, worst)
+	for i in 24:
+		game.course.remove_piece("tile-%d" % i)
+	var lines := []
+	var clean := true
+	for speed: float in [8.0, 20.0, 35.0, 50.0]:
+		var got := await _roll(Vector3(34, 0, 42), 0.0, speed, 0.4)
+		# At full speed the 23 degree slope takes 0.39 of it upwards, and no more than that.
+		clean = clean and got.knock < speed * 0.12
+		lines.append(got.knock)
+	_check("the ball curves up a ramp instead of bouncing off it", clean, lines)
+	game.course.add_piece({"id": "bank", "type": "box", "size": [8, 1, 12], "at": [80, 0, -104], "turn": [32, 0, 0]})
+	await _ticks(5)
+	var bare := await _roll(Vector3(80, 0, -88), 0.0, 25.0, 1.6)
+	_check("a tilted box can be rolled up too", bare.top > 2.0 and bare.top < 14.0, bare)
+	game.course.remove_piece("bank")
+	var wall := await _roll(Vector3(80, 0, -240), 0.0, 50.0, 2.0)
+	_check("a flat out hit on a wall hops a little", wall.top > 0.3 and wall.top < 1.3, wall.top)
+	# Hills from a file: flat, then a climb, with a corner in the heights where they meet.
+	var rows := []
+	for j in 20:
+		var row := []
+		row.resize(8)
+		row.fill(clampf((12 - j) * 0.6, 0.0, 3.0) + 2.0)
+		rows.append(row)
+	var hills := Node3D.new()
+	hills.position = Vector3(75, 0, -130)
+	game.add_child(hills)
+	Ground.build(hills, {"step": 1.5, "heights": rows})
+	await _ticks(5)
+	lines.clear()
+	clean = true
+	for speed: float in [15.0, 30.0, 50.0]:
+		var got := await _roll(Vector3(80, 2, -103), 0.0, speed, 8.0 / speed)
+		clean = clean and got.knock < speed * 0.12
+		lines.append(got.knock)
+	_check("and it curves up hills", clean, lines)
+	hills.queue_free()
+	await _ticks(5)
 
 
 func _rebuild() -> void:

@@ -18,6 +18,10 @@ One `.json` file per course. The game reads it again within half a second of it 
 
 Distances are in metres. The course runs towards negative `z`, `x` is to the right and `y` is up.
 
+## Joins
+
+A rolling ball runs straight over the join between two pieces if their tops are within 6 cm of each other, and loses speed on steps of up to about 11 cm. It rolls onto slopes of up to 38 degrees without bouncing, and by 60 degrees it bounces off like a wall. So keep the tops of floors level, and slopes under 38 degrees.
+
 ## Pieces
 
 Every piece has an `id`, a `type` and `at`: `[x, y, z]` of its middle unless it says otherwise below. These work on any piece:
@@ -33,11 +37,11 @@ Every piece has an `id`, a `type` and `at`: `[x, y, z]` of its middle unless it 
 | Type | What it understands |
 | --- | --- |
 | `box` | `size` |
-| `ramp` | `size` as `[width, height, length]`. `at` is the middle of its low edge |
+| `ramp` | `size` as `[width, height, length]`. `at` is the middle of its low edge. A curve eases the ball into its foot, reaching up to 2 m out in front, so leave that much floor there |
 | `cylinder` | `radius`, `height`, and `top` for a different radius at the top |
 | `sphere` | `radius` |
 | `rib` | A curved bone, only to look at: `radius`, `thick`, `sweep` in degrees |
-| `ground` | Hills, from a `.ground` `file` next to the course: rows of `heights` and `paint`, `step` metres apart. `at` is the corner with the lowest `x` and `z` |
+| `ground` | Hills, from a `.ground` `file` next to the course: rows of `heights` and `paint`, `step` metres apart, joined up with curves. `at` is the corner with the lowest `x` and `z` |
 | `lava` | A flat sheet, with `at` its surface: `size`, or `radius` for a round one. Ground that is higher stays dry |
 | `surface` | A painted patch: `size` (the middle number is ignored) and `surface` |
 | `disc`, `marker`, `label` | Paint and signs: `radius`; `text`, `width`, `font`; `text`, `font` |

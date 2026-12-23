@@ -10,6 +10,19 @@ const RADIUS := 0.16
 const ROLL_FADE := 0.3
 const AIR_FADE := 0.05
 const SETTLE_SPEED := 0.15
+## A rolling ball runs over anything lower than this, such as the join between
+## two floors or the far lip of the cup.
+const LIP := 0.06
+## Up to this it still gets over, but loses speed.
+const HIGH_LIP := 0.115
+## It rolls up slopes as steep as ROLL_ON without bouncing off the foot of them.
+## From there the bounce comes in, and by BOUNCE_OFF it is all bounce.
+const ROLL_ON := 38.0
+const BOUNCE_OFF := 60.0
+## How long after leaving the ground a ball still counts as rolling.
+const SKIM_TIME := 0.13
+## Topspin makes the ball climb a wall it hits. This is how much of that is left.
+const WALL_CLIMB := 0.35
 const SETTLE_TIME := 0.4
 
 var up := Vector3.UP
@@ -23,6 +36,10 @@ var color := Color.WHITE
 
 var _still_for := 0.0
 var _last_velocity := Vector3.ZERO
+var _last_spin := Vector3.ZERO
+var _last_place := Vector3.ZERO
+var _off_ground := 1.0
+var _rolled_on := false
 var _material := PhysicsMaterial.new()
 var _visual: Node3D
 
@@ -82,6 +99,8 @@ func launch(velocity: Vector3, spin := 0.0) -> void:
 	linear_velocity = velocity
 	angular_velocity = up.cross(velocity).normalized() / RADIUS * spin
 	_last_velocity = velocity
+	_last_spin = angular_velocity
+	_last_place = global_position
 	unsettle()
 
 
@@ -94,6 +113,8 @@ func place(point: Vector3, new_up := Vector3.UP) -> void:
 	angular_velocity = Vector3.ZERO
 	_last_velocity = Vector3.ZERO
 	global_position = point
+	_last_place = point
+	_off_ground = 1.0
 	PhysicsServer3D.body_set_state(
 		get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, global_transform)
 	reset_physics_interpolation()
@@ -115,6 +136,7 @@ func release(velocity: Vector3) -> void:
 func flip_gravity() -> void:
 	up = -up
 	grounded = false
+	_off_ground = 1.0
 	unsettle()
 
 
@@ -141,6 +163,64 @@ func _grip(state: PhysicsDirectBodyState3D, surface: Dictionary) -> float:
 	return clampf(needed / ((1.0 + _material.bounce) * falling), 0.0, 1.0)
 
 
+## Tidies up what the physics made of the last step. It bounces a rolling ball off
+## the foot of a ramp and off joins it should run straight over, and sends it far
+## up walls. `velocity` is after all that, and this gives back what it should be.
+func _smooth(state: PhysicsDirectBodyState3D, velocity: Vector3) -> Vector3:
+	var before := _last_velocity
+	var rolling := _off_ground < SKIM_TIME and absf(before.dot(ground_normal)) < 3.0
+	for i in state.get_contact_count():
+		var thing := state.get_contact_collider_object(i) as Node
+		if not thing or thing is RigidBody3D or thing.is_in_group("bumpers"):
+			continue
+		var normal := state.get_contact_local_normal(i)
+		if before.dot(normal) > -0.2 or state.get_contact_collider_velocity_at_position(i).length() > 1.0:
+			continue
+		if rolling and rad_to_deg(normal.angle_to(ground_normal)) > 1.0:
+			var ahead := _look_ahead(state, state.get_contact_collider_position(i), before)
+			if not ahead.is_empty():
+				return _roll_onto(state, ahead, before, velocity)
+		if normal.dot(up) < 0.5:
+			var wall_up := up.slide(normal).normalized()
+			var climb := (velocity - before).slide(normal).dot(wall_up)
+			if climb > 0.0:
+				velocity -= wall_up * climb * (1.0 - WALL_CLIMB)
+	return velocity
+
+
+## The ground just past where the ball touched something. Empty if that is a wall.
+func _look_ahead(state: PhysicsDirectBodyState3D, touched: Vector3, before: Vector3) -> Dictionary:
+	var way := before.slide(ground_normal).normalized()
+	var bottom := _last_place - ground_normal * RADIUS
+	var past := touched + way * 0.03
+	var high := past + ground_normal * (0.12 - (past - bottom).dot(ground_normal))
+	var ray := PhysicsRayQueryParameters3D.create(high, high - ground_normal * 0.3, Build.SOLID)
+	ray.hit_from_inside = true
+	var hit := state.get_space_state().intersect_ray(ray)
+	if hit.is_empty() or hit.normal == Vector3.ZERO or (hit.position - bottom).dot(ground_normal) > HIGH_LIP:
+		return {}
+	var steep := rad_to_deg(ground_normal.angle_to(hit.normal))
+	if steep > BOUNCE_OFF:
+		return {}
+	hit.steep = steep
+	hit.keeps = 1.0 if steep > 5.0 else remap(clampf((hit.position - bottom).dot(ground_normal), LIP, HIGH_LIP), LIP, HIGH_LIP, 1.0, 0.6)
+	return hit
+
+
+func _roll_onto(state: PhysicsDirectBodyState3D, ahead: Dictionary, before: Vector3, bounced: Vector3) -> Vector3:
+	var normal: Vector3 = ahead.normal
+	var along := before.slide(normal).normalized() * before.length() * float(ahead.keeps)
+	var bounce := smoothstep(ROLL_ON, BOUNCE_OFF, ahead.steep)
+	if bounce == 0.0:
+		var gap := (state.transform.origin - (ahead.position as Vector3)).dot(normal) - RADIUS
+		if absf(gap) < 0.25:
+			state.transform.origin -= normal * gap
+		state.angular_velocity = _last_spin
+		_rolled_on = true
+		ground_normal = normal
+	return along.lerp(bounced, bounce)
+
+
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var dt := state.step
 	var velocity := state.linear_velocity
@@ -149,6 +229,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	_material.friction = _grip(state, surface)
 
 	var before := _last_velocity
+	_rolled_on = false
+	velocity = _smooth(state, velocity)
 	var change := (velocity - before).length()
 	if change > 1.2:
 		impacted.emit(change)
@@ -156,7 +238,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	velocity -= up * Tuning.value("gravity") * dt
 	velocity *= exp(-Tuning.value("drag") * dt)
 
-	grounded = false
+	grounded = _rolled_on
 	var ground_velocity := Vector3.ZERO
 	for i in state.get_contact_count():
 		var normal := state.get_contact_local_normal(i)
@@ -195,5 +277,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		_still_for = 0.0
 	settled = _still_for > SETTLE_TIME
 
+	_off_ground = 0.0 if grounded else _off_ground + dt
 	state.linear_velocity = velocity
 	_last_velocity = velocity
+	_last_spin = state.angular_velocity
+	_last_place = state.transform.origin
