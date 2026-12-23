@@ -171,21 +171,13 @@ func _portal() -> void:
 
 
 func _upside_down() -> void:
-	game._drop_ball(_piece("flip-up").position + Vector3.UP)
-	await _until(func() -> bool: return game.ball.settled and game.ball.up.y < 0.0, 20.0)
-	var at := game.ball.global_position
-	_check("the flip pad puts you under the island", at.y > 40.0 and at.y < 47.0 and game.shots == 0, at)
-	var ends := []
-	var castle := 0
-	for i in 5:
-		game._drop_ball(Vector3(0, 7, 0))
-		game.ball.place(Vector3(-1 + i * 0.3, 46.7, -142), Vector3.DOWN)
-		game.ball.launch(Vector3(-5.9, 0, -9.3))
-		game.state = Sandbox.State.ROLLING
-		await _until(func() -> bool: return game.shots > 0 or (game.ball.up.y > 0.0 and game.ball.settled), 25.0)
-		castle += int(game.shots == 0 and game.ball.global_position.y < 20.0 and game.ball.global_position.z < -132.0)
-		ends.append(game.ball.global_position.round())
-	_check("the other pad drops you into the castle", castle >= 4, "%d of 5  %s" % [castle, ends])
+	# No course has a gravity pad at the moment, so put one down for the test.
+	game.course.add_piece({"id": "test-pad", "type": "gravity_pad", "at": [17, 5.4, -99], "radius": 2.4})
+	game._drop_ball(_piece("test-pad").position + Vector3.UP)
+	await _until(func() -> bool: return game.ball.up.y < 0.0, 3.0)
+	await _ticks(150)
+	_check("a flip pad makes the ball fall upwards", game.ball.up.y < 0.0 and game.ball.global_position.y > 8.0, game.ball.global_position)
+	game.course.remove_piece("test-pad")
 
 
 func _clubs() -> void:
