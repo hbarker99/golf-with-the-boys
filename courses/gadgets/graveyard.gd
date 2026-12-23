@@ -1,7 +1,10 @@
 extends Node3D
-## Dresses the open lava dungeon up as a dragon's graveyard: the dragon, the giant
+## Dresses the lava dungeons up as a dragon's graveyard: the dragon, the giant
 ## bones, the castle's trimmings, grass, embers and smoke. None of it can be hit.
 ## ps1_look.gd gives it all its textures, so the two belong together.
+##
+## Most of it finds its place from the ids of the pieces it dresses. The rest is
+## in PLACES, and anything there can be given on the piece instead.
 
 const STONE := Color("7d7594")
 const WOOD := Color("8f7a60")
@@ -10,8 +13,23 @@ const GOLD := Color("ffc93a")
 const LIT := Color("ffc24a")
 const FLAG_RED := Color("d8353a")
 const BANNER := Color("6a35b8")
-const WALLS := ["castle-wall-back", "castle-wall-left", "castle-wall-right", "castle-wall-front-1", "castle-wall-front-2", "gate-top"]
-const TOWERS := {"tower-a": "roof-a", "tower-b": "roof-b", "tower-c": "roof-c", "tower-d": "roof-d", "tower-e": "roof-e", "tower-f": "roof-f"}
+
+## Where things go in the open dungeon. `turn` is always the way something faces.
+const PLACES := {
+	"skull": [40, 30, -164], "skull_turn": [10, -24, 0],
+	# x, z and turn of small heaps. The ball goes through them, so keep them off the course.
+	"bones": [],
+	"dragon": [-15, 9.4, -105], "dragon_model": "graveyard-dragon.glb",
+	# x, y, z and turn, on the face of a wall.
+	"banners": [[-73.5, 25, -130.2, 0], [-66.5, 25, -130.2, 0], [-59.5, 25, -130.2, 0], [-19.6, 25, -130.2, 0]],
+	"torches": [[-47.2, 20, -127.8, 20], [-28.8, 20, -127.8, -20],
+		[-82.2, 20, -145, 90], [2.2, 20, -145, -90], [-82.2, 20, -160, 90], [2.2, 20, -160, -90], [-82.2, 20, -175, 90], [2.2, 20, -175, -90],
+		[-58, 20, -188.2, 0], [-48, 20, -188.2, 0], [-25, 20, -188.2, 0], [-14, 20, -188.2, 0]],
+	# x, y, z, turn and width.
+	"portcullis": [-38, 25, -132, 0, 14],
+	"smoke": [-150, 118, -400],
+	"embers": [-15, 1, -80], "embers_size": [70, 1, 95],
+}
 
 const SWIRL := """
 shader_type spatial;
@@ -27,14 +45,17 @@ void fragment() {
 """
 
 var _course: Course
+var _data := {}
 var _boxes := {}
 var _smoke: Array[Node3D] = []
 var _flames: Array[Node3D] = []
+var _smoke_at := Vector3.ZERO
 var _time := 0.0
 
 
 func setup(piece: Piece) -> void:
 	_course = piece.course
+	_data = piece.data
 
 
 func _ready() -> void:
@@ -46,7 +67,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	for i in _smoke.size():
 		var up := fmod(_time * 0.02 + float(i) / _smoke.size(), 1.0)
-		_smoke[i].position = Vector3(-150 + up * 50.0 + sin(i * 2.4) * 9.0, 118 + up * 95.0, -400 + cos(i * 1.7) * 9.0)
+		_smoke[i].position = _smoke_at + Vector3(up * 50.0 + sin(i * 2.4) * 9.0, up * 95.0, cos(i * 1.7) * 9.0)
 		_smoke[i].scale = Vector3.ONE * (0.5 + 1.5 * up) * minf(1.0, (1.0 - up) * 5.0)
 	for i in _flames.size():
 		_flames[i].scale.y = 1.0 + 0.3 * sin(floor(_time * 10.0) * 2.1 + i * 1.3)
@@ -55,8 +76,14 @@ func _process(delta: float) -> void:
 func _dress() -> void:
 	if not is_inside_tree():
 		return
+	_smoke_at = _spot(_place("smoke"))
 	_bones()
+	_ribs()
+	_road_skulls()
+	_face()
 	_dragon()
+	_sleeper()
+	_teeth()
 	_castle()
 	_gates()
 	_cyclone()
@@ -73,6 +100,14 @@ func _dress() -> void:
 ## The piece's node, or nothing if it has been taken out of the course.
 func _find(id: String) -> Piece:
 	return _course.pieces.get(id)
+
+
+func _place(what: String) -> Variant:
+	return _data.get(what, PLACES[what])
+
+
+func _spot(from: Array) -> Vector3:
+	return Vector3(from[0], from[1], from[2])
 
 
 func _mesh(parent: Node, shape: Mesh, at: Vector3, color: Color, kind: String) -> MeshInstance3D:
@@ -152,17 +187,99 @@ func _bones() -> void:
 		for id in ["bone-skull", "bone-snout", "bone-eye--1", "bone-eye-1", "bone-horn--1", "bone-horn-1"]:
 			_hide(id)
 		# Turned round to look back along the course.
-		skull.position = Vector3(40, 30, -164)
-		skull.rotation_degrees = Vector3(10, -24, 0)
+		skull.position = _spot(_place("skull"))
+		skull.rotation_degrees = _spot(_place("skull_turn"))
 		skull.scale = Vector3.ONE * 1.25
 		for side: float in [-1.0, 1.0]:
 			_mesh(skull, Build.sphere_mesh(1.3, 8), Vector3(side * 6.0, 2.0, 12.6), Color("ff9a2a"), "glow")
-	for spot: Array in [[14, 5, 20], [21, -47, 130], [24, -72, 250], [24.5, -101, 75], [-31, -84.5, 200], [-70, -118, 40]]:
+	for spot: Array in _place("bones"):
 		var heap := _model(self, "graveyard-bones.glb", "painted")
 		var under := _under(spot[0], spot[1])
 		if heap and under > 0.0:
 			heap.position = Vector3(spot[0], under - 0.1, spot[1])
 			heap.rotation_degrees.y = spot[2]
+
+
+## The ribs that stand in the road: a solid post each, and a part above it that leans.
+func _ribs() -> void:
+	for post: Piece in _course.pieces.values():
+		var above := _find(post.id + "-top")
+		if not post.id.begins_with("rib-") or above == null:
+			continue
+		var rib := _model(self, "graveyard-rib.glb", "painted")
+		if rib:
+			_hide(post.id)
+			_hide(above.id)
+			rib.position = post.position
+			rib.rotation_degrees.y = 0.0 if above.position.z > post.position.z else 180.0
+
+
+## Skulls to go round. Their solid parts are a ball and a box for the snout.
+func _road_skulls() -> void:
+	for ball: Piece in _course.pieces.values():
+		var snout := _find(ball.id + "-snout")
+		if not ball.id.begins_with("skull-") or snout == null:
+			continue
+		var skull := _model(self, "graveyard-road-skull.glb", "painted")
+		if skull:
+			for part in ["", "-snout", "-eye-l", "-eye-r", "-horn-l", "-horn-r"]:
+				_hide(ball.id + part)
+			skull.position = ball.position
+			skull.rotation_degrees.y = snout.rotation_degrees.y
+			skull.scale = Vector3.ONE * ball.number("radius", 2.0)
+
+
+## The great skull that the road bends round.
+func _face() -> void:
+	var block := _find("great-skull")
+	if block == null:
+		return
+	var face := _model(self, "graveyard-face.glb", "painted")
+	if face == null:
+		return
+	for piece: Piece in _course.pieces.values():
+		if piece.id.begins_with("great-skull"):
+			_hide(piece.id)
+	face.position = block.position
+	for side: float in [-1.0, 1.0]:
+		_mesh(face, Build.sphere_mesh(0.85, 7), Vector3(side * 5.0, 6.2, 2.7), Color("ff9a2a"), "glow")
+
+
+## The second dragon is asleep in the lava, and its tail sweeps the road as it dreams.
+func _sleeper() -> void:
+	var piece := _find("tail")
+	var rump := _find("tail-rump")
+	if piece == null or rump == null or piece.get_child_count() == 0:
+		return
+	var body := _model(self, "graveyard-sleeper.glb", "scales")
+	if body:
+		_hide(rump.id)
+		body.position = Vector3(rump.position.x, piece.position.y, rump.position.z)
+		var head := _model(body, "graveyard-dragon-asleep-head.glb", "painted")
+		if head:
+			head.position = Vector3(-9.6, -4.3, -28.8)
+			head.rotation_degrees.y = -62.0
+	var moving := piece.get_child(0)
+	var plain := moving.find_children("*", "MeshInstance3D", true, false)
+	if _model(moving, "graveyard-tail.glb", "scales"):
+		for each: MeshInstance3D in plain:
+			each.visible = false
+
+
+## Real fangs in place of the cones, on every row of teeth.
+func _teeth() -> void:
+	for piece: Piece in _course.pieces.values():
+		if piece.data.get("file") != "teeth.gd":
+			continue
+		for each: MeshInstance3D in piece.find_children("*", "MeshInstance3D", true, false):
+			if not each.mesh is CylinderMesh:
+				continue
+			var cone: CylinderMesh = each.mesh
+			var fang := _model(each.get_parent(), "graveyard-fang.glb", "painted")
+			if fang:
+				fang.position = each.position + Vector3.DOWN * cone.height / 2.0
+				fang.scale = Vector3(cone.bottom_radius * 2.0, cone.height, cone.bottom_radius * 2.0)
+				each.visible = false
 
 
 ## The giant's neck bends in towards the castle.
@@ -178,11 +295,11 @@ func _under(x: float, z: float) -> float:
 
 
 func _dragon() -> void:
-	var body := _model(self, "graveyard-dragon.glb", "scales")
+	var body := _model(self, _place("dragon_model"), "scales")
 	if body:
 		for id in ["dragon-body", "dragon-belly", "dragon-neck", "dragon-leg-l", "dragon-leg-r", "dragon-wing-l", "dragon-wing-r"]:
 			_hide(id)
-		body.position = Vector3(-15, 9.4, -105)
+		body.position = _spot(_place("dragon"))
 	var fire := _find("dragon-fire")
 	if fire == null or fire.get_child_count() == 0:
 		return
@@ -195,9 +312,8 @@ func _dragon() -> void:
 
 
 func _castle() -> void:
-	for id: String in WALLS:
-		var wall := _find(id)
-		if wall:
+	for wall: Piece in _course.pieces.values():
+		if wall.id.begins_with("castle-wall") or wall.id == "gate-top":
 			_battlements(wall.position, wall.size(Vector3.ONE))
 	var keep := _find("keep")
 	if keep:
@@ -211,10 +327,14 @@ func _castle() -> void:
 			for column in 3:
 				_window(keep.position + Vector3(-5.0 + 5.0 * column, -4.0 + 6.5 * row, size.z / 2.0), 0.0)
 				_window(keep.position + Vector3(size.x / 2.0, -4.0 + 6.5 * row, -6.0 + 6.0 * column), 90.0)
-	for id: String in TOWERS:
-		var tower := _find(id)
-		var roof := _find(TOWERS[id])
-		if tower == null or roof == null:
+	for tower: Piece in _course.pieces.values():
+		if not tower.id.begins_with("tower-"):
+			continue
+		var letter := tower.id.trim_prefix("tower-")
+		var roof := _find("roof-" + letter)
+		if roof == null:
+			roof = _find("tower-roof-" + letter)
+		if roof == null:
 			continue
 		var radius := tower.number("radius", 5.0)
 		var top := tower.position.y + tower.number("height", 40.0) / 2.0
@@ -225,6 +345,9 @@ func _castle() -> void:
 			var turn := Basis(Vector3.UP, TAU * i / blocks)
 			_box(Transform3D(turn, tower.position * Vector3(1, 0, 1) + Vector3.UP * (top - 0.9) + turn.z * (radius + 0.2)), Vector3(0.9, 1.6, 0.9), STONE, "stone")
 		for i in 6:
+			# The small ones by the gate are too short for windows lower down.
+			if radius < 3.0 and i % 3 > 0:
+				continue
 			var angle := 25.0 + i * 62.0
 			var high := top - 5.0 - 6.5 * (i % 3)
 			_window(tower.position * Vector3(1, 0, 1) + Vector3.UP * high + Basis(Vector3.UP, deg_to_rad(angle)).z * (radius - 0.02), angle)
@@ -285,25 +408,28 @@ func _torch(at: Vector3, turn: float) -> void:
 	_flames.append(flame)
 
 
+func _banner(on: Transform3D) -> void:
+	_box(on * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.15)), Vector3(3.0, 7.0, 0.16), BANNER, "plain")
+	_box(on * Transform3D(Basis.IDENTITY, Vector3(0, 3.6, 0.25)), Vector3(3.6, 0.35, 0.4), GOLD, "plain")
+	_box(on * Transform3D(Basis(Vector3.BACK, PI / 4.0), Vector3(0, 0.2, 0.22)), Vector3(1.3, 1.3, 0.16), GOLD, "plain")
+	for side: float in [-1.0, 1.0]:
+		_box(on * Transform3D(Basis(Vector3.BACK, side * 0.6), Vector3(side * 0.72, -3.7, 0.15)), Vector3(1.5, 1.3, 0.14), BANNER, "plain")
+
+
 func _gates() -> void:
 	# The castle's front: banners, torches and a portcullis that is stuck open.
-	for x: float in [-73.5, -66.5, -59.5, -19.6]:
-		_box(Transform3D(Basis.IDENTITY, Vector3(x, 25, -130.05)), Vector3(3.0, 7.0, 0.16), BANNER, "plain")
-		_box(Transform3D(Basis.IDENTITY, Vector3(x, 28.6, -129.95)), Vector3(3.6, 0.35, 0.4), GOLD, "plain")
-		_box(Transform3D(Basis(Vector3.BACK, PI / 4.0), Vector3(x, 25.2, -129.98)), Vector3(1.3, 1.3, 0.16), GOLD, "plain")
-		for side: float in [-1.0, 1.0]:
-			_box(Transform3D(Basis(Vector3.BACK, side * 0.6), Vector3(x + side * 0.72, 21.3, -130.05)), Vector3(1.5, 1.3, 0.14), BANNER, "plain")
-	for x in range(-44, -30, 2):
-		_box(Transform3D(Basis.IDENTITY, Vector3(x, 25, -132)), Vector3(0.35, 3.4, 0.35), IRON, "metal")
-		_box(Transform3D(Basis(Vector3.BACK, PI / 4.0), Vector3(x, 23.3, -132)), Vector3(0.42, 0.42, 0.42), IRON, "metal")
-	_box(Transform3D(Basis.IDENTITY, Vector3(-38, 24.4, -132)), Vector3(14.0, 0.35, 0.3), IRON, "metal")
-	_torch(Vector3(-47.2, 20, -127.8), 20.0)
-	_torch(Vector3(-28.8, 20, -127.8), -20.0)
-	for z: float in [-145.0, -160.0, -175.0]:
-		_torch(Vector3(-82.2, 20, z), 90.0)
-		_torch(Vector3(2.2, 20, z), -90.0)
-	for x: float in [-58.0, -48.0, -25.0, -14.0]:
-		_torch(Vector3(x, 20, -188.2), 0.0)
+	for spot: Array in _place("banners"):
+		_banner(Transform3D(Basis(Vector3.UP, deg_to_rad(spot[3])), _spot(spot)))
+	for spot: Array in _place("torches"):
+		_torch(_spot(spot), spot[3])
+	var gate: Array = _place("portcullis")
+	var way := Transform3D(Basis(Vector3.UP, deg_to_rad(gate[3])), _spot(gate))
+	var wide: float = gate[4]
+	for i in int(wide / 2.0):
+		var x := (i + 0.5) * 2.0 - int(wide / 2.0)
+		_box(way * Transform3D(Basis.IDENTITY, Vector3(x, 0, 0)), Vector3(0.35, 3.4, 0.35), IRON, "metal")
+		_box(way * Transform3D(Basis(Vector3.BACK, PI / 4.0), Vector3(x, -1.7, 0)), Vector3(0.42, 0.42, 0.42), IRON, "metal")
+	_box(way * Transform3D(Basis.IDENTITY, Vector3(0, -0.6, 0)), Vector3(wide, 0.35, 0.3), IRON, "metal")
 	# The two axe frames get caps on their pillars and iron round their beams.
 	for id: String in ["axe-pillar-l", "axe-pillar-r", "ramp-pillar-l", "ramp-pillar-r"]:
 		var pillar := _find(id)
@@ -442,9 +568,9 @@ func _embers() -> void:
 	sparks.amount = 160
 	sparks.lifetime = 7.0
 	sparks.preprocess = 7.0
-	sparks.position = Vector3(-15, 1, -80)
+	sparks.position = _spot(_place("embers"))
 	sparks.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	sparks.emission_box_extents = Vector3(70, 1, 95)
+	sparks.emission_box_extents = _spot(_place("embers_size"))
 	sparks.direction = Vector3.UP
 	sparks.spread = 25.0
 	sparks.gravity = Vector3(0.3, 0.5, 0)

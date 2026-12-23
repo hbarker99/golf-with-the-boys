@@ -68,11 +68,13 @@ class Model:
         """Runs build(s) for both sides, s being 1 or -1."""
         build(1); build(-1)
 
-    def cut(self, other):
+    def cut(self, other, overlaps=False):
         """Cuts another model out of this one, keeping colours."""
         a, b = self.to_object('a'), other.to_object('b')
         mod = a.modifiers.new('cut', 'BOOLEAN')
         mod.object = b; mod.operation = 'DIFFERENCE'; mod.solver = 'EXACT'
+        # Copes with lumps that overlap each other.
+        mod.use_self = overlaps
         done = bpy.data.meshes.new_from_object(a.evaluated_get(bpy.context.evaluated_depsgraph_get()))
         self.bm = bmesh.new(); self.bm.from_mesh(done)
         self.layer = self.bm.faces.layers.float_vector.get('paint')
@@ -387,7 +389,7 @@ def face():
 def road_skull():
     """A skull to go round, looking towards -z. The solid part is a ball of 1 and a box for the snout."""
     m = Model()
-    m.ball((0, 0, 0), (1.0, 1.0, 1.0), BONE, 3)
+    m.ball((0, 0, 0), (1.0, 1.0, 1.0), BONE, 2)
     bm = bmesh.new(); rings = []
     for z, w, t, b in [(-.5, .62, .42, -.72), (-1.1, .58, .36, -.72), (-1.7, .52, .22, -.7), (-2.0, .4, .02, -.66)]:
         rings.append([bm.verts.new(p) for p in ((-w * .6, t, z), (w * .6, t, z), (w, t * .4, z), (w * .95, b, z), (-w * .95, b, z), (-w, t * .4, z))])
@@ -400,7 +402,7 @@ def road_skull():
     for s in (1, -1):
         holes.ball((s * .52, .3, -.86), (.33, .3, .38), DARK)
         holes.ball((s * .17, .12, -2.0), (.1, .16, .2), DARK, 1)
-    m.cut(holes)
+    m.cut(holes, True)
     def side(s):
         m.tube([(s * .16, .62, -.88, .1), (s * .5, .72, -.86, .14), (s * .86, .5, -.6, .12)], 5, BONE)
         horn = curve([(s * .5, .72, .1, .24), (s * .95, 1.15, .25, .2), (s * 1.15, 1.75, .1, .13), (s * .95, 2.2, -.25, .02)], 3)

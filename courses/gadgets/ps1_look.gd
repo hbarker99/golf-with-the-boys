@@ -377,7 +377,7 @@ func _kind(piece: Piece, shape: GeometryInstance3D, old: Material, color: Color)
 			return "mown" if shape is CSGPrimitive3D and color.g > 0.4 else "keep"
 	if piece.id.begins_with("bone-") and color.get_luminance() > 0.3:
 		return "bone"
-	if piece.id.begins_with("roof-"):
+	if piece.id.begins_with("roof-") or piece.id.begins_with("tower-roof-"):
 		return "roof"
 	if "mountain" in piece.id or piece.id.begins_with("bank-block"):
 		return "rock"
@@ -394,4 +394,8 @@ func _kind(piece: Piece, shape: GeometryInstance3D, old: Material, color: Color)
 			return "metal"
 		"5d4152", "74506a":
 			return "rock"
+		"e8dcc6", "fff4e4":
+			return "bone"
+		"4e9a86":
+			return "scales"
 	return "wood" if type == "crate" else "plain"

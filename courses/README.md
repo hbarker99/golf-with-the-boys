@@ -102,5 +102,5 @@ The game writes to `notes/`, next to this folder. Git ignores it.
 ## Looks and models
 
 - `gadgets/ps1_look.gd` makes a course look like an old console game. Add it as a `script` piece near the top of the file. It picks a texture for every mesh by itself, and its settings are described at the top of the code.
-- `gadgets/graveyard.gd` dresses up the open lava dungeon: the dragon, the giant bones, the castle's trimmings. Nothing it adds can be hit.
+- `gadgets/graveyard.gd` dresses up both lava dungeons: the dragons, the giant bones, the castle's trimmings. It finds most things by their ids, and the rest is in `PLACES` at the top of the code, which the piece can override. Nothing it adds can be hit.
 - `models/` holds `.glb` files made in Blender. Gadgets load them while the game runs, so a new model doesn't need a new build. The code that makes them is in `tools/models/`. To run it: `pip install bpy`, then `python tools/models/graveyard.py courses/models`.
