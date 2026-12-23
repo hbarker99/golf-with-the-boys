@@ -1,13 +1,15 @@
 extends AnimatableBody3D
 ## A tall cardboard chute that stands on end until something sets it off. Then it
 ## falls the way its own negative z points and stays down as a bridge with low sides.
-## `at` is its hinge and `size` is [width, thickness, length].
+## `at` is its hinge, `size` is [width, thickness, length] and `rest` is how many
+## degrees uphill it comes to lie.
 
 const PULL := 1.5
 
 var _course: Course
 var _size := Vector3(6, 0.5, 24)
 var _angle := 88.0
+var _rest := 0.0
 var _pace := 0.0
 var _falling := false
 
@@ -15,6 +17,7 @@ var _falling := false
 func setup(piece: Piece) -> void:
 	_course = piece.course
 	_size = piece.size(_size)
+	_rest = piece.number("rest", 0.0)
 	rotation_degrees.x = _angle
 	var look := Build.grid_material(piece.color("4f9fd0"))
 	for part: Array in [
@@ -34,9 +37,9 @@ func _physics_process(delta: float) -> void:
 		return
 	# It goes over slowly and then all at once, like a real one.
 	_pace += PULL * cos(deg_to_rad(_angle)) * delta * 60.0 + 4.0 * delta
-	_angle = maxf(0.0, _angle - _pace * delta)
+	_angle = maxf(_rest, _angle - _pace * delta)
 	rotation_degrees.x = _angle
-	if _angle > 0.0:
+	if _angle > _rest:
 		return
 	_falling = false
 	var end := global_transform * Vector3(0, 0, -_size.z)
