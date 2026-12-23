@@ -321,10 +321,13 @@ class Volcano extends Node3D:
 		rock.course = course
 		course.add_child(rock)
 		var pull := Vector3.DOWN * Tuning.value("gravity")
-		var from: Vector3 = ground.position + Vector3(-15, 50, -60)
+		# Where its middle ends up, so that it lands on the spot and not short of it.
+		var end: Vector3 = ground.position + ground.normal * Rock.SIZE
+		var from := _clear_way(end, pull)
 		rock.gravity_scale = 1.0
 		rock.global_position = from
-		rock.linear_velocity = ((ground.position as Vector3) - from - pull * FLIGHT * FLIGHT * 0.5) / FLIGHT
+		rock.target = end
+		rock.linear_velocity = _throw_speed(from, end, pull)
 		rock.warn(ground.position)
 		_rocks.append(rock)
 		if _rocks.size() > MOST:
@@ -332,16 +335,47 @@ class Volcano extends Node3D:
 			if is_instance_valid(oldest):
 				oldest.queue_free()
 
+	func _throw_speed(from: Vector3, end: Vector3, pull: Vector3) -> Vector3:
+		return (end - from - pull * FLIGHT * FLIGHT * 0.5) / FLIGHT
+
+	## Somewhere in the sky to throw from with nothing in between, trying the
+	## volcano's side first and coming down steeper if it has to.
+	func _clear_way(end: Vector3, pull: Vector3) -> Vector3:
+		var space := get_world_3d().direct_space_state
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = SphereShape3D.new()
+		query.shape.radius = Rock.SIZE
+		query.collision_mask = Build.SOLID
+		for reach: float in [1.0, 0.4, 0.1]:
+			for turn: float in [0.0, 35.0, -35.0, 70.0, -70.0, 180.0]:
+				var from := end + Vector3(-15 * reach, 50, -60 * reach).rotated(Vector3.UP, deg_to_rad(turn))
+				var speed := _throw_speed(from, end, pull)
+				var clear := true
+				for i in 24:
+					var time := FLIGHT * i / 25.0
+					query.transform.origin = from + speed * time + pull * time * time * 0.5
+					if query.transform.origin.distance_to(end) > Rock.NEAR and not space.intersect_shape(query, 1).is_empty():
+						clear = false
+						break
+				if clear:
+					return from
+		return end + Vector3(0, 50, 0)
+
 
 class Rock extends RigidBody3D:
 	const SIZE := 1.3
+	## It only hits things this close to where it is going, or it could get stuck on
+	## something that swung into its way.
+	const NEAR := 4.0
+	var target := Vector3.ZERO
 	var course: Course
 	var _shadow: MeshInstance3D
 	var _landed := false
 
 	func _ready() -> void:
-		collision_layer = Build.SOLID
-		collision_mask = Build.SOLID | Build.LOOSE
+		collision_layer = 0
+		collision_mask = 0
+		linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 		mass = 40.0
 		contact_monitor = true
 		max_contacts_reported = 2
@@ -354,6 +388,12 @@ class Rock extends RigidBody3D:
 		var glow := Build.mesh(self, Build.sphere_mesh(SIZE * 1.35, 7), Vector3.ZERO, Build.material(Color(1.0, 0.45, 0.1, 0.45)))
 		glow.name = "Glow"
 		body_entered.connect(_on_body_entered)
+
+	func _physics_process(_delta: float) -> void:
+		if global_position.distance_to(target) < NEAR or global_position.y < target.y:
+			collision_layer = Build.SOLID
+			collision_mask = Build.SOLID | Build.LOOSE
+			set_physics_process(false)
 
 	func warn(at: Vector3) -> void:
 		_shadow = Build.mesh(course, Build.cylinder_mesh(1.8, 0.05), at + Vector3.UP * 0.08, Build.material(Color(0.9, 0.2, 0.05, 0.55)))
