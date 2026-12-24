@@ -23,6 +23,10 @@ var gadget_folder := ""
 var dice := RandomNumberGenerator.new()
 ## Switches the random events off, for checking the course itself.
 var calm := false
+## Seconds since the course was built. Anything that moves by the clock alone works out
+## its place from this, so that everyone sees it in the same place. It carries on when
+## a piece is rebuilt.
+var clock := 0.0
 
 var _gadgets := {}
 ## Which of the pieces with a `chance` turned up in this game.
@@ -33,6 +37,18 @@ func _ready() -> void:
 	Surfaces.clear()
 	Water.clear()
 	Crate.clear_pieces()
+
+
+## A parent goes before its children, so for every piece this is already the new time.
+func _physics_process(delta: float) -> void:
+	clock += delta
+
+
+## Shows something that has just been decided, such as a pane breaking, by calling `what`
+## on `who`. Always go through here: when people play online, this is what will let
+## everyone else see it too.
+func announce(who: Node, what: StringName, args := []) -> void:
+	who.callv(what, args)
 
 
 ## Returns the ids of the pieces that were added, changed or removed.

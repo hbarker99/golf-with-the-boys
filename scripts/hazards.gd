@@ -88,11 +88,13 @@ class Axe extends AnimatableBody3D:
 	## A blade on a long handle. The body turns around the top of the handle.
 	var swing := 28.0
 	var period := 3.6
-	var _time := 0.0
+	var course: Course
 
-	func _physics_process(delta: float) -> void:
-		_time += delta
-		rotation_degrees.z = swing * sin(TAU * _time / period)
+	func _physics_process(_delta: float) -> void:
+		keep_time()
+
+	func keep_time() -> void:
+		rotation_degrees.z = swing * sin(TAU * course.clock / period)
 
 
 class Dragon extends Node3D:

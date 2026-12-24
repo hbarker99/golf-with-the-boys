@@ -99,6 +99,7 @@ func build() -> void:
 		"cannon":
 			var cannon := Contraptions.Cannon.new()
 			cannon.fired.connect(func(at: Vector3) -> void: course.cannon_fired.emit(at))
+			cannon.course = course
 			cannon.power = number("power", 1.0)
 			add_child(cannon)
 		"shuttle":
@@ -210,8 +211,10 @@ func _planet() -> void:
 	planet.degrees = number("degrees", 0.0)
 	planet.period = maxf(0.1, number("period", 20.0))
 	planet.spin = to_vector(data.get("spin"), Vector3.ZERO)
+	planet.course = course
+	planet.keep_time()
 	add_child(planet)
-	planet.shape_up(color(LIGHT), to_vector(data.get("cup"), Vector3.ZERO), course)
+	planet.shape_up(color(LIGHT), to_vector(data.get("cup"), Vector3.ZERO))
 
 
 ## A curved bone, to look at. It bends over the way it is turned.
@@ -281,6 +284,8 @@ func _axe() -> void:
 	var axe := Hazards.Axe.new()
 	axe.swing = number("swing", 28.0)
 	axe.period = maxf(0.5, number("period", 3.6))
+	axe.course = course
+	axe.keep_time()
 	add_child(axe)
 	var length := number("length", 20.0)
 	var width := number("width", 10.0)
@@ -492,6 +497,8 @@ func _shuttle() -> void:
 	shuttle.to = to_vector(data.get("travel"), Vector3(0, 0, -10))
 	shuttle.period = maxf(1.0, number("period", 14.0))
 	shuttle.add_to_group("shuttles")
+	shuttle.course = course
+	shuttle.keep_time()
 	add_child(shuttle)
 	var deck := size(Vector3(6, 0.4, 6))
 	Build.collision(shuttle, Build.box_shape(deck))
@@ -503,6 +510,7 @@ func _blinker() -> void:
 	step.offset = number("offset", 0.0)
 	step.period = maxf(2.0, number("period", 5.0))
 	step.gone = number("gone", 1.8)
+	step.course = course
 	add_child(step)
 	var deck := size(Vector3(4.5, 0.4, 4.5))
 	step.shape = Build.collision(step, Build.box_shape(deck))
