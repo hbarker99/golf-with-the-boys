@@ -9,6 +9,8 @@ signal cannon_fired(at: Vector3)
 signal problem(text: String)
 ## A ball went in the lava.
 signal burned(ball: Ball)
+## A ball went somewhere it can't come back from, and what to say about it.
+signal lost(ball: Ball, why: String)
 signal whoosh(at: Vector3)
 ## Something big moved, so the ball may need rescuing.
 signal shifted
@@ -29,6 +31,7 @@ var _rolled := {}
 
 func _ready() -> void:
 	Surfaces.clear()
+	Water.clear()
 	Crate.clear_pieces()
 
 

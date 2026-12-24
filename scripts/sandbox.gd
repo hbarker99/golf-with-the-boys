@@ -249,6 +249,7 @@ func _build_world() -> void:
 		sounds.play("boom", _loudness(at), 1.5)
 		_rumble(0.7, 0.25))
 	course.burned.connect(_on_burned)
+	course.lost.connect(_on_lost)
 	course.whoosh.connect(func(at: Vector3) -> void: sounds.play("holed", _loudness(at) * 0.6, 1.6))
 	course.shifted.connect(_keep_ball_safe.bind(false))
 	course.dice.randomize()
@@ -739,6 +740,11 @@ func _lost_ball(which: Ball, why := "Gone. One stroke penalty.") -> void:
 func _on_burned(which: Ball) -> void:
 	if is_instance_valid(which) and which.is_inside_tree():
 		_lost_ball.call_deferred(which, "Straight in the lava. One stroke penalty.")
+
+
+func _on_lost(which: Ball, why: String) -> void:
+	if is_instance_valid(which) and which.is_inside_tree():
+		_lost_ball.call_deferred(which, why)
 
 
 func _on_holed(which: Ball) -> void:

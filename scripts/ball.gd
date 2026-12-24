@@ -43,6 +43,7 @@ var settled := false
 ## Speed relative to whatever the ball is resting on.
 var rest_speed := 0.0
 var held := false
+var wet := false
 var color := Color.WHITE
 
 var _still_for := 0.0
@@ -344,7 +345,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var velocity := state.linear_velocity
 	var at := state.transform.origin
 	_find_up(at, dt)
-	var pull := _pull(at)
+	wet = Water.at(at)
+	var pull := _pull(at) * (Tuning.value("water_pull") if wet else 1.0)
 	var surface := Surfaces.at(state.transform.origin - up * RADIUS)
 	_material.bounce = clampf(Tuning.value("bounce") * surface.bounce, 0.0, 0.98)
 	_material.friction = _grip(state, surface)
@@ -374,6 +376,13 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			grounded = true
 			ground_normal = normal
 			ground_velocity = state.get_contact_collider_velocity_at_position(i)
+
+	if wet:
+		# Still water, except that a moving floor takes the ball with it.
+		var past := velocity - ground_velocity
+		var slower := exp(-Tuning.value("water_drag") * dt)
+		velocity = ground_velocity + past * slower
+		state.angular_velocity *= slower
 
 	# A sphere never stops rolling by friction alone, so slow it down by hand.
 	if grounded:
