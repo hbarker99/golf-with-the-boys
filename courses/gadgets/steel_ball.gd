@@ -1,12 +1,14 @@
 extends Node3D
 ## The table's own pinball: a big steel one that never stops. It rolls down the slope,
-## gets batted back up by the flippers and shoves whatever it meets. If it ever gets
+## gets batted back up by the flippers, and a ball it hits is flung off the way it was hit. If it ever gets
 ## stuck, or leaves the table, it sorts itself out. `radius` and `weight` are its own.
 ## `floor_y` is the height under which it has fallen off and starts again.
 
 const PULL := 12.0
 ## Any faster and it would be a cannonball.
 const FASTEST := 22.0
+## The least speed a ball it hits is flung off with.
+const FLING := 15.0
 
 var _ball: Roller
 
@@ -16,16 +18,32 @@ class Roller extends RigidBody3D:
 	var slow := 0.0
 	var floor_y := -9.0
 	var course: Course
+	var flung := {}
 
 	func bump_away(from: Vector3, speed: float) -> void:
 		var way := (global_position - from).slide(Vector3.UP).normalized()
 		linear_velocity = way * maxf(speed, linear_velocity.length())
+
+	## Straight away from its middle, with its own speed on top if it was rolling at the ball.
+	func _fling(ball: Ball) -> void:
+		if not is_instance_valid(ball) or ball.held or flung.get(ball, 0) > Engine.get_physics_frames():
+			return
+		flung[ball] = Engine.get_physics_frames() + 20
+		var way := (ball.global_position - global_position).slide(Vector3.UP).normalized()
+		if way == Vector3.ZERO:
+			return
+		var speed := maxf(ball.linear_velocity.length(), FLING + maxf(0.0, linear_velocity.dot(way)))
+		ball.linear_velocity = way * speed + Vector3.UP * 1.5
+		ball.angular_velocity = Vector3.UP.cross(way) * speed / Ball.RADIUS
+		ball.unsettle()
 
 	func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var velocity := state.linear_velocity + Vector3.DOWN * PULL * state.step
 		for i in state.get_contact_count():
 			var thing := state.get_contact_collider_object(i) as Node
 			var normal := state.get_contact_local_normal(i)
+			if thing is Ball:
+				_fling.call_deferred(thing)
 			if thing and thing.is_in_group("bumpers") and thing.has_method("bump"):
 				thing.call("bump")
 				velocity += normal.slide(Vector3.UP).normalized() * 6.0
