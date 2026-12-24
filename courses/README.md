@@ -88,6 +88,21 @@ func _physics_process(delta: float) -> void:
 
 If the code is broken, the game says so and carries on without it.
 
+### Rides to the next hole
+
+A gadget in the group `ride` can carry everyone from one hole to the next, in place of the next hole's tour. It needs all of these:
+
+```gdscript
+signal arrived                                    # everyone is at the next tee
+
+var to := "seaside-pier_3-swing-boat"             # the course it goes to, without .json
+
+func board(color: Color, from: Vector3) -> void:  # a ball has gone in, and gets on
+func leave(camera: Camera3D) -> void:             # off it goes. The camera is yours to move
+```
+
+In a round it leaves after the scoreboard, but only when `to` really is the next hole. An empty `to` leaves after the last hole, before the final scores. Playing alone, it leaves a few seconds after your ball goes in. Players can skip it, and it gets cut off after 30 seconds.
+
 ## Notes from the game
 
 The game writes to `notes/`, next to this folder. Git ignores it.

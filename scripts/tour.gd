@@ -11,8 +11,6 @@ signal finished
 const LANDING_TIME := 2.4
 ## How far up and back the last shot starts.
 const LANDING_FROM := Vector2(16.0, 13.0)
-## Height of the bars along the top and bottom, as a share of the screen.
-const BAR := 0.085
 
 var active := false
 ## The tests that are about something else turn it off.
@@ -24,44 +22,14 @@ var _time := 0.0
 var _behind: ChaseCamera
 var _landing := Transform3D.IDENTITY
 var _skipped := false
-var _screen: CanvasLayer
-var _title: Label
-var _small: Label
-var _hint: Label
+var _screen: Letterbox
 
 
 func _ready() -> void:
 	fov = 60.0
 	far = 900.0
-	_screen = CanvasLayer.new()
-	_screen.visible = false
+	_screen = Letterbox.new()
 	add_child(_screen)
-	for top: bool in [true, false]:
-		var bar := ColorRect.new()
-		bar.color = Color.BLACK
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_screen.add_child(bar)
-		bar.anchor_right = 1.0
-		bar.anchor_top = 0.0 if top else 1.0 - BAR
-		bar.anchor_bottom = BAR if top else 1.0
-	_title = _text(64, HORIZONTAL_ALIGNMENT_LEFT, -0.115 - BAR)
-	_small = _text(28, HORIZONTAL_ALIGNMENT_LEFT, -0.16 - BAR)
-	_hint = _text(20, HORIZONTAL_ALIGNMENT_RIGHT, -BAR * 0.72)
-
-
-func _text(size: int, align: HorizontalAlignment, up: float) -> Label:
-	var made := Label.new()
-	made.horizontal_alignment = align
-	made.add_theme_font_size_override("font_size", size)
-	made.add_theme_color_override("font_color", Hud.PAPER)
-	made.add_theme_color_override("font_outline_color", Hud.INK)
-	made.add_theme_constant_override("outline_size", size / 5)
-	_screen.add_child(made)
-	made.anchor_left = 0.04
-	made.anchor_right = 0.96
-	made.anchor_top = 1.0 + up
-	made.anchor_bottom = made.anchor_top
-	return made
 
 
 ## `behind` is the camera behind the ball, where it ends up.
@@ -75,9 +43,7 @@ func start(course: Course, behind: ChaseCamera, small: String) -> void:
 	_skipped = false
 	_landing = Transform3D.IDENTITY
 	active = true
-	_title.text = str(course.data.get("name", ""))
-	_small.text = small
-	_screen.visible = true
+	_screen.open(str(course.data.get("name", "")), small)
 	make_current()
 	_move()
 
@@ -88,7 +54,7 @@ func skip() -> void:
 
 
 func run(delta: float, pad: bool) -> void:
-	_hint.text = "Any button to skip" if pad else "Any key to skip"
+	_screen.set_pad(pad)
 	_time += delta
 	if _now < _shots.size() and _time >= _shots[_now].seconds:
 		_time -= _shots[_now].seconds

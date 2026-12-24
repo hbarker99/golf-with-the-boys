@@ -101,7 +101,7 @@ func _in_a_round() -> void:
 	game.start_round({"players": 2, "names": names, "holes": ["plain", "own"], "clock": true, "bump": true})
 	await _ticks(60)
 	_check("it plays before the first hole", game.tour.active and game.state == Sandbox.State.PASSING)
-	_check("and says which hole it is", game.tour._small.text == "Hole 1 of 2", game.tour._small.text)
+	_check("and says which hole it is", game.tour._screen._small.text == "Hole 1 of 2", game.tour._screen._small.text)
 	_check("with the clock stopped", not game.thinking() and game.time_left() == Sandbox.THINKING_TIME)
 	await _key(KEY_SPACE)
 	_check("skipping leaves the first player to say they're ready", not game.tour.active and game.state == Sandbox.State.PASSING)
@@ -117,7 +117,7 @@ func _in_a_round() -> void:
 	_check("the second player doesn't get it again", game.state == Sandbox.State.PASSING and not game.tour.active)
 	game.game_round.next_hole()
 	await _ticks(60)
-	_check("the next hole has its own", game.tour.active and game.tour._small.text == "Hole 2 of 2")
+	_check("the next hole has its own", game.tour.active and game.tour._screen._small.text == "Hole 2 of 2")
 
 
 func _stills(course_name: String) -> void:

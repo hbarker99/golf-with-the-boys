@@ -19,6 +19,8 @@ const RESUME_PATH := "user://resume.json"
 const OPTIONS_PATH := "user://options.json"
 ## How long you get to think on one hole, in seconds, added up over all your shots.
 const THINKING_TIME := 150.0
+## Seconds from your ball going in until your lift to the next hole leaves.
+const LEAVES_AFTER := 4.0
 const HURRY := 10.0
 ## Once that is gone you get this long for each shot. Miss it, and the hole is over
 ## for you with some extra strokes.
@@ -49,6 +51,7 @@ var files: CourseFiles
 var editor: Editor
 var notes: NoteMode
 var tour: Tour
+var ride: Ride
 var camera: ChaseCamera
 var hud: Hud
 var menu: MainMenu
@@ -79,6 +82,9 @@ var _from := Vector3.ZERO
 var _carry := -1.0
 var _peak := 0.0
 var _airborne := false
+## What carries you to the next hole when you play alone, and when it goes.
+var _departure: Node
+var _leaves_in := 0.0
 var _time := 0.0
 var _last_numbers := ""
 
@@ -105,6 +111,8 @@ func _ready() -> void:
 	tour = Tour.new()
 	add_child(tour)
 	tour.finished.connect(_end_tour)
+	ride = Ride.new()
+	add_child(ride)
 	hud = Hud.new()
 	add_child(hud)
 	editor = Editor.new()
@@ -149,6 +157,7 @@ func _welcome() -> void:
 ## `playing` is whether there is a game to go back to.
 func open_menu(playing := true) -> void:
 	tour.stop()
+	ride.stop(camera)
 	if hud.panel_open():
 		hud.toggle_panel()
 	hud.visible = false
@@ -158,6 +167,7 @@ func open_menu(playing := true) -> void:
 
 func _leave_menu() -> void:
 	tour.stop()
+	ride.stop(camera)
 	hud.visible = true
 
 
@@ -312,14 +322,19 @@ func _on_problem(text: String) -> void:
 func _open_course(course_name: String) -> void:
 	_leave_menu()
 	_drop_round()
+	_go_to_course(course_name)
+	_welcome()
+
+
+func _go_to_course(course_name: String) -> void:
 	files.open_course(course_name)
 	state = State.AIMING
 	camera.orbit = 0.0
 	_last_numbers = ""
+	_departure = null
 	rebuild_course()
 	go_to_spot(0)
 	camera.snap_to(ball.global_position)
-	_welcome()
 
 
 ## From the menu, a course shows itself off first.
@@ -329,6 +344,7 @@ func _pick_course(course_name: String) -> void:
 
 
 ## Flies round the course before handing over. Nothing else happens until it ends.
+## After a ride there is no need, since it ends at the tee.
 func start_tour(small := "") -> void:
 	if not tour.on:
 		_end_tour()
@@ -338,7 +354,55 @@ func start_tour(small := "") -> void:
 	hud.visible = false
 	camera.yaw = aim_yaw
 	camera.follow(ball.global_position, ball.up, 1.0)
+	if ride.active:
+		ride.land(camera)
+		return
 	tour.start(course, camera, small)
+
+
+## Lets the course carry everyone off, and calls `then` when they are there.
+func set_off(what: Node, title: String, small: String, then: Callable) -> void:
+	_arrow.visible = false
+	hud.visible = false
+	ride.start(what, title, small, then)
+
+
+## By yourself, it leaves shortly after your ball goes in.
+func _run_departure(delta: float) -> void:
+	if _departure == null:
+		return
+	if not is_instance_valid(_departure) or not _departure.is_inside_tree():
+		_departure = null
+		ball.visible = true
+		return
+	if state != State.HOLED:
+		# You went for another go, so everyone gets off again.
+		var piece := Piece.owner_of(_departure)
+		_departure = null
+		ball.visible = true
+		if piece and piece.is_inside_tree():
+			course.add_piece(piece.data)
+		return
+	if menu.active or editor.active or hud.panel_open() or ride.active:
+		return
+	_leaves_in -= delta
+	if _leaves_in > 0.0:
+		return
+	var what := _departure
+	var to := str(what.get("to"))
+	_departure = null
+	set_off(what, files.title(to), "Next hole", _arrive_alone.bind(to))
+
+
+func _arrive_alone(to: String) -> void:
+	ball.visible = true
+	if to.is_empty():
+		ride.stop(camera)
+		hud.visible = true
+		go_to_spot(0)
+		return
+	_go_to_course(to)
+	start_tour()
 
 
 func _end_tour() -> void:
@@ -662,6 +726,11 @@ func _on_holed(which: Ball) -> void:
 	elif shots == 1:
 		line = "Hole in one. Noted."
 	hud.toast(line, 5.0)
+	_departure = Ride.find_any(course, files.names())
+	if _departure:
+		_leaves_in = LEAVES_AFTER
+		ball.visible = false
+		_departure.call("board", ball.color, ball.global_position)
 
 
 func _on_impact(strength: float) -> void:
@@ -699,7 +768,7 @@ func has_clock() -> bool:
 ## in the menu, the sliders or the editor. Drawing a note stops the whole game.
 func thinking() -> bool:
 	return (has_clock() and state == State.AIMING and ball.settled
-		and not menu.active and not editor.active and not hud.panel_open() and not tour.active)
+		and not menu.active and not editor.active and not hud.panel_open() and not tour.active and not ride.active)
 
 
 func time_left() -> float:
@@ -859,11 +928,14 @@ func _input(event: InputEvent) -> void:
 		restart()
 	elif menu.active:
 		return
-	elif tour.active:
+	elif tour.active or ride.active:
 		var pressed := (event is InputEventJoypadButton or event is InputEventKey or event is InputEventMouseButton) \
 			and event.is_pressed() and not event.is_echo()
 		if pressed and not (event is InputEventKey and event.physical_keycode == KEY_F11):
-			tour.skip()
+			if tour.active:
+				tour.skip()
+			else:
+				ride.skip()
 			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("note") and not hud.panel_open():
 		notes.open()
@@ -905,6 +977,7 @@ func _on_button() -> bool:
 func _physics_process(delta: float) -> void:
 	_bounce_quiet -= delta
 	_run_clock(delta)
+	_run_departure(delta)
 	if state == State.ROLLING:
 		_time += delta
 		_peak = maxf(_peak, (ball.global_position - _from).dot(ball.up))
@@ -947,11 +1020,14 @@ func _process(delta: float) -> void:
 	if menu.active:
 		_show_off(delta)
 		return
-	if tour.active:
+	if tour.active or ride.active:
 		_mouse_look = Vector2.ZERO
 		_mouse_zoom = 0.0
 		camera.follow(ball.global_position, ball.up, delta)
-		tour.run(delta, _using_pad)
+		if tour.active:
+			tour.run(delta, _using_pad)
+		elif ride.run(delta, _using_pad):
+			_end_tour()
 		return
 	if editor.active:
 		editor.run(delta)
@@ -1076,7 +1152,7 @@ func _show() -> void:
 		State.PLACING:
 			hud.set_shot("Moving the ball")
 		State.HOLED:
-			hud.set_shot("" if game_round else "%s to go again from the tee" % _hit_button())
+			hud.set_shot("" if game_round else "%s to go again from the tee" % _hit_button() + (", or wait for your lift" if _departure else ""))
 		State.PASSING:
 			hud.set_shot("%s, you're up. %s when you've got the controller." % [game_round.current().name, _hit_button()])
 		State.WATCHING:
