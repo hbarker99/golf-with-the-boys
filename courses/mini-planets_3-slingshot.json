@@ -1,0 +1,212 @@
+{
+ "name": "Mini planets: Slingshot",
+ "area": [
+  -120,
+  -260,
+  240,
+  380
+ ],
+ "lost_below": -60,
+ "lost_above": 190,
+ "clubs": [
+  "putter"
+ ],
+ "sky": {
+  "top": "0b1a33",
+  "horizon": "23476b",
+  "bottom": "2a1f4a",
+  "sun": "fff0d8",
+  "ambient": "a9b8e8",
+  "sun_energy": 1.0,
+  "ambient_energy": 0.55,
+  "sun_turn": [
+   -40,
+   -50,
+   0
+  ],
+  "shadows": 160
+ },
+ "spots": [
+  [
+   "Tee",
+   [
+    0,
+    68.2,
+    0
+   ],
+   0
+  ],
+  [
+   "Halfway moon",
+   [
+    0,
+    26.311,
+    -102.756
+   ],
+   0
+  ],
+  [
+   "Giant",
+   [
+    0,
+    77.494,
+    -64.9
+   ],
+   0
+  ],
+  [
+   "Flag moon",
+   [
+    0,
+    78.507,
+    -121.795
+   ],
+   0
+  ]
+ ],
+ "pieces": [
+  {
+   "id": "tee-moon",
+   "type": "planet",
+   "at": [
+    0,
+    60,
+    0
+   ],
+   "radius": 8,
+   "color": "c9cfcf",
+   "sway": [
+    1,
+    0,
+    0
+   ],
+   "degrees": 94,
+   "period": 28
+  },
+  {
+   "id": "giant",
+   "type": "planet",
+   "at": [
+    0,
+    60,
+    -75
+   ],
+   "radius": 20,
+   "color": "f0a878",
+   "spin": [
+    -3,
+    0,
+    0
+   ],
+   "air": 0.15
+  },
+  {
+   "id": "halfway-moon",
+   "type": "planet",
+   "at": [
+    0,
+    22,
+    -112
+   ],
+   "radius": 10,
+   "color": "4bb8a9",
+   "spin": [
+    10,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "flag-moon",
+   "type": "planet",
+   "at": [
+    0,
+    66,
+    -124
+   ],
+   "radius": 12.5,
+   "color": "6f87d8",
+   "cup": [
+    0,
+    0.7,
+    0.7
+   ]
+  },
+  {
+   "id": "tee-kerb",
+   "type": "script",
+   "file": "kerb.gd",
+   "at": [
+    0,
+    60,
+    0
+   ],
+   "radius": 8,
+   "side": 3
+  },
+  {
+   "id": "beacon-safe",
+   "type": "script",
+   "file": "beacon.gd",
+   "at": [
+    0,
+    53.723,
+    -26.561
+   ],
+   "turn": [
+    59,
+    0,
+    0
+   ],
+   "planet": "tee-moon",
+   "window": [
+    56,
+    62
+   ],
+   "color": "ffd23f"
+  },
+  {
+   "id": "beacon-slingshot",
+   "type": "script",
+   "file": "beacon.gd",
+   "at": [
+    0,
+    82.01,
+    -12.668
+   ],
+   "turn": [
+    131,
+    0,
+    0
+   ],
+   "planet": "tee-moon",
+   "window": [
+    122,
+    140
+   ],
+   "color": "ff5a4e"
+  },
+  {
+   "id": "storm",
+   "type": "script",
+   "file": "storm.gd",
+   "at": [
+    0,
+    42.679,
+    -65.0
+   ],
+   "turn": [
+    210,
+    0,
+    0
+   ],
+   "radius": 5,
+   "throw": [
+    0,
+    -7.7,
+    16.6
+   ],
+   "wobble": 4
+  }
+ ]
+}
