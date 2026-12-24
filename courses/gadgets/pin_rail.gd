@@ -3,6 +3,9 @@ extends Node3D
 ## stands on. `wide` is how thick it is and `high` how tall, and `smooth` bends it into a
 ## curve through the points. `foot` lifts its underside off the floor. It glows a bit.
 ## With `pane` it has a sheet of see-through glass on top, that high, so nothing hops over.
+## With `ramp` it has a slope up its far side (the -z one), that many metres long, so that a
+## ball coming down the table rolls over it. `taper` is how far from its first and last point
+## the slope takes to reach full height, so that it doesn't end in a step.
 ## With `clear` it is glass: you can't see it, and nothing can stand on it.
 ## With `bumper` it kicks like one. With `gate` it sinks into the floor, for good, when
 ## something triggers it.
@@ -45,6 +48,7 @@ func setup(piece: Piece) -> void:
 			for corner: Vector3 in [far[0], far[1], far[2], far[0], far[2], far[3]]:
 				tool.add_vertex(corner)
 	_pane(points, wide, piece.number("pane", 0.0), piece.color("d0509a"))
+	_ramp(points, piece.number("ramp", 0.0), piece.data.get("taper", [0.0, 0.0]), look)
 	if piece.data.get("clear", false):
 		_body.collision_layer = Build.LOOSE
 		return
@@ -70,6 +74,7 @@ func _pane(points: Array[Vector3], wide: float, top: float, color: Color) -> voi
 	# Plain glass: only the wall under it kicks.
 	var glass := StaticBody3D.new()
 	glass.collision_layer = Build.LOOSE
+	glass.add_to_group("steel_goes_through")
 	_body.add_child(glass)
 	for i in points.size() - 1:
 		var a := points[i]
@@ -79,6 +84,53 @@ func _pane(points: Array[Vector3], wide: float, top: float, color: Color) -> voi
 		var turn := Basis(Vector3.UP, atan2(b.x - a.x, b.z - a.z))
 		Build.collision(glass, Build.box_shape(size), middle).basis = turn
 		Build.mesh(glass, Build.box_mesh(size), middle, look).basis = turn
+
+
+func _ramp(points: Array[Vector3], long: float, taper: Array, look: Material) -> void:
+	if long <= 0.0:
+		return
+	var a := points[0]
+	var b := points[-1]
+	var length := Vector2(b.x - a.x, b.z - a.z).length()
+	# Straight back even from a slanting wall, so there's no gap where it meets the side.
+	var back := Vector3.FORWARD * long
+	# Its own body, so that it doesn't kick like the wall might.
+	var slope := StaticBody3D.new()
+	_body.add_child(slope)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	var cuts: Array[float] = [0.0]
+	if taper[0] > 0.0:
+		cuts.append(taper[0] / length)
+	if taper[1] > 0.0:
+		cuts.append(1.0 - taper[1] / length)
+	cuts.append(1.0)
+	var tops: Array[Vector3] = []
+	var feet: Array[Vector3] = []
+	for cut in cuts:
+		var top := a.lerp(b, cut)
+		if (cut == 0.0 and taper[0] > 0.0) or (cut == 1.0 and taper[1] > 0.0):
+			top.y = 0.0
+		tops.append(top)
+		feet.append(Vector3(top.x, -0.02, top.z) + back)
+	for i in cuts.size() - 1:
+		var under := Vector3.DOWN * 0.4
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = PackedVector3Array([tops[i], tops[i + 1], feet[i], feet[i + 1],
+			Vector3(tops[i].x, 0, tops[i].z) + under, Vector3(tops[i + 1].x, 0, tops[i + 1].z) + under, feet[i] + under, feet[i + 1] + under])
+		Build.collision(slope, shape)
+		for corners: Array in [[tops[i], feet[i], feet[i + 1]], [tops[i], feet[i + 1], tops[i + 1]]]:
+			if (corners[1] - corners[0]).cross(corners[2] - corners[0]).y > 0.0:
+				corners.reverse()
+			for corner: Vector3 in corners:
+				tool.add_vertex(corner)
+	for i: int in [0, cuts.size() - 1]:
+		var low := Vector3(tops[i].x, 0, tops[i].z)
+		for corner: Vector3 in [tops[i], feet[i], low, low, feet[i], tops[i]]:
+			tool.add_vertex(corner)
+	tool.generate_normals()
+	Build.mesh(slope, tool.commit(), Vector3.ZERO, look)
 
 
 func trigger() -> void:

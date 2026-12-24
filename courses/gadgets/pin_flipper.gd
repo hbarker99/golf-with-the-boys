@@ -5,6 +5,8 @@ extends Node3D
 ## Where it sits decides where it goes: off the tip it goes straighter, near the pivot it
 ## crosses the table. `long` is its length, `power` the least speed it gives, `up` which way
 ## is up the table in degrees from its own -z, and `fan` how far each way it can send it.
+## It lets a share of the steel balls go, `lets_go`, so that they fall down the drain and come
+## back at the top.
 ## With `restless` it also flips by itself every that many seconds.
 
 const HIGH := 1.3
@@ -14,6 +16,7 @@ var _left := true
 var _long := 6.8
 var _power := 24.0
 var _late := 0.2
+var _lets_go := 0.0
 var _fan := 26.0
 var _up := 0.0
 var _restless := 0.0
@@ -23,6 +26,7 @@ var _swing := 0.0
 var _wait := -1.0
 var _idle := 0.0
 var _rest := 0.0
+var _steel := {}
 
 
 func setup(piece: Piece) -> void:
@@ -30,6 +34,7 @@ func setup(piece: Piece) -> void:
 	_long = piece.number("long", 6.8)
 	_power = piece.number("power", 24.0)
 	_late = piece.number("late", 0.2)
+	_lets_go = piece.number("lets_go", 0.0)
 	_fan = piece.number("fan", 26.0)
 	_up = piece.number("up", 0.0)
 	_restless = piece.number("restless", 0.0)
@@ -77,7 +82,18 @@ func _physics_process(delta: float) -> void:
 
 func _anything() -> bool:
 	for body in _area.get_overlapping_bodies():
-		if _bats(body):
+		if not _bats(body):
+			continue
+		if body is Ball or _lets_go == 0.0:
+			return true
+		# Decided once each time a steel ball turns up.
+		var now := Engine.get_physics_frames()
+		var seen: Array = _steel.get(body, [0, false])
+		if now - seen[0] > 60:
+			seen = [now, randf() < _lets_go]
+		seen[0] = now
+		_steel[body] = seen
+		if not seen[1]:
 			return true
 	return false
 
@@ -90,7 +106,7 @@ func _flip() -> void:
 	_swing = 1.0
 	_rest = 0.25
 	for body in _area.get_overlapping_bodies():
-		if not _bats(body):
+		if not _bats(body) or _steel.get(body, [0, false])[1]:
 			continue
 		var along := clampf(absf(to_local(body.global_position).x) / _long, 0.0, 1.0)
 		# From the pivot it goes across the table, and from the tip back up its own side.

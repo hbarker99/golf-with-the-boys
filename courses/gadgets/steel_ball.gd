@@ -12,6 +12,8 @@ const RUSH := 6.0
 const FASTEST := 42.0
 ## Two of these always part at this speed or more.
 const CLACK := 12.0
+## The most it may ever move upwards, so that it runs up a slope but never takes off.
+const HOP := 4.0
 ## The least speed a ball it hits is flung off with.
 const FLING := 15.0
 const HARDEST_FLING := 34.0
@@ -68,7 +70,7 @@ class Roller extends RigidBody3D:
 				if kick.dot(downhill) > -0.8:
 					velocity += kick * 6.0
 		var flat := velocity.slide(Vector3.UP).limit_length(FASTEST)
-		velocity = Vector3(flat.x, clampf(velocity.y, -20.0, 1.5), flat.z)
+		velocity = Vector3(flat.x, clampf(velocity.y, -20.0, HOP), flat.z)
 		slow = slow + state.step if velocity.length() < 1.2 else 0.0
 		if slow > 1.0:
 			slow = 0.0
@@ -86,6 +88,8 @@ class Roller extends RigidBody3D:
 
 
 func _ready() -> void:
+	# Once everything else is on the table too.
+	await get_tree().physics_frame
 	for body in get_tree().get_nodes_in_group("steel_goes_through"):
 		_ball.add_collision_exception_with(body)
 
