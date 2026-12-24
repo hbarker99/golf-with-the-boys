@@ -63,7 +63,10 @@ func _edit(id: String, changes: Variant) -> void:
 		data.pieces.append((changes as Dictionary).merged({"id": id}))
 	else:
 		found.merge(changes, true)
-	_write(game.files.path(), CourseFiles.as_text(data))
+	var text := CourseFiles.as_text(data)
+	_write(game.files.path(), text)
+	# Files are read on another thread, in real time, while the game here runs as fast as it can.
+	await _until(func() -> bool: return game.files._text == text, 60.0)
 	await _ticks(80)
 
 

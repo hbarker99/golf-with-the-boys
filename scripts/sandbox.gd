@@ -69,6 +69,7 @@ var notes: NoteMode
 var tour: Tour
 var ride: Ride
 var peek: Peek
+var cover: Cover
 var camera: ChaseCamera
 var hud: Hud
 var menu: MainMenu
@@ -130,6 +131,8 @@ func _ready() -> void:
 	tour.finished.connect(_end_tour)
 	peek = Peek.new()
 	add_child(peek)
+	cover = Cover.new()
+	add_child(cover)
 	ride = Ride.new()
 	add_child(ride)
 	hud = Hud.new()
@@ -441,6 +444,9 @@ func _end_tour() -> void:
 
 
 func rebuild_course() -> void:
+	# A ride has just stopped at the new tee, and carries straight on from there.
+	if not ride.active:
+		cover.drop()
 	_build_world()
 	_apply_gravity()
 	for each in _extras:
@@ -1071,7 +1077,8 @@ func _process(delta: float) -> void:
 		_mouse_zoom = 0.0
 		camera.watch(ball, delta)
 		if tour.active:
-			tour.run(delta, _using_pad)
+			# Not a second further on because the course took that long to build.
+			tour.run(minf(delta, 0.05), _using_pad)
 		elif ride.run(delta, _using_pad):
 			_end_tour()
 		return
