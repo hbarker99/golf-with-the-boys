@@ -622,7 +622,7 @@ func _build_scores() -> void:
 	_props.ticket = ticket
 	_add(Build.box_mesh(Vector3(4.6, 1.9, 0.06)), Vector3.ZERO, Color("ffb84a"), 0.35, ticket)
 	_word("1 TICKET", Vector3(0, 0.3, 0.06), 0.7, "7a1030", ticket).outline_size = 0
-	_word("CERTIFICATE OF ATTENDANCE", Vector3(0, -0.5, 0.06), 0.27, "7a1030", ticket).outline_size = 0
+	_word("CERTIFICATE OF ATTENDANCE", Vector3(0, -0.5, 0.06), 0.22, "7a1030", ticket).outline_size = 0
 	var middle := foot + Vector3(0, 7.0, 0)
 	_shots = [[_here(), [1.6, _cup + Vector3(1, 6.0, 15), middle + Vector3.DOWN * 2.0, 62.0], [6.0, _cup + Vector3(0, 6.6, 17), middle + Vector3.DOWN * 0.8, 62.0], [11.0, _cup + Vector3(-1.5, 6.2, 18.5), middle + Vector3.DOWN * 1.2, 60.0]]]
 
