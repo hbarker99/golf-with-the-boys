@@ -4,10 +4,11 @@ extends StaticBody3D
 
 func setup(piece: Piece) -> void:
 	var size := piece.size(Vector3(5.4, 1.9, 2.0))
-	var made := Build.slab(PackedVector2Array([Vector2(-size.z / 2.0, 0), Vector2(size.z / 2.0, 0), Vector2(0.06, size.y), Vector2(-0.06, size.y)]), size.x)
-	var turned := Build.collision(self, made.shape)
-	turned.rotation.y = PI / 2.0
-	Build.mesh(self, made.mesh, Vector3.ZERO, Build.material(Color("f7f5ee"))).rotation.y = PI / 2.0
+	var card := PrismMesh.new()
+	card.size = Vector3(size.z, size.y, size.x)
+	var middle := Vector3.UP * size.y / 2.0
+	Build.collision(self, card.create_convex_shape(), middle).rotation.y = PI / 2.0
+	Build.mesh(self, card, middle, Build.material(Color("f7f5ee"))).rotation.y = PI / 2.0
 	var lean := atan2(size.z / 2.0, size.y)
 	for side: float in [-1.0, 1.0]:
 		var name := Label3D.new()

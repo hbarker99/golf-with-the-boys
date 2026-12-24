@@ -32,6 +32,7 @@ func _ready() -> void:
 	await _lost()
 	await _ball_to_ball()
 	await _rebuild()
+	await _in_step()
 	await _pad()
 	print("FAILED: %d" % failed if failed else "ALL PASSED")
 	get_tree().quit(1 if failed else 0)
@@ -548,6 +549,52 @@ func _rebuild() -> void:
 	game._build_world()
 	await _ticks(10)
 	_check("rebuilding brings the crates back", _crate_count() == 18, _crate_count())
+
+
+## Whatever moves by the clock alone is where the clock says, also after being rebuilt.
+func _in_step() -> void:
+	var kinds := {
+		"shuttle": {"travel": [0, 0, -9], "period": 7},
+		"blinker": {"period": 3, "gone": 1.2, "offset": 0.4},
+		"axe": {"period": 2.6, "length": 6},
+		"cannon": {},
+		"planet": {"radius": 2, "sway": [1, 0, 0], "degrees": 80, "period": 6, "spin": [0, 50, 0]}}
+	for kind: String in kinds:
+		var from: Dictionary = kinds[kind]
+		from.merge({"id": "one", "type": kind, "at": [0, 400, 0]})
+		var other := from.duplicate()
+		other.id = "two"
+		other.at = [30, 400, 0]
+		game.course.add_piece(from)
+		await _ticks(200)
+		# Two seconds later than the first.
+		game.course.add_piece(other)
+		await _ticks(2)
+		_check("a second %s keeps time with the first" % kind, _same_pose("one", "two"))
+		await _ticks(150)
+		game.course.add_piece(from)
+		await _ticks(2)
+		_check("and so does a rebuilt one", _same_pose("one", "two"))
+		game.course.remove_piece("one")
+		game.course.remove_piece("two")
+		await _ticks(2)
+	var before := game.course.clock
+	await _ticks(120)
+	_check("the clock counts seconds", absf(game.course.clock - before - 1.0) < 0.02, game.course.clock - before)
+	var told := Node3D.new()
+	game.course.announce(told, &"set_position", [Vector3(1, 2, 3)])
+	_check("announcing something does it", told.position == Vector3(1, 2, 3))
+	told.free()
+
+
+func _same_pose(one: String, two: String) -> bool:
+	var a: Node3D = game.course.pieces[one].get_child(0)
+	var b: Node3D = game.course.pieces[two].get_child(0)
+	if a is Contraptions.Blinker:
+		return a.shape.disabled == b.shape.disabled and a.visual.visible == b.visual.visible
+	if a is Contraptions.Cannon:
+		return a.barrel.basis.is_equal_approx(b.barrel.basis)
+	return a.transform.is_equal_approx(b.transform)
 
 
 func _press(button: JoyButton) -> void:

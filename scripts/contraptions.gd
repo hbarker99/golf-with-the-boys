@@ -7,11 +7,13 @@ class Shuttle extends AnimatableBody3D:
 	var from := Vector3.ZERO
 	var to: Vector3
 	var period := 14.0
-	var _time := 0.0
+	var course: Course
 
-	func _physics_process(delta: float) -> void:
-		_time += delta
-		var wave := 0.5 - 0.5 * cos(TAU * _time / period)
+	func _physics_process(_delta: float) -> void:
+		keep_time()
+
+	func keep_time() -> void:
+		var wave := 0.5 - 0.5 * cos(TAU * course.clock / period)
 		position = from.lerp(to, smoothstep(0.1, 0.9, wave))
 
 
@@ -23,11 +25,10 @@ class Blinker extends StaticBody3D:
 	var period := 5.0
 	## How long it is gone for, out of every period.
 	var gone := 1.8
-	var _time := 0.0
+	var course: Course
 
-	func _physics_process(delta: float) -> void:
-		_time += delta
-		var phase := fposmod(_time + offset, period)
+	func _physics_process(_delta: float) -> void:
+		var phase := fposmod(course.clock + offset, period)
 		var solid := phase < period - gone
 		shape.disabled = not solid
 		var warning := phase > period - gone - 1.0 and fposmod(phase, 0.3) < 0.15
@@ -95,7 +96,7 @@ class Cannon extends Node3D:
 	var barrel: Node3D
 	## How hard it fires, compared to the setting in the sliders.
 	var power := 1.0
-	var _time := 0.0
+	var course: Course
 	var _loaded: Array[Dictionary] = []
 
 	func _ready() -> void:
@@ -120,8 +121,7 @@ class Cannon extends Node3D:
 			(body as Ball).hold.call_deferred()
 
 	func _physics_process(delta: float) -> void:
-		_time += delta
-		barrel.rotation_degrees = Vector3(PITCH, sin(_time * 0.9) * SWEEP, 0)
+		barrel.rotation_degrees = Vector3(PITCH, sin(course.clock * 0.9) * SWEEP, 0)
 		var direction := -barrel.global_basis.z
 		for shot in _loaded.duplicate():
 			var ball: Variant = shot.ball

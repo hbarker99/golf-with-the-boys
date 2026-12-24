@@ -103,8 +103,11 @@ static func sphere_mesh(radius: float, detail := 14) -> SphereMesh:
 
 
 ## A solid with the given outline, `depth` thick along z. The outline has to be
-## convex and go round anticlockwise.
+## convex, and can go round either way.
 static func slab(outline: PackedVector2Array, depth: float) -> Dictionary:
+	if Geometry2D.is_polygon_clockwise(outline):
+		outline = outline.duplicate()
+		outline.reverse()
 	var points := PackedVector3Array()
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -116,7 +119,7 @@ static func slab(outline: PackedVector2Array, depth: float) -> Dictionary:
 		points.append(back.call(i))
 		points.append(front.call(i))
 		var next := (i + 1) % count
-		for corner: Vector3 in [front.call(i), back.call(i), back.call(next), front.call(i), back.call(next), front.call(next)]:
+		for corner: Vector3 in [front.call(i), back.call(next), back.call(i), front.call(i), front.call(next), back.call(next)]:
 			tool.add_vertex(corner)
 		if i > 0 and i < count - 1:
 			for corner: Vector3 in [front.call(0), front.call(next), front.call(i), back.call(0), back.call(i), back.call(next)]:

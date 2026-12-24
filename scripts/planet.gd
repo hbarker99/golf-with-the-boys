@@ -28,8 +28,7 @@ var spin := Vector3.ZERO
 var turning := Vector3.ZERO
 
 var _cup := Vector3.ZERO
-var _time := 0.0
-var _start: Basis
+var course: Course
 
 
 func _init() -> void:
@@ -37,12 +36,8 @@ func _init() -> void:
 	sync_to_physics = false
 
 
-func _ready() -> void:
-	_start = basis
-
-
 ## `toward` is the direction of the cup from the middle, or zero for none.
-func shape_up(color: Color, toward: Vector3, course: Course) -> void:
+func shape_up(color: Color, toward: Vector3) -> void:
 	var solid := SphereShape3D.new()
 	solid.radius = radius
 	Build.collision(self, solid)
@@ -53,7 +48,7 @@ func shape_up(color: Color, toward: Vector3, course: Course) -> void:
 		Build.mesh(self, ball, Vector3.ZERO, look)
 		return
 	_cup = toward.normalized()
-	_dig_cup(ball, look, course)
+	_dig_cup(ball, look)
 
 
 ## Crates and rubble use the engine's own gravity, so that has to come from here too.
@@ -73,7 +68,7 @@ func _pull_loose_things() -> void:
 
 ## The solid ball stays whole. Over the cup a golf ball simply stops touching it (see
 ## `over_cup`), and falls into this lining instead.
-func _dig_cup(ball: SphereMesh, look: Material, course: Course) -> void:
+func _dig_cup(ball: SphereMesh, look: Material) -> void:
 	var place := Transform3D(facing(_cup), _cup * radius)
 	var whole := CSGCombiner3D.new()
 	add_child(whole)
@@ -120,16 +115,19 @@ func _physics_process(delta: float) -> void:
 	if degrees == 0.0 and spin == Vector3.ZERO:
 		return
 	var before := basis
-	_time += delta
-	var turned := Basis()
-	if degrees != 0.0 and sway != Vector3.ZERO:
-		turned = Basis(sway.normalized(), deg_to_rad(degrees) / 2.0 * _to_and_fro(_time / period))
-	if spin != Vector3.ZERO:
-		turned = turned * Basis(spin.normalized(), deg_to_rad(spin.length()) * _time)
-	basis = _start * turned
+	keep_time()
 	var step := (basis * before.inverse()).get_rotation_quaternion()
 	# For a turn this small, half the angle and its sine are the same.
 	turning = Vector3(step.x, step.y, step.z) * signf(step.w) * 2.0 / delta
+
+
+func keep_time() -> void:
+	var turned := Basis()
+	if degrees != 0.0 and sway != Vector3.ZERO:
+		turned = Basis(sway.normalized(), deg_to_rad(degrees) / 2.0 * _to_and_fro(course.clock / period))
+	if spin != Vector3.ZERO:
+		turned = turned * Basis(spin.normalized(), fposmod(deg_to_rad(spin.length()) * course.clock, TAU))
+	basis = turned
 
 
 ## From -1 to 1 and back at a steady speed, slowing down only at the ends.

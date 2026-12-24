@@ -106,6 +106,42 @@ func _physics_process(delta: float) -> void:
 
 If the code is broken, the game says so and carries on without it.
 
+### Ready for online
+
+Online, one computer will run the game and everyone else will see what it says. New
+gadgets should be ready for that:
+
+1. Whatever moves by itself in a fixed pattern works out its place from the course's
+   clock, `piece.course.clock`, in seconds. Don't nudge it a bit further each step, and
+   don't count the time yourself. A gadget that is rebuilt is then still in step.
+2. Chance that matters comes from `piece.course.dice`, never from plain `randf()`.
+   Scattered scenery uses a fixed seed.
+3. Anything that can touch a ball moves in `_physics_process`, not in `_process`.
+4. Deciding that something happens and showing it are separate functions, and the first
+   calls the second through `announce`.
+5. Never look at the camera, the controller or the window to decide anything.
+6. No more loose, rolling things than the hole needs.
+
+```gdscript
+var _course: Course
+
+func setup(piece: Piece) -> void:
+	_course = piece.course
+
+func _physics_process(_delta: float) -> void:
+	position.y = sin(_course.clock * 2.0)
+
+func _on_hit(ball: Ball) -> void:
+	if ball.linear_velocity.length() > 9.0:
+		_course.announce(self, &"shatter", [ball.global_position])
+
+func shatter(at: Vector3) -> void:
+	pass  # Take the pane away and throw the bits about.
+```
+
+Shuttles, blinkers, axes, cannons and planets already run on the clock. Older gadgets
+don't need changing.
+
 ### Rides to the next hole
 
 A gadget in the group `ride` can carry everyone from one hole to the next, in place of the next hole's tour. It needs all of these:
