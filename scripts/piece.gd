@@ -113,6 +113,8 @@ func build() -> void:
 			_ground()
 		"sphere":
 			_sphere()
+		"planet":
+			_planet()
 		"rib":
 			_rib()
 		"mushroom":
@@ -196,6 +198,19 @@ func _sphere() -> void:
 		shape.radius = ball.radius
 		Build.collision(body, shape)
 	Build.mesh(self, ball, Vector3.ZERO, _look())
+
+
+func _planet() -> void:
+	var planet := Planet.new()
+	planet.radius = number("radius", 8.0)
+	planet.pull = number("pull", 12.0)
+	planet.air = number("air", 0.0)
+	planet.sway = to_vector(data.get("sway"), Vector3.ZERO)
+	planet.degrees = number("degrees", 0.0)
+	planet.period = maxf(0.1, number("period", 20.0))
+	planet.spin = to_vector(data.get("spin"), Vector3.ZERO)
+	add_child(planet)
+	planet.shape_up(color(LIGHT), to_vector(data.get("cup"), Vector3.ZERO), course)
 
 
 ## A curved bone, to look at. It bends over the way it is turned.

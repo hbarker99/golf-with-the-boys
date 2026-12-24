@@ -155,21 +155,23 @@ func _new_ball(player: Player) -> void:
 func _tee_off() -> void:
 	var tee := game.course.spot(0)
 	var turn := deg_to_rad(float(tee.yaw))
+	var up := game.course.up_at(tee.at)
+	var level := Planet.facing(up)
 	var places: Array[Vector3] = []
 	for row in 4:
 		for across: float in [0.0, -1.0, 1.0, -2.0, 2.0]:
-			var at: Vector3 = tee.at + Vector3(across, 0, row).rotated(Vector3.UP, turn) * TEE_GAP
-			var ground := game._ground_below(at + Vector3.UP * 0.5, Vector3.UP, 1.5)
-			if not ground.is_empty() and ground.normal.y > 0.95 and not game._blocked(at + Vector3.UP * 0.1):
-				places.append(ground.position + Vector3.UP * (Ball.RADIUS + 0.02))
+			var at: Vector3 = tee.at + level * Vector3(across, 0, row).rotated(Vector3.UP, turn) * TEE_GAP
+			var ground := game._ground_below(at + up * 0.5, up, 1.5)
+			if not ground.is_empty() and ground.normal.dot(up) > 0.95 and not game._blocked(at + up * 0.1):
+				places.append(ground.position + ground.normal * (Ball.RADIUS + 0.02))
 	for i in players.size():
 		var player := players[(now + i) % players.size()]
 		# With no room left, drop the rest in on top.
-		var at: Vector3 = places[i] if i < places.size() else tee.at + Vector3.UP * 0.4 * (i + 1)
-		player.ball.place(at)
+		var at: Vector3 = places[i] if i < places.size() else tee.at + up * 0.4 * (i + 1)
+		player.ball.place(at, up)
 		player.yaw = tee.yaw
 		player.loft = 45.0
-		player.rest = {"at": at, "up": Vector3.UP}
+		player.rest = {"at": at, "up": player.ball.up, "north": player.ball.north, "yaw": player.yaw}
 		player.firm = player.rest
 		player.dumped = false
 
@@ -199,9 +201,12 @@ func _give_turn(index: int, again: bool) -> void:
 	game._last_numbers = ""
 	game.camera.orbit = 0.0
 	game.camera.snap_to(player.ball.global_position)
+	if player.ball.planet:
+		game.camera.settle_behind(player.ball)
 	game.state = Sandbox.State.AIMING if again else Sandbox.State.PASSING
 	var moved := player.ball.global_position.distance_to(player.rest.at)
-	if moved > 1.0 and not again:
+	# On a planet that turns it always has.
+	if moved > 1.0 and not again and not player.ball.planet:
 		game.hud.toast("Your ball moved %d m while you waited. No charge." % maxi(1, roundi(moved)), 3.5)
 
 
@@ -278,7 +283,9 @@ func lost_for_free(which: Ball) -> void:
 	if player.dumped or game._ground_below(back.at, back.up, 3.0).is_empty():
 		back = player.firm
 	player.dumped = true
-	which.place(back.at, back.up)
+	which.place(back.at, back.up, back.north)
+	if which.planet:
+		player.yaw = back.yaw
 	game.hud.toast("%s got dumped off the course. That one's free." % player.name, 3.0)
 	if player == current() and game.state == Sandbox.State.ROLLING:
 		game.state = Sandbox.State.AIMING
@@ -326,7 +333,7 @@ func _next_turn() -> void:
 		player.thought = game.thought
 		player.panic = game.panic
 		player.firm = game._firm
-		player.rest = {"at": player.ball.global_position, "up": player.ball.up}
+		player.rest = {"at": player.ball.global_position, "up": player.ball.up, "north": player.ball.north, "yaw": game.aim_yaw}
 		player.dumped = false
 	player.yaw = game.aim_yaw
 	player.loft = game.loft

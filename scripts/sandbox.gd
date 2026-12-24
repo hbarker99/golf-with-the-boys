@@ -288,8 +288,9 @@ func _build_aim_line() -> Node3D:
 
 
 func _apply_gravity() -> void:
+	# Planets do their own pulling.
 	PhysicsServer3D.area_set_param(
-		get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, Tuning.value("gravity"))
+		get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, 0.0 if course.has_planets() else Tuning.value("gravity"))
 
 
 # --- Changes while you play ----------------------------------------------
@@ -310,6 +311,7 @@ func _on_course_changed(data: Dictionary) -> void:
 ## Puts a new version of the course in place around the ball.
 func show_course(data: Dictionary) -> PackedStringArray:
 	var changed := course.apply(data)
+	_apply_gravity()
 	_light_course()
 	_check_club()
 	if not changed.is_empty():
@@ -378,7 +380,8 @@ func start_tour(small := "") -> void:
 	_marker.visible = false
 	hud.visible = false
 	camera.yaw = aim_yaw
-	camera.follow(ball.global_position, ball.up, 1.0)
+	camera.settle_behind(ball)
+	camera.watch(ball, 1.0)
 	if ride.active:
 		ride.land(camera)
 		return
@@ -537,6 +540,8 @@ func _nearest_safe(at: Vector3, up: Vector3) -> Vector3:
 			break
 		for i in (1 if ring == 0.0 else 16):
 			var beside := at + Vector3(ring, 0, 0).rotated(Vector3.UP, TAU * i / 16.0)
+			if ball.planet:
+				beside = at + Planet.facing(up) * (beside - at)
 			for start: float in [0.0, 3.0, 12.0]:
 				var ground := _ground_below(beside + up * start, up, start + 30.0)
 				if ground.is_empty() or not _open_ground(ground.position, ground.normal, up):
@@ -553,7 +558,8 @@ func _nearest_safe(at: Vector3, up: Vector3) -> Vector3:
 func _open_ground(at: Vector3, normal: Vector3, up: Vector3) -> bool:
 	if normal.dot(up) < 0.95 or _blocked(at + up * (Ball.RADIUS + 0.02)):
 		return false
-	for way: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+	var across := Planet.facing(up) if ball.planet else Basis.IDENTITY
+	for way: Vector3 in [across.x, -across.x, across.z, -across.z]:
 		if _ground_below(at + way * 0.6 + up * 0.3, up, 0.6).is_empty():
 			return false
 	return true
@@ -617,7 +623,7 @@ func _resume() -> bool:
 # --- Shots ---------------------------------------------------------------
 
 func aim_direction() -> Vector3:
-	var forward := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(aim_yaw))
+	var forward := ball.ahead(aim_yaw)
 	if club == Club.PUTTER:
 		var flat := forward.slide(ball.ground_normal)
 		return flat.normalized() if flat.length() > 0.01 else forward
@@ -638,12 +644,12 @@ func hit_ball() -> void:
 		hud.toast("Give it some power first.", 1.2)
 		return
 	_before = {
-		"at": ball.global_position, "up": ball.up, "yaw": aim_yaw,
+		"at": ball.global_position, "up": ball.up, "north": ball.north, "yaw": aim_yaw,
 		"loft": loft, "slider": slider, "club": club, "shots": shots}
 	_lost_since_hit = false
 	panic = PANIC_TIME
 	var under := _ground_below(ball.global_position, ball.up, 1.0)
-	if not under.is_empty() and not under.collider is Contraptions.Blinker and not under.collider is AnimatableBody3D:
+	if not under.is_empty() and not under.collider is Contraptions.Blinker and (under.collider is Planet or not under.collider is AnimatableBody3D):
 		_firm = _before
 	shots += 1
 	var full := Tuning.value("wedge_power" if club == Club.WEDGE else "putter_power")
@@ -673,7 +679,7 @@ func retake() -> void:
 	shots = _before.shots
 	panic = PANIC_TIME
 	timed_out = false
-	ball.place(_before.at, _before.up)
+	ball.place(_before.at, _before.up, _before.get("north", Vector3.ZERO))
 	state = State.AIMING
 
 
@@ -721,7 +727,9 @@ func _lost_ball(which: Ball, why := "Gone. One stroke penalty.") -> void:
 	if back.is_empty():
 		ball.place(course.spot(0).at)
 	else:
-		ball.place(back.at, back.up)
+		ball.place(back.at, back.up, back.get("north", Vector3.ZERO))
+		if ball.planet:
+			aim_yaw = back.get("yaw", aim_yaw)
 	if not timed_out:
 		state = State.AIMING
 	if game_round:
@@ -777,7 +785,7 @@ func add_extra_ball() -> void:
 		if is_instance_valid(oldest):
 			oldest.queue_free()
 	var extra := _new_ball(EXTRA_COLORS[_extras.size() % EXTRA_COLORS.size()])
-	var forward := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(aim_yaw))
+	var forward := ball.ahead(aim_yaw)
 	extra.place(ball.global_position + forward * 2.5 + ball.up * 1.0, ball.up)
 	_extras.append(extra)
 
@@ -894,14 +902,17 @@ func _start_placing() -> void:
 
 
 func _drop_ball(at: Vector3) -> void:
-	ball.place(at + Vector3.UP * 0.1)
+	var up := course.up_at(at)
+	ball.place(at + up * 0.1, up)
+	if ball.planet:
+		camera.settle_behind(ball)
 	shots = 0
 	thought = 0.0
 	panic = PANIC_TIME
 	timed_out = false
 	slider = 0.0
 	_before = {}
-	_firm = {"at": at + Vector3.UP * 0.1, "up": Vector3.UP}
+	_firm = {"at": at + up * 0.1, "up": up, "north": ball.north, "yaw": aim_yaw}
 	_lost_since_hit = false
 	state = State.AIMING
 
@@ -1019,11 +1030,13 @@ func _physics_process(delta: float) -> void:
 	var all: Array = game_round.balls() if game_round else [ball] + _extras.duplicate()
 	for each: Variant in all:
 		if is_instance_valid(each) and _is_lost(each):
-			_lost_ball(each)
+			_lost_ball(each, "Still going round. Call that one lost." if each.adrift > course.lost_after() else "Gone. One stroke penalty.")
 
 
 func _is_lost(which: Ball) -> bool:
 	var at := which.global_position
+	if which.adrift > course.lost_after() and not which.held:
+		return true
 	return not course.area().grow(8.0).has_point(Vector2(at.x, at.z)) or at.y < course.lost_below() or at.y > course.lost_above()
 
 
@@ -1050,7 +1063,7 @@ func _process(delta: float) -> void:
 	if tour.active or ride.active:
 		_mouse_look = Vector2.ZERO
 		_mouse_zoom = 0.0
-		camera.follow(ball.global_position, ball.up, delta)
+		camera.watch(ball, delta)
 		if tour.active:
 			tour.run(delta, _using_pad)
 		elif ride.run(delta, _using_pad):
@@ -1087,7 +1100,7 @@ func _process(delta: float) -> void:
 		_slide_power(Input.get_axis("power_down", "power_up"), delta)
 		var pace := 0.15 if fine else 1.0
 		# Ease in, so small nudges of the stick make small changes.
-		var flipped := -1.0 if ball.up.y < 0.0 else 1.0
+		var flipped := -1.0 if ball.up.y < 0.0 and not ball.planet else 1.0
 		aim_yaw = wrapf(aim_yaw - signf(aim.x) * aim.x * aim.x * 95.0 * pace * flipped * delta, -180.0, 180.0)
 		if club == Club.WEDGE:
 			loft = clampf(loft - signf(aim.y) * aim.y * aim.y * 50.0 * pace * delta, MIN_LOFT, MAX_LOFT)
@@ -1096,7 +1109,9 @@ func _process(delta: float) -> void:
 			camera.look(Vector2(0.0, aim.y * absf(aim.y) * 50.0 * delta), 0.0)
 
 	camera.yaw = aim_yaw
-	camera.follow(ball.global_position, ball.up, delta)
+	camera.watch(ball, delta, state == State.PLACING)
+	if ball.planet:
+		aim_yaw = wrapf(camera.yaw, -180.0, 180.0)
 	_show()
 
 
@@ -1105,7 +1120,7 @@ func _show_off(delta: float) -> void:
 	_aim_line.visible = false
 	menu.set_pad(_using_pad)
 	camera.yaw = aim_yaw + 20.0 * sin(Time.get_ticks_msec() * 0.00025)
-	camera.follow(ball.global_position, ball.up, delta)
+	camera.watch(ball, delta)
 	_mouse_look = Vector2.ZERO
 	_mouse_zoom = 0.0
 

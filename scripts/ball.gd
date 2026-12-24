@@ -31,6 +31,12 @@ const RESTING_GRIP := 4.25
 const MOST_BUMPS := 30
 
 var up := Vector3.UP
+## Which way a yaw of 0 faces. On a planet the ball takes it along wherever it goes.
+var north := Vector3.FORWARD
+## The planet that pulls hardest, or null on a flat course.
+var planet: Planet
+## Seconds since it was hit without coming to rest.
+var adrift := 0.0
 var ground_normal := Vector3.UP
 var grounded := false
 var settled := false
@@ -46,6 +52,8 @@ var _last_place := Vector3.ZERO
 var _off_ground := 1.0
 var _rolled_on := false
 var _bumps := 0
+## The planet whose cup it is over, which it doesn't touch until it is out again.
+var _in_cup: Planet
 var _material := PhysicsMaterial.new()
 var _visual: Node3D
 
@@ -108,12 +116,19 @@ func launch(velocity: Vector3, spin := 0.0) -> void:
 	_last_spin = angular_velocity
 	_last_place = global_position
 	_bumps = 0
+	adrift = 0.0
 	unsettle()
 
 
-func place(point: Vector3, new_up := Vector3.UP) -> void:
-	up = new_up
-	ground_normal = new_up
+## On a planet, up depends on the place. `new_north` is for going back to a place
+## where the ball was before, so that the same yaw still means the same direction.
+func place(point: Vector3, new_up := Vector3.UP, new_north := Vector3.ZERO) -> void:
+	planet = Planet.strongest(self, point)
+	up = planet.up_from(point) if planet else new_up
+	north = -Planet.facing(up, new_north if new_north else Vector3.FORWARD).z if planet else Vector3.FORWARD
+	_touch_again()
+	adrift = 0.0
+	ground_normal = up
 	held = false
 	freeze = false
 	linear_velocity = Vector3.ZERO
@@ -146,7 +161,64 @@ func leave_play() -> void:
 
 func release(velocity: Vector3) -> void:
 	held = false
+	var so_far := adrift
 	launch(velocity)
+	adrift = so_far
+
+
+## The direction of a yaw, along the ground.
+func ahead(yaw: float) -> Vector3:
+	if planet:
+		return north.rotated(up, deg_to_rad(yaw))
+	return Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(yaw))
+
+
+## The yaw that faces along `way`.
+func yaw_of(way: Vector3) -> float:
+	return rad_to_deg(north.signed_angle_to(way.slide(up), up))
+
+
+func flying() -> bool:
+	return _off_ground > 0.3
+
+
+## Turns `up` and `north` to suit the place. A planet that turns takes them round with it.
+func _find_up(at: Vector3, dt: float) -> void:
+	planet = Planet.strongest(self, at)
+	if planet == null:
+		return
+	var before := up
+	up = planet.up_from(at)
+	if before.dot(up) > -0.999:
+		north = Quaternion(before, up) * north
+	if grounded:
+		north = north.rotated(up, planet.turning.dot(up) * dt)
+	north = north.slide(up).normalized() if north.slide(up).length() > 0.01 else -Planet.facing(up).z
+	var over := planet if planet.over_cup(at) else null
+	if over != _in_cup:
+		_touch_again()
+		if over:
+			_in_cup = over
+			add_collision_exception_with(over)
+
+
+func _touch_again() -> void:
+	if is_instance_valid(_in_cup):
+		remove_collision_exception_with(_in_cup)
+	_in_cup = null
+
+
+## Gravity here. On the ground only the planet underneath counts, or the ball would
+## creep towards a big one nearby and never stop.
+func _pull(at: Vector3) -> Vector3:
+	if planet == null:
+		return -up * Tuning.value("gravity")
+	if grounded:
+		return planet.pull_at(at)
+	var sum := Vector3.ZERO
+	for each: Planet in Planet.all(self):
+		sum += each.pull_at(at)
+	return sum
 
 
 func flip_gravity() -> void:
@@ -270,6 +342,9 @@ func _bump(state: PhysicsDirectBodyState3D, velocity: Vector3, before: Vector3, 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var dt := state.step
 	var velocity := state.linear_velocity
+	var at := state.transform.origin
+	_find_up(at, dt)
+	var pull := _pull(at)
 	var surface := Surfaces.at(state.transform.origin - up * RADIUS)
 	_material.bounce = clampf(Tuning.value("bounce") * surface.bounce, 0.0, 0.98)
 	_material.friction = _grip(state, surface)
@@ -281,8 +356,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if change > 1.2:
 		impacted.emit(change)
 
-	velocity -= up * Tuning.value("gravity") * dt
-	velocity *= exp(-Tuning.value("drag") * dt)
+	velocity += pull * dt
+	velocity *= exp(-(Tuning.value("drag") + (planet.air_at(at) if planet else 0.0)) * dt)
 
 	grounded = _rolled_on
 	var ground_velocity := Vector3.ZERO
@@ -317,11 +392,19 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	angular_damp = ROLL_FADE if grounded else AIR_FADE
 	rest_speed = (velocity - ground_velocity).length()
 
-	if rest_speed < SETTLE_SPEED + Tuning.value("gravity") * dt:
+	if rest_speed < SETTLE_SPEED + pull.length() * dt:
 		_still_for += dt
 	else:
 		_still_for = 0.0
 	settled = _still_for > SETTLE_TIME
+	adrift = 0.0 if settled else adrift + dt
+
+	if settled and grounded and planet and planet.turning != Vector3.ZERO:
+		# Carried round exactly, or it would creep away during a long wait.
+		var middle := planet.global_position
+		var turn := Quaternion(planet.turning.normalized(), planet.turning.length() * dt)
+		velocity = (middle + turn * (at - middle) - at) / dt
+		state.angular_velocity = planet.turning
 
 	_off_ground = 0.0 if grounded else _off_ground + dt
 	state.linear_velocity = velocity

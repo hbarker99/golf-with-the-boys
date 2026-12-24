@@ -58,6 +58,7 @@ Every piece has an `id`, a `type` and `at`: `[x, y, z]` of its middle unless it 
 | `cannon` | `turn` points it. `power` multiplies the slider setting |
 | `shuttle` | A moving platform: `size`, `travel` from where it starts, `period` in seconds there and back |
 | `blinker` | A platform that comes and goes: `size`, and in seconds `period`, `gone` (how long it is away) and `offset` |
+| `planet` | A round world that pulls balls towards it: `radius`, `pull` at the ground (12 if left out), and `air`, how much it slows a ball near the ground (0 if left out, 0.15 is thin). `sway`, `[x, y, z]`, is an axis to turn to and fro around, by `degrees` in all, with `period` in seconds there and back. `spin`, `[x, y, z]`, turns it for ever, in degrees a second around each axis. `cup`, `[x, y, z]`, puts the hole in it, in that direction from the middle |
 | `gravity_pad` | `radius`. Turn it 180 around `x` to hang it from a ceiling |
 | `axe` | `at` is the pivot: `length`, `width`, `swing` in degrees, `period` |
 | `dragon` | Breathes fire every few seconds, and sometimes turns its head first. `at` is the mouth and `turn` points it: `reach`, `wide`, `every`, `push` |
@@ -71,6 +72,23 @@ Every piece has an `id`, a `type` and `at`: `[x, y, z]` of its middle unless it 
 | `sheep` | In the way |
 | `green` | `size` and `cup`: `[x, z]` of the hole from the middle. `at` is the middle of its underside |
 | `script` | `file` in `courses/gadgets/`. See below |
+
+### Planets
+
+With a `planet` in the course there is no flat gravity. All planets pull at once, each
+by `pull` x `radius` squared / distance squared. Up is away from the one that pulls
+hardest where the ball is. On the ground only that one counts, so a big neighbour can't
+drag a resting ball along.
+
+- A spot can be anywhere on a planet, about 0.2 above the ground. Its direction is
+  measured from the usual forward, made flat at that place.
+- Something that stands on a turning planet has to turn with it, so make it a gadget.
+  `Planet` has `turning`, `pull_at(at)` and `up_from(at)`, and
+  `Planet.strongest(self, at)` finds the one that matters.
+- A ball that hasn't come to rest after 25 seconds is lost. `lost_after` at the top of
+  the file changes that. `area`, `lost_below` and `lost_above` still count too.
+- Crates and rubble fall towards planets as well. Sheep, whirlwinds, volcanoes and
+  the like still expect flat ground.
 
 ## New gadgets
 

@@ -139,6 +139,22 @@ func lost_above() -> float:
 	return data.get("lost_above", 300.0)
 
 
+## Seconds a ball may keep going round planets after a hit. On a flat course it can
+## take as long as it likes.
+func lost_after() -> float:
+	return data.get("lost_after", 25.0 if has_planets() else INF)
+
+
+func has_planets() -> bool:
+	return pieces.values().any(func(piece: Piece) -> bool: return piece.data.get("type") == "planet")
+
+
+## Which way is up at a place.
+func up_at(at: Vector3) -> Vector3:
+	var planet := Planet.strongest(self, at)
+	return planet.up_from(at) if planet else Vector3.UP
+
+
 ## Which clubs you get. Both of them, unless the course says otherwise.
 func has_club(club_name: String) -> bool:
 	return club_name in data.get("clubs", ["wedge", "putter"])
