@@ -10,6 +10,14 @@ extends Node3D
 ## With `bumper` it kicks like one. With `gate` it sinks into the floor, for good, when
 ## something triggers it.
 
+## A wall that kicks. It only jumps up: it is too long to swell like a round bumper does.
+class Kicker extends Contraptions.Bumper:
+	func bump() -> void:
+		var tween := create_tween()
+		visual.scale = Vector3(1.0, 1.25, 1.0)
+		tween.tween_property(visual, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+
 var _body: StaticBody3D
 var _sink := 0.0
 var _down := false
@@ -24,7 +32,7 @@ func setup(piece: Piece) -> void:
 		points.append(Vector3(each[0], float(each[2]) if each.size() > 2 else _high, each[1]))
 	if piece.data.get("smooth", false):
 		points = _curve(points)
-	_body = Contraptions.Bumper.new() if piece.data.get("bumper", false) else StaticBody3D.new()
+	_body = Kicker.new() if piece.data.get("bumper", false) else StaticBody3D.new()
 	add_child(_body)
 	var look := Build.material(piece.color("d0509a"), piece.number("glow", 0.35))
 	var tool := SurfaceTool.new()

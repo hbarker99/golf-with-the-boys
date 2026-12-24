@@ -6,7 +6,7 @@
 	"lost_above": 40,
 	"spots": [["Tee", [0, -3.85, 66.89], 0], ["Flippers", [0, -2.22, 29.886], 0], ["Bumpers", [-2, -0.82, 13.947], 0], ["More bumpers", [-2, 1.27, -9.962], 0], ["Letters", [-2, 5.8, -61.764], 0], ["Right side", [13, 5.89, -62.76], 0], ["Third", [4, 7.63, -82.684], 0], ["Top", [8, 9.38, -102.608], 0]],
 	"sky": {"top": "0a0418", "horizon": "2a0f52", "bottom": "0a0418", "ambient": "a79aff", "ambient_energy": 0.75, "sun": "e8dcff", "sun_energy": 0.7, "shadows": 120},
-	"tour": [{"path": [[-8, 40, 20], [6, 30, 0]], "look": [[0, 8, 100], [0, 0, 50]], "seconds": 4}, {"path": [[-8, 12, 38], [-4, 13, -30]], "look": [[0, 2, 0], [0, 7, -78]], "seconds": 4.5}, {"path": [[12, 20.2, -94], [6, 15.2, -108]], "look": [[-2, 10.2, -120], [-2, 10.2, -124]], "seconds": 3}],
+	"tour": [{"path": [[-78, 84, 96], [-52, 52, 60]], "look": [[6, -8, -36], [4, -2, -30]], "seconds": 4}, {"path": [[-6, 3.4, -6], [-3, 3.2, 4]], "look": [[1, 9, 100], [1, 8, 100]], "seconds": 3}, {"path": [[-3.6, 4, 9], [-1, 14, -34]], "look": [[1.2, 8, -30], [-1.8, 9, -84]], "seconds": 4.5}, {"path": [[12, 20.2, -94], [6, 15.2, -108]], "look": [[-2, 12.2, -126], [-2, 11.2, -126]], "seconds": 3}],
 	"pieces": [
 		{"id":"table","type":"box","at":[0,2.552,-34.91],"turn":[5.0,0.0,0.0],"size":[41,1,162],"color":"232466","locked":true},
 		{"id":"side-left","type":"box","at":[-20.7,3.648,-34.815],"turn":[5.0,0.0,0.0],"size":[1.4,3.6,162],"color":"8a2f6e","locked":true},
@@ -79,6 +79,7 @@
 		{"id":"green-right","type":"box","at":[11.1,10.41,-122.659],"size":[1.0,3.0,15.8],"color":"8a2f6e","locked":true},
 		{"id":"green-back","type":"box","at":[0.0,11.01,-130.859],"size":[23.2,4.2,1.0],"color":"8a2f6e","locked":true},
 		{"id":"backglass","type":"script","file":"pin_board.gd","at":[0,8.11,-133.559],"size":[46,27,1.5],"locked":true},
-		{"id":"kid","type":"script","file":"pin_kid.gd","at":[0,-2.6,38],"back":22,"wide":45,"left":"flipper-left","right":"flipper-right","tilt":0.12,"locked":true}
+		{"id":"kid","type":"script","file":"pin_kid.gd","at":[0,-2.6,38],"back":22,"wide":45,"left":"flipper-left","right":"flipper-right","tilt":0.12,"locked":true},
+		{"id":"look","type":"script","file":"pin_look.gd","at":[0,0,0],"turn":[5,0,0],"on":true,"locked":true}
 	]
 }
