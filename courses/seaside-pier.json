@@ -31,6 +31,7 @@
 {"id": "lighthouse-5", "type": "cylinder", "at": [6.0, 8.3, -17.5], "radius": 1.22, "top": 1.0, "height": 2, "color": "d9574a", "scenery": true, "locked": true},
 {"id": "lighthouse-lamp", "type": "cylinder", "at": [6.0, 10.1, -17.5], "radius": 0.8, "height": 1.4, "color": "ffe9a0", "glow": 1.5, "scenery": true, "locked": true},
 {"id": "lighthouse-cap", "type": "cylinder", "at": [6.0, 11.3, -17.5], "radius": 1.3, "top": 0.05, "height": 1.1, "color": "d9574a", "scenery": true, "locked": true},
+{"id": "h1-ferry", "type": "script", "at": [0, 0, 0], "file": "ferry.gd", "route": [[-8.5, -5], [-14, -4], [-20.5, -4, 1], [-26.5, -8], [-27.5, -16], [-33, -21], [-40.0, -20.5]], "water": -3.5, "to": "seaside-pier_2-helter-skelter", "tee": [-38.5, 14.16, -15.6], "yaw": -90, "locked": true},
 {"id": "sea", "type": "box", "at": [0, -3.6, -20], "size": [500, 0.2, 500], "color": "2f86ad", "scenery": true, "locked": true},
 {"id": "beach", "type": "box", "at": [0, -3.2, 45], "size": [500, 0.8, 60], "color": "e6cf9a", "scenery": true, "locked": true},
 {"id": "boardwalk", "type": "box", "at": [-20.5, -0.5, -34], "size": [7, 0.5, 84], "color": "b78d5f", "scenery": true, "locked": true},

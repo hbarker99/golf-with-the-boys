@@ -22,6 +22,7 @@
 {"id": "h3-frame--1-1", "type": "box", "at": [6.6, 2.4, -73.0], "size": [0.35, 12.4, 0.35], "color": "f2ece0", "scenery": true, "turn": [0, 0, 15], "locked": true},
 {"id": "h3-frame--1--1", "type": "box", "at": [3.4, 2.4, -73.0], "size": [0.35, 12.4, 0.35], "color": "f2ece0", "scenery": true, "turn": [0, 0, -15], "locked": true},
 {"id": "h3-frame-top", "type": "box", "at": [5, 8.4, -66.0], "size": [0.5, 0.5, 15], "color": "d9574a", "scenery": true, "locked": true},
+{"id": "h3-ferry", "type": "script", "at": [0, 0, 0], "file": "ferry.gd", "come": [[14.5, -62.2], [9, -58], [4, -55], [-3, -57], [-8.5, -60]], "route": [[-8.5, -60], [-14, -57], [-20.5, -54, 1], [-25, -51.5], [-29, -49.6]], "water": -3.5, "to": "seaside-pier_4-broken-boards", "tee": [-28.5, 0.16, -46.0], "yaw": 90, "locked": true},
 {"id": "sea", "type": "box", "at": [0, -3.6, -20], "size": [500, 0.2, 500], "color": "2f86ad", "scenery": true, "locked": true},
 {"id": "beach", "type": "box", "at": [0, -3.2, 45], "size": [500, 0.8, 60], "color": "e6cf9a", "scenery": true, "locked": true},
 {"id": "boardwalk", "type": "box", "at": [-20.5, -0.5, -34], "size": [7, 0.5, 84], "color": "b78d5f", "scenery": true, "locked": true},

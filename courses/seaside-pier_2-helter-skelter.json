@@ -24,6 +24,7 @@
 {"id": "h2-green-post-1", "type": "box", "at": [-30.9, -2.6, -5.0], "size": [0.5, 2.8, 0.5], "color": "b78d5f", "scenery": true, "locked": true},
 {"id": "h2-green-post-2", "type": "box", "at": [-37.9, -2.6, 2.0], "size": [0.5, 2.8, 0.5], "color": "b78d5f", "scenery": true, "locked": true},
 {"id": "h2-green-post-3", "type": "box", "at": [-37.9, -2.6, -5.0], "size": [0.5, 2.8, 0.5], "color": "b78d5f", "scenery": true, "locked": true},
+{"id": "h2-ferry", "type": "script", "at": [0, 0, 0], "file": "ferry.gd", "come": [[-40.0, -20.5], [-46, -21], [-49, -14], [-49, -2], [-44, 6], [-36, 6]], "route": [[-36, 6], [-29, 5], [-26.7, 0], [-26.5, -18], [-24, -29], [-20.5, -31, 1], [-12, -34], [4, -42], [13, -52], [17, -60], [14.5, -62.2]], "water": -3.5, "to": "seaside-pier_3-swing-boat", "tee": [14.5, 0.16, -66.0], "yaw": 90, "locked": true},
 {"id": "sea", "type": "box", "at": [0, -3.6, -20], "size": [500, 0.2, 500], "color": "2f86ad", "scenery": true, "locked": true},
 {"id": "beach", "type": "box", "at": [0, -3.2, 45], "size": [500, 0.8, 60], "color": "e6cf9a", "scenery": true, "locked": true},
 {"id": "boardwalk", "type": "box", "at": [-20.5, -0.5, -34], "size": [7, 0.5, 84], "color": "b78d5f", "scenery": true, "locked": true},
