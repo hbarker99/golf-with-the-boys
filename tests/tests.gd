@@ -380,6 +380,8 @@ func _cannon() -> void:
 
 
 func _platform() -> void:
+	# Only just arrived, so that there is time for the ball to land before it leaves.
+	await _until(func() -> bool: return get_tree().get_nodes_in_group("shuttles")[0].global_position.z < -20.0, 16.0)
 	await _until(func() -> bool: return get_tree().get_nodes_in_group("shuttles")[0].global_position.z > -17.3, 16.0)
 	game._drop_ball(Vector3(42, 3.3, -17.1))
 	await _ticks(840)
