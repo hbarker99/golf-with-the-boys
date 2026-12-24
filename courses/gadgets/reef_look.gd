@@ -43,7 +43,8 @@ void fragment() {
 		rough = clamp(COLOR.a, 0.08, 1.0);
 		shine = 0.5 - 0.42 * rough;
 	} else if (kind == 1) {
-		float blades = texture(sea, world.xz * 0.9).b;
+		// Softer further off, or the blades turn into speckle.
+		float blades = mix(0.5, texture(sea, world.xz * 0.55).b, 0.75 * exp(-length(VERTEX) * 0.07));
 		float big = texture(sea, world.xz * 0.05).g;
 		color = mix(vec3(0.115, 0.400, 0.130), vec3(0.215, 0.620, 0.200), smoothstep(0.2, 0.8, blades));
 		color = mix(color, color * vec3(1.7, 1.2, 0.8), smoothstep(0.35, 0.7, big) * 0.5);
@@ -206,27 +207,42 @@ void fragment() {
 
 const SKY := """
 shader_type sky;
-uniform sampler2D sea : repeat_enable, filter_linear_mipmap;
 uniform vec3 haze : source_color;
 void sky() {
 	float up = EYEDIR.y;
 	vec3 color = mix(haze, vec3(0.10, 0.52, 0.68), smoothstep(0.02, 0.35, up));
 	color = mix(color, vec3(0.42, 0.88, 0.94), smoothstep(0.3, 0.95, up));
 	color = mix(color, haze * vec3(0.35, 0.72, 0.8), smoothstep(-0.02, -0.5, up));
-	if (up > 0.08) {
-		vec2 at = EYEDIR.xz / up;
-		float net = min(texture(sea, at * 0.21 + TIME * 0.006).r, texture(sea, at.yx * 0.17 - TIME * 0.005).r);
-		color += vec3(0.75, 0.95, 0.9) * net * smoothstep(0.16, 0.6, up) * 0.9;
-		float sun = max(0.0, dot(EYEDIR, normalize(LIGHT0_DIRECTION)));
-		color += vec3(0.6, 0.75, 0.6) * (pow(sun, 10.0) * 0.45 + pow(sun, 90.0) * 0.6);
-	}
+	float sun = max(0.0, dot(EYEDIR, normalize(LIGHT0_DIRECTION)));
+	color += vec3(0.6, 0.75, 0.6) * (pow(sun, 10.0) * 0.45 + pow(sun, 90.0) * 0.6) * step(0.08, up);
 	COLOR = color;
+}
+"""
+
+## The waves seen from below, on a dome round the camera. They are not in the sky itself,
+## because a sky that moves makes the game work out its light again in every frame.
+const WAVES := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
+uniform sampler2D sea : repeat_enable, filter_linear_mipmap;
+varying vec3 way;
+void vertex() {
+	way = VERTEX;
+	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(CAMERA_POSITION_WORLD + VERTEX * 480.0, 1.0);
+}
+void fragment() {
+	vec3 to = normalize(way);
+	vec2 at = to.xz / max(to.y, 0.08);
+	float net = min(texture(sea, at * 0.21 + TIME * 0.006).r, texture(sea, at.yx * 0.17 - TIME * 0.005).r);
+	ALBEDO = vec3(0.75, 0.95, 0.9) * net * smoothstep(0.16, 0.6, to.y) * 0.9;
 }
 """
 
 const HAZE := Color("2ea6c8")
 const DEEP := Color("1a86a6")
 const ROUND := 24
+## Hoops nearer than this fade out when the camera gets close to them.
+const NEAR := 15.0
 
 static var _shaders := {}
 
@@ -471,8 +487,16 @@ func _fill_sea() -> void:
 	_air.sky = Sky.new()
 	_air.sky.sky_material = _special(SKY, {"haze": HAZE})
 	_air.sky.process_mode = Sky.PROCESS_MODE_QUALITY
-	var quad := QuadMesh.new()
-	quad.size = Vector2(1, 1)
+	var dome := SphereMesh.new()
+	dome.is_hemisphere = true
+	dome.height = 1.0
+	dome.radius = 1.0
+	dome.radial_segments = 32
+	dome.rings = 12
+	var waves := Build.mesh(self, dome, Vector3.ZERO, _special(WAVES))
+	waves.material_override.render_priority = -20
+	waves.custom_aabb = AABB(-Vector3.ONE * 2000, Vector3.ONE * 4000)
+	waves.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var shafts: Array[Transform3D] = []
 	var middle := _middle()
 	for i in 16:
@@ -501,6 +525,7 @@ func _dress_tube() -> void:
 			each.material_override = _look(1)
 		elif called == "Glass":
 			each.material_override = glass
+			each.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif called == "Pane":
 			each.material_override = _special(GLASS, {"thick": 0.13})
 		elif called.begins_with("Hoop"):
@@ -537,12 +562,20 @@ func _ring(i: int, behind: float) -> PackedVector3Array:
 	return found
 
 
+## Shows something only between two distances from the camera.
+func _until(what: GeometryInstance3D, end: float, begin := 0.0) -> void:
+	what.visibility_range_end = end
+	what.visibility_range_begin = begin
+
+
 func _add_hoops() -> void:
-	var rivets: Array[Transform3D] = []
+	var stud := Build.sphere_mesh(1.0, 5)
+	stud.rings = 3
 	var last: int = _tube._points.size() - 1
 	var pane: Array = _tube._pane
 	for i in range(0, last + 1, 5):
 		var tool := _begin()
+		var rivets: Array[Transform3D] = []
 		# Slimmer where it sits inside the pane's frame, so the two don't flicker.
 		var way: Vector3 = _tube.ahead(i) * (0.11 if i == int(pane[0]) or i == int(pane[1]) else 0.13)
 		var close := _ring(i, 0.03)
@@ -573,8 +606,19 @@ func _add_hoops() -> void:
 			if j % 2 == 0:
 				for side: float in [-1.0, 1.0]:
 					rivets.append(_place(close[j].lerp(out[j], 0.5) + way * side, Vector3.ONE * 0.05))
-		Build.mesh(self, tool.commit(), Vector3.ZERO, _look(5))
-	_many(Build.sphere_mesh(1.0, 6), rivets, _look(5), false)
+		# Only the ones near the camera have to fade. Further off they are plain solid
+		# brass, which is a lot less work to draw, and nobody can see the rivets.
+		var made := tool.commit()
+		var middle := made.get_aabb().get_center()
+		for near: bool in [true, false]:
+			var hoop := Build.mesh(self, made, Vector3.ZERO, _look(5 if near else 3))
+			hoop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_until(hoop, NEAR if near else 0.0, 0.0 if near else NEAR)
+		for place in rivets.size():
+			rivets[place].origin -= middle
+		var studs := _many(stud, rivets, _look(5), false)
+		studs.position = middle
+		_until(studs, 45.0)
 
 
 func _add_floor_edges() -> void:
@@ -790,7 +834,7 @@ func _sprinkle(file: String, count: int, clear: float, least: float, most: float
 		var z := middle.z + _dice.randf_range(-76, 76)
 		if _gap(x, z) > clear:
 			places.append(_place(Vector3(x, _ground(x, z) - 0.05, z), Vector3.ONE * _dice.randf_range(least, most), Basis(Vector3.UP, _dice.randf() * TAU)))
-	_many(_model(file), places, _look(0, Color.WHITE, sway))
+	_many(_model(file), places, _look(0, Color.WHITE, sway), false)
 
 
 func _add_wreck() -> void:
