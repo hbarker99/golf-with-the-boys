@@ -10,3 +10,8 @@ static func through_water(from: Vector3, to: Vector3, time: float) -> Vector3:
 	var way := (to - from) / part
 	way.y = (to.y - from.y + pull * time / slow) / part - pull / slow
 	return way
+
+
+## The same through the air.
+static func through_air(from: Vector3, to: Vector3, time: float) -> Vector3:
+	return (to - from) / time + Vector3.UP * Tuning.value("gravity") * time / 2.0
