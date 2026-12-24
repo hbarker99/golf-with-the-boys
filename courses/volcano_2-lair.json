@@ -2371,6 +2371,17 @@
    "file": "lair_dress.gd"
   },
   {
+   "id": "ride",
+   "type": "script",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "locked": true,
+   "file": "eruption.gd"
+  },
+  {
    "id": "plug-1",
    "type": "script",
    "at": [
