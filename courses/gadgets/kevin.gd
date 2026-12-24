@@ -9,12 +9,25 @@ extends Node3D
 ## One breath takes `period` seconds. `spit` is [x, y, z] in the course, roughly where a
 ## swallowed ball lands. `arm` is [x, z] in the course, where one of his wrists lies if that
 ## arm is stretched out. In some games (`wakes`) he sits up once, agrees, and drops off again.
+##
+## His looks are models/kevin.glb, made by tools/models/make_kevin.py with the stretched arm
+## where the meeting has it. If the arm lies anywhere else, or the model doesn't load, you see
+## the plain shapes instead.
 
 const SKIN := Color("e0ab86")
 const HAIR := Color("5a3a22")
 const SHIRT := Color("8aa6c9")
 const DARK := Color("3a2415")
 const HEAD := 2.8
+const MODEL := "../models/kevin.glb"
+## Where the model's stretched wrist is, and how far out `arm` may be and still use it.
+const MODEL_WRIST := Vector3(-7.5, 1.15, -16.8)
+const MODEL_SLACK := 0.3
+## The model's fingers are about this tall.
+const HAND_HIGH := 0.8
+## The stretched arm is drawn this much further in, so that its fingers, which are longer than
+## the plain hand, leave the same gap to putt through.
+const ARM_BACK := 1.25
 const LIES := Vector3(0, 2.75, 0)
 const ROLL := 62.0
 ## Where his mouth is on the upright head.
@@ -50,6 +63,8 @@ var _cough := 0.0
 var _snore := AudioStreamPlayer3D.new()
 var _whistle := AudioStreamPlayer3D.new()
 var _part := ""
+## The meshes in the model, by the name of the part.
+var _looks := {}
 
 
 func setup(piece: Piece) -> void:
@@ -64,6 +79,7 @@ func setup(piece: Piece) -> void:
 		_wakes_at = _course.dice.randf_range(40.0, 140.0)
 	if piece.data.has("arm"):
 		_arm_to = piece.transform.affine_inverse() * Vector3(piece.data.arm[0], piece.position.y + 1.15, piece.data.arm[1])
+	_load_looks()
 	_build_head()
 	_build_body()
 	for i in STREAKS:
@@ -79,6 +95,27 @@ func setup(piece: Piece) -> void:
 	_whistle.stream = _noise(_period * (OUT - TOP), 15.0, 0.35)
 
 
+func _load_looks() -> void:
+	var path := _course.gadget_folder.path_join(MODEL).simplify_path()
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	if not FileAccess.file_exists(path) or document.append_from_file(path, state) != OK:
+		_course.problem.emit("The model %s doesn't work" % path.get_file())
+		return
+	var scene := document.generate_scene(state)
+	for each: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		_looks[str(each.name)] = each.mesh
+	scene.free()
+
+
+## Shows a part of the model. False if there isn't one.
+func _show(parent: Node, part: String, at := Vector3.ZERO) -> bool:
+	if not _looks.has(part):
+		return false
+	Build.mesh(parent, _looks[part], at, null)
+	return true
+
+
 func _ball(parent: Node, at: Vector3, radius: float, color: Color, stretch := Vector3.ONE) -> MeshInstance3D:
 	var made := Build.mesh(parent, Build.sphere_mesh(radius, 24), at, Build.material(color))
 	made.scale = stretch
@@ -91,6 +128,12 @@ func _build_head() -> void:
 	var skull := SphereShape3D.new()
 	skull.radius = HEAD
 	Build.collision(_head, skull)
+	_lips = Node3D.new()
+	_lips.position = MOUTH
+	_head.add_child(_lips)
+	_lay(0.0)
+	if _show(_head, "Head") and _show(_lips, "Mouth"):
+		return
 	_ball(_head, Vector3.ZERO, HEAD, SKIN, Vector3(0.94, 1.08, 1))
 	_ball(_head, Vector3(0, 0.75, 0.55), HEAD, HAIR, Vector3(0.98, 0.98, 1.0))
 	for x: float in [-1.0, 1.0]:
@@ -100,16 +143,12 @@ func _build_head() -> void:
 		_lid(Vector3(x * 1.1, 0.3, -2.72), DARK, 0.12)
 		_lid(Vector3(x * 1.1, 1.05, -2.6), HAIR, 0.2)
 	_ball(_head, Vector3(0, -0.35, -2.95), 0.6, SKIN, Vector3(1, 1, 1.1))
-	_lips = Node3D.new()
-	_lips.position = MOUTH
 	_lips.rotation_degrees.x = 60.0
-	_head.add_child(_lips)
 	var ring := TorusMesh.new()
 	ring.inner_radius = 0.5
 	ring.outer_radius = 0.86
 	Build.mesh(_lips, ring, Vector3.ZERO, Build.material(Color("c9756a")))
 	Build.mesh(_lips, Build.cylinder_mesh(0.62, 0.12), Vector3.ZERO, Build.material(Color("4a1010")))
-	_lay(0.0)
 
 
 func _lid(at: Vector3, color: Color, thick: float) -> void:
@@ -123,7 +162,8 @@ func _build_body() -> void:
 	_back = Node3D.new()
 	_back.position = Vector3(0, 2.0, 12.5)
 	add_child(_back)
-	_ball(_back, Vector3.ZERO, 8.0, SHIRT, Vector3(1.25, 0.85, 1))
+	if not _show(_back, "Back"):
+		_ball(_back, Vector3.ZERO, 8.0, SHIRT, Vector3(1.25, 0.85, 1))
 	var arms := StaticBody3D.new()
 	add_child(arms)
 	for side: float in [-1.0, 1.0]:
@@ -134,24 +174,52 @@ func _build_body() -> void:
 		if side < 0.0 and _arm_to != Vector3.INF:
 			wrist = _arm_to
 			elbow = shoulder.lerp(wrist, 0.45) + Vector3(-0.8, 0, 0)
-		_arm(arms, shoulder, elbow, 1.7, SHIRT)
-		_arm(arms, elbow, wrist, 1.5, SHIRT)
+		var part := "ArmRight"
+		var at := Vector3.ZERO
+		var way := (wrist - elbow).normalized()
+		if side < 0.0:
+			part = "ArmLeft" if wrist.distance_to(MODEL_WRIST) < MODEL_SLACK else ""
+			at = -way * ARM_BACK
+		var shown := _show(arms, part, at)
+		_arm(arms, shoulder, elbow, 1.7, not shown)
+		_arm(arms, elbow, wrist, 1.5, not shown)
+		if shown:
+			_hand(arms, _looks[part], wrist, way).position = at
+			continue
 		_ball(arms, wrist + Vector3(-side * 0.1, -0.1, -1.2), 1.15, SKIN, Vector3(0.9, 0.7, 1.4))
 		var hand := SphereShape3D.new()
 		hand.radius = 1.15
 		Build.collision(arms, hand, wrist + Vector3(-side * 0.1, -0.1, -1.2))
 
 
-func _arm(body: Node, from: Vector3, to: Vector3, radius: float, color: Color) -> void:
+## The model's hand lies flat on the table, so the ball has to go round its fingers. The
+## sides are upright, because sloping fingers would be a ramp off the table.
+func _hand(body: Node, look: Mesh, wrist: Vector3, way: Vector3) -> CollisionShape3D:
+	var outline := PackedVector2Array()
+	for point in look.get_faces():
+		if (point - wrist).dot(way) > 0.0 and point.y < HAND_HIGH:
+			outline.append(Vector2(point.x, point.z))
+	var points := PackedVector3Array()
+	for point in Geometry2D.convex_hull(outline):
+		points.append(Vector3(point.x, 0, point.y))
+		points.append(Vector3(point.x, HAND_HIGH, point.y))
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	return Build.collision(body, shape)
+
+
+func _arm(body: Node, from: Vector3, to: Vector3, radius: float, plain: bool) -> void:
 	var shape := CapsuleShape3D.new()
 	shape.radius = radius
 	shape.height = from.distance_to(to) + radius * 2.0
 	var part := Build.collision(body, shape, (from + to) / 2.0)
 	part.quaternion = Quaternion(Vector3.UP, (to - from).normalized())
+	if not plain:
+		return
 	var look := CapsuleMesh.new()
 	look.radius = radius
 	look.height = shape.height
-	var shown := Build.mesh(body, look, part.position, Build.material(color))
+	var shown := Build.mesh(body, look, part.position, Build.material(SHIRT))
 	shown.quaternion = part.quaternion
 
 
