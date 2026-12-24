@@ -26,5 +26,6 @@
 {"id": "microwave", "type": "box", "at": [-5.76, 4.16, -56.32], "size": [9.6, 8.32, 12.8], "color": "fff6e0"},
 {"id": "rack", "type": "box", "at": [4.48, 0.8, -52.48], "size": [6.4, 1.6, 8.32], "color": "3a7fd0"},
 {"id": "floor", "type": "box", "at": [0.0, -29.3, -10.0], "size": [180, 1.0, 200], "color": "f3d9a4", "locked": true, "scenery": true},
-{"id": "look", "type": "script", "at": [0, 0, 0], "file": "office_look.gd", "locked": true, "paint": {"board": ["wood", "dc9a56", 0.5], "sink": ["steel", "dfe4ea", 0.3], "green": ["steel", "dfe4ea", 0.3], "tin-ramp": ["paper", "f7f5ee", 0.8]}, "hide": ["counter-*", "floor"], "model": "office-kitchen", "window": [79, 17, 63, -70, 42]}
+{"id": "look", "type": "script", "at": [0, 0, 0], "file": "office_look.gd", "locked": true, "paint": {"board": ["wood", "dc9a56", 0.5], "sink": ["steel", "dfe4ea", 0.3], "green": ["steel", "dfe4ea", 0.3], "tin-ramp": ["paper", "f7f5ee", 0.8]}, "hide": ["counter-*", "floor"], "model": "office-kitchen", "window": [79, 17, 63, -70, 42]},
+{"id": "ride", "type": "script", "at": [0, 0, 0], "file": "office_ride.gd", "locked": true, "to": "office_5-meeting", "kind": "beads", "line": "pipe", "cup": [0.64, -6.4, -32.96], "seconds": 6, "eye": [4.6, 0.25], "look": [1.2, 6, 3], "route": [[0, 400, 0], [0, 385, -4], [6, 372, -14], [-4, 360, -26], [-10, 350, -30], [-4, 338, -40], [0, 322, -44]], "tee": [-9, 0, 2]}
 ]}

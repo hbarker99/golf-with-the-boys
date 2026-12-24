@@ -3,6 +3,7 @@ Usage: python tools/models/office_meeting.py courses   (needs bpy, see courses/R
 Run it again after moving pieces, or the soft shadows on the table stay where they were."""
 import sys
 from office_kit import *
+from office_carts import paper_plane
 from office_room import chair, clock, lamp, plant, poster, shell
 
 courses = sys.argv[1]
@@ -234,4 +235,5 @@ with part("room", "still"):
     line = [(-24, 167.6, 43.5), (-8, 167.6, 41.5), (8, 167.6, 34), (24.5, 167.6, 18.5)]
     tube(line, .5, mat("e2412f", .5)); mesh([(27.5, 167.5, 15.5), (22.3, 167.5, 18.4), (25.6, 167.5, 21)], [(0, 1, 2)], mat("e2412f", .5))
 
+paper_plane()
 save("meeting")
