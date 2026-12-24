@@ -1,0 +1,227 @@
+{
+ "name": "Mini planets: The Black Hole",
+ "area": [
+  -110,
+  -110,
+  220,
+  220
+ ],
+ "lost_below": 40,
+ "lost_above": 190,
+ "lost_after": 40,
+ "clubs": [
+  "putter"
+ ],
+ "sky": {
+  "top": "0b1a33",
+  "horizon": "23476b",
+  "bottom": "2a1f4a",
+  "sun": "ffecd0",
+  "ambient": "b4b8e6",
+  "sun_energy": 1.0,
+  "ambient_energy": 0.9,
+  "sun_turn": [
+   -50,
+   -40,
+   0
+  ],
+  "shadows": 130
+ },
+ "spots": [
+  [
+   "Tee",
+   [
+    0,
+    60.25,
+    38
+   ],
+   0
+  ],
+  [
+   "Between the rings",
+   [
+    0,
+    60.25,
+    24
+   ],
+   0
+  ],
+  [
+   "Far side",
+   [
+    14,
+    60.25,
+    -32
+   ],
+   160
+  ]
+ ],
+ "tour": [
+  {
+   "path": [
+    [
+     52,
+     92,
+     36
+    ],
+    [
+     32,
+     80,
+     46
+    ],
+    [
+     0,
+     69,
+     50
+    ]
+   ],
+   "look": [
+    0,
+    60,
+    0
+   ],
+   "seconds": 5
+  },
+  {
+   "path": [
+    [
+     -20,
+     66,
+     18
+    ],
+    [
+     -18,
+     65,
+     -8
+    ],
+    [
+     -4,
+     67,
+     -19
+    ]
+   ],
+   "look": [
+    0,
+    60,
+    0
+   ],
+   "seconds": 4
+  }
+ ],
+ "pieces": [
+  {
+   "id": "hole",
+   "type": "script",
+   "file": "black_hole.gd",
+   "at": [
+    0,
+    60,
+    0
+   ],
+   "radius": 42,
+   "pull": 4,
+   "edge": 12,
+   "swallow": 22.5,
+   "swirl": 0.35
+  },
+  {
+   "id": "wreckage",
+   "type": "script",
+   "file": "wreckage.gd",
+   "at": [
+    0,
+    60,
+    0
+   ],
+   "rings": [
+    {
+     "radius": 29,
+     "seconds": 52,
+     "things": [
+      "garden",
+      "hedge",
+      "hedge",
+      "rock",
+      "cannon",
+      "hedge",
+      "snowman",
+      "hedge",
+      "rock",
+      "hedge",
+      "cannon",
+      "hedge"
+     ],
+     "from": 10
+    },
+    {
+     "radius": 19,
+     "seconds": -30,
+     "things": [
+      "moon",
+      "satellite",
+      "satellite",
+      "rock",
+      "satellite",
+      "satellite",
+      "rock"
+     ]
+    },
+    {
+     "radius": 10.5,
+     "seconds": 16,
+     "things": [
+      "rock",
+      "satellite"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "clay",
+   "type": "script",
+   "file": "clay_look.gd",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "middle": [
+    0,
+    60,
+    0
+   ],
+   "stars": 80,
+   "planets": {},
+   "far": [
+    {
+     "at": [
+      -210,
+      190,
+      -330
+     ],
+     "radius": 34,
+     "color": "c76fa8",
+     "ring": "f0d8b8"
+    },
+    {
+     "at": [
+      260,
+      60,
+      -300
+     ],
+     "radius": 17,
+     "color": "8fdcd6"
+    },
+    {
+     "at": [
+      190,
+      -20,
+      160
+     ],
+     "radius": 22,
+     "color": "6fbf57"
+    }
+   ]
+  }
+ ]
+}
