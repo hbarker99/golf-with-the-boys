@@ -53,12 +53,12 @@ def clock(x, y, z, hour, minute=0, r=9):
     cyl(x, y - 1.5, z, .7, .5, ink, .1, (90, 0, 0), 16)
 
 
-def shell(x0=-70, x1=80, y0=-50, y1=170, floor=-23, high=75):
-    """Teal walls with a darker, panelled lower half, and tall windows down the left."""
-    wall, low, cream = vinyl("5fa3a6", .85), vinyl("3a7885", .8), vinyl(CREAM, .6)
+def shell(x0=-70, x1=80, y0=-50, y1=170, floor=-23, high=75, side=-1, wall="5fa3a6", low="3a7885", carpet="d9806a"):
+    """Walls with a darker, panelled lower half, and tall windows down the left (or the right, if `side` is 1)."""
+    wall, low, cream = vinyl(wall, .85), vinyl(low, .8), vinyl(CREAM, .6)
     ym, xm, wide, long = (y0 + y1) / 2, (x0 + x1) / 2, x1 - x0, y1 - y0
     with part("room", "still", shade=16, alone=True):
-        plate(x0, x1, y0, y1, floor, mat("d9806a", 1, "cloth"), 5)
+        plate(x0, x1, y0, y1, floor, mat(carpet, 1, "cloth"), 5)
         up = high - floor
         for x, face in ((x0, 90), (x1, -90)): group(lambda: plate(-long / 2, long / 2, 0, up, 0, wall, 7), (x, ym, floor), (90, 0, face))
         group(lambda: plate(-wide / 2, wide / 2, 0, up, 0, wall, 7), (xm, y1, floor), (90, 0, 0))
@@ -66,13 +66,37 @@ def shell(x0=-70, x1=80, y0=-50, y1=170, floor=-23, high=75):
         for x, s in ((x0, 1), (x1, -1)): box(x + s * .4, ym, floor, .8, long, 30, low, .2, step=7); box(x + s * .8, ym, floor + 29.5, 1.6, long, 1.6, cream, .4)
         for y, s in ((y1, -1), (y0, 1)): box(xm, y + s * .4, floor, wide, .8, 30, low, .2, step=7); box(xm, y + s * .8, floor + 29.5, wide, 1.6, 1.6, cream, .4)
         group(lambda: plate(-wide / 2, wide / 2, -long / 2, long / 2, 0, mat("f4e6c8", .9), 12), (xm, ym, high), (180, 0, 0))
+    X = lambda far: x1 - far if side > 0 else x0 + far
     with part("room", "windows", shade=0):
         for i in range(int(long / 42) + 1):
             y = y0 + 22 + i * 42
             if y > y1 - 14: break
-            box(x0 + .3, y, 17, .6, 30, 46, glow("fff0b8", 1.05), 0); q = random.Random(i + 2)
+            box(X(.3), y, 17, .6, 30, 46, glow("fff0b8", 1.05), 0); q = random.Random(i + 2)
             for k in range(7):
-                box(x0 + .8, y - 13 + k * 4.3, 17, .3, q.uniform(3, 4.4), q.uniform(8, 30), glow(("8fd8dc", "ffc98a", "f7a58c", "a8dfe4")[(k + i) % 4], .92), 0)
-            for a, b in ((-15.5, 1.6), (15.5, 1.6), (0, .9)): box(x0 + 1.4, y + a, 16, 1.6, b, 48, cream, .3)
-            for z in (16, 40, 63): box(x0 + 1.4, y, z, 1.7, 32, 1.4, cream, .3)
-            for k in range(6): box(x0 + 3, y, 61.5 - k * 1.7, 1.6, 31, .25, mat("fff6e0", .6), 0, (0, 28, 0))
+                box(X(.8), y - 13 + k * 4.3, 17, .3, q.uniform(3, 4.4), q.uniform(8, 30), glow(("8fd8dc", "ffc98a", "f7a58c", "a8dfe4")[(k + i) % 4], .92), 0)
+            for a, b in ((-15.5, 1.6), (15.5, 1.6), (0, .9)): box(X(1.4), y + a, 16, 1.6, b, 48, cream, .3)
+            for z in (16, 40, 63): box(X(1.4), y, z, 1.7, 32, 1.4, cream, .3)
+            for k in range(6): box(X(3), y, 61.5 - k * 1.7, 1.6, 31, .25, mat("fff6e0", .6), 0, (0, -28 * side, 0))
+
+
+def person(shirt="93c3fa", hair=None, head=(0, -7.6, 15.6), nod=0):
+    """One of the Kevins, sat up but not awake, facing +y over a desk's edge at the origin."""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../courses/models/kevin.glb"))
+    swap_to = {"blue": shirt}
+    if hair: swap_to["hair"] = hair
+    made = set(bpy.data.objects) - before
+    for o in made: o.parent = None
+    for o in made:
+        name = o.name.split(".")[0]
+        if name.startswith("Arm"): bpy.data.objects.remove(o); continue
+        if o.type != "MESH": continue
+        for s in o.material_slots:
+            b = s.material.node_tree.nodes["Principled BSDF"]; c = b.inputs["Base Color"].default_value
+            hexed = "".join("%02x" % round(255 * (v * 12.92 if v < .0031 else 1.055 * v ** (1 / 2.4) - .055)) for v in c[:3])
+            plain = s.material.name.split(".")[0]
+            s.material = mat(swap_to.get(plain, hexed), round(max(.3, b.inputs["Roughness"].default_value * .8), 2))
+        o.rotation_mode = "XYZ"
+        if name in ("Head", "Mouth"):
+            turn = Matrix.Rotation(R(-nod), 4, "X"); o.location = Vector(head) + turn @ Vector((0, 0, 0) if name == "Head" else (0, 2.65, -1.55)); o.rotation_euler = turn.to_euler()
+    tube([(0, head[1] + .4, head[2] - 4.4), (0, head[1] + .2, head[2] - 1.6)], 1.9, vinyl("ffae76", .45), smooth=False)

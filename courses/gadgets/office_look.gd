@@ -5,7 +5,8 @@ extends Node3D
 ##
 ## `model` is a file in courses/models, made by tools/models/office_*.py. Each mesh in it is
 ## named after the piece it belongs to, takes the place of that piece's plain blocks and
-## moves with it. `desk--lid` belongs to a part of the piece's gadget, and `room` to nobody.
+## moves with it. `desk--lid` belongs to a part of the piece's gadget, its `_lid`, and
+## `desk--keys-12` to one in a list of them. `room` belongs to nobody.
 ## `paint` gives pieces that keep their own shape a new coat: {"id": ["paper", "fff6e0", 0.8]}.
 ## An id ending in * covers every piece that starts like that. `hide` lists plain scenery
 ## that has no model of its own. `window` is where the daylight comes in, for the shine on
@@ -37,7 +38,7 @@ float noise(vec2 p) {
 }
 // The row of tall windows, as something shiny would show it.
 float panes(vec3 p, vec3 d, float blur) {
-	if (has_window < 0.5 || d.x > -0.03) { return 0.0; }
+	if (has_window < 0.5 || d.x * (window.x - p.x) < 0.03 * abs(window.x - p.x)) { return 0.0; }
 	vec3 q = p + d * (window.x - p.x) / d.x;
 	float along = (q.z - window.w) / every;
 	float in_one = abs(fract(along + 0.5) - 0.5) * every;
@@ -88,6 +89,8 @@ void fragment() {
 			// The least bit uneven, like something painted by hand.
 			color *= 0.975 + 0.05 * noise(flat_at * 0.6);
 		}
+		// So that white things don't burn out in the sun.
+		color *= 1.0 - 0.14 * smoothstep(0.6, 0.95, dot(color, vec3(0.3, 0.6, 0.1)));
 		vec3 back = reflect(-eye, n);
 		vec3 room = mix(below, above, smoothstep(-0.7, 0.8, n.y));
 		vec3 seen = mix(vec3(0.42, 0.30, 0.20), vec3(0.50, 0.70, 0.70), smoothstep(-0.3, 0.5, back.y));
@@ -221,8 +224,13 @@ func _dress(what: Variant) -> void:
 		for shape: GeometryInstance3D in shapes:
 			if shape.has_meta("office") or shape.is_in_group("lamp"):
 				continue
-			# A laptop's slab is the only part of it that stays.
-			var stays := shape.get_parent().get_class() == "StaticBody3D" if file == "laptop.gd" else true
+			if shape is Label3D and shape.get_parent().get_class() == "Node3D":
+				# What is written on a screen.
+				continue
+			# Of these, only the slab with the sloping sides stays.
+			var stays := true
+			if file in ["laptop.gd", "keyboard.gd"]:
+				stays = shape is MeshInstance3D and shape.mesh is ArrayMesh and shape.get_parent().get_class() == "StaticBody3D"
 			if not coat.is_empty() and stays and not shape is Label3D:
 				var paint := look(str(coat[0]), Color(str(coat[1])), float(coat[2]) if coat.size() > 2 else 0.6)
 				if shape is CSGPrimitive3D:
@@ -233,12 +241,25 @@ func _dress(what: Variant) -> void:
 					_repaint([shape])
 				else:
 					shape.material_override = paint
+			elif shape is MeshInstance3D:
+				# Not hidden, because a model may be about to hang on it.
+				shape.mesh = null
 			else:
 				shape.visible = false
 	for each: Array in _models.get(piece.id, []):
-		var on: Node3D = piece if each[0] == "" else gadget.get("_" + each[0]) if gadget else null
+		var on: Node3D = piece if each[0] == "" else _part(gadget, each[0])
 		if on and not on.get_children().any(func(old: Node) -> bool: return old.has_meta("office")):
 			_show(on, each[1])
+
+
+func _part(gadget: Node3D, part: String) -> Node3D:
+	if gadget == null:
+		return null
+	var words := part.split("-")
+	var found: Variant = gadget.get("_" + words[0])
+	if words.size() > 1:
+		return found[int(words[1])] if found is Array and int(words[1]) < found.size() else null
+	return found
 
 
 func _covers(id: String, other: String) -> bool:

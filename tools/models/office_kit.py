@@ -232,6 +232,30 @@ class ghost:
         _ghosts.extend(made)
 
 
+def like(id, m, round=.15, **k):
+    """A rounded box in place of a piece's plain one. Call it inside that piece's part."""
+    wide, high, long = _pieces[id]["size"]
+    return box(0, 0, 0, wide, long, high, m, round, **k)
+
+
+def swap(id, m, round=.15, **k):
+    with part(id): like(id, m, round, **k)
+
+
+def worktop(x0, x1, y0, y1, m, edge, cut=None, step=.6, thick=1.2):
+    """A top with a round lip. `cut` is a hole in it, [x0, x1, y0, y1], that something else fills."""
+    a, b, c, d = x0 + .6, x1 - .6, y0 + .6, y1 - .6
+    if cut:
+        e, f, g, h = cut
+        for q in ((a, b, c, g), (a, e, g, h), (f, b, g, h), (a, b, h, d)):
+            if q[1] - q[0] > .01 and q[3] - q[2] > .01: plate(*q, 0, m, step)
+    else: plate(a, b, c, d, 0, m, step)
+    lip = [(0, 0), (.23, -.05), (.42, -.18), (.55, -.37), (.6, -.6), (.55, -.83), (.42, -1.02), (.23, -1.15), (0, -1.2)]
+    v = [(sx * out + (b if sx > 0 else a), sy * out + (d if sy > 0 else c), up * thick / 1.2) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)) for out, up in lip]
+    n = len(lip)
+    mesh(v, [(q * n + i, q * n + i + 1, (q + 1) % 4 * n + i + 1, (q + 1) % 4 * n + i) for q in range(4) for i in range(n - 1)], edge, True)
+
+
 def _dirs(n):
     out = []
     for i in range(n):
