@@ -37,11 +37,25 @@ func follow(point: Vector3, ball_up: Vector3, delta: float) -> void:
 	var offset := (-forward * cos(tilt) + above * sin(tilt)) * distance
 	var from := _focus + above * 0.8
 	var target := from + offset
-	var ray := PhysicsRayQueryParameters3D.create(from, target, Build.SOLID)
-	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-	if hit:
-		target = from + offset * maxf(0.15, (hit.position - from).length() / offset.length() - 0.05)
+	# Stay above the ground. Walls don't matter, since you can see through them.
+	var reach := _reach(from, target, above)
+	target = from + offset * maxf(0.15, reach)
 	var aim := from + forward * 1.5
 	global_position = target
 	if absf((aim - target).normalized().dot(above)) < 0.999:
 		look_at(aim, above)
+
+
+## How much of the way back there is before the camera would sink into the ground.
+func _reach(from: Vector3, to: Vector3, above: Vector3) -> float:
+	var ray := PhysicsRayQueryParameters3D.create(from, to, Build.SOLID)
+	var skip: Array[RID] = []
+	for i in 12:
+		ray.exclude = skip
+		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		if hit.is_empty():
+			break
+		if hit.normal.dot(above) > 0.5:
+			return (hit.position - from).length() / (to - from).length() - 0.05
+		skip.append(hit.rid)
+	return 1.0

@@ -19,6 +19,22 @@ const RESUME_PATH := "user://resume.json"
 const OPTIONS_PATH := "user://options.json"
 ## How long you get to think on one hole, in seconds, added up over all your shots.
 const THINKING_TIME := 150.0
+## The line that shows where you are aiming, in metres. A ball is 0.32 across.
+const LINE_START := 0.25
+const LINE_END := 3.85
+const LINE_WIDTH := 0.3
+const AIM_LINE := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled, MODES;
+uniform float strength = 1.0;
+void fragment() {
+	// White, with a dark edge so that it shows up on ice as well.
+	float side = abs(UV.x - 0.5) * 2.0;
+	float soft = fwidth(side);
+	ALBEDO = mix(vec3(1.0), vec3(0.05, 0.07, 0.1), smoothstep(0.76 - soft, 0.76 + soft, side));
+	ALPHA = strength * smoothstep(0.0, 0.55, UV.y);
+}
+"""
 ## Seconds from your ball going in until your lift to the next hole leaves.
 const LEAVES_AFTER := 4.0
 const HURRY := 10.0
@@ -52,6 +68,7 @@ var editor: Editor
 var notes: NoteMode
 var tour: Tour
 var ride: Ride
+var peek: Peek
 var camera: ChaseCamera
 var hud: Hud
 var menu: MainMenu
@@ -59,7 +76,7 @@ var menu: MainMenu
 @export var start_in_menu := false
 var sounds: Sounds
 
-var _arrow: Node3D
+var _aim_line: Node3D
 var _marker: Node3D
 var _pins: Node3D
 var _extras: Array[Ball] = []
@@ -101,7 +118,7 @@ func _ready() -> void:
 	_load_options()
 	_build_world()
 	_practice_ball()
-	_arrow = _build_arrow()
+	_aim_line = _build_aim_line()
 	_marker = Build.mesh(self, Build.cylinder_mesh(0.5, 0.05), Vector3.ZERO, Build.material(Color("f0b429"), 0.6))
 	Build.mesh(_marker, Build.cylinder_mesh(0.03, 6.0), Vector3(0, 3, 0), Build.material(Color("f0b429"), 0.6))
 	_marker.visible = false
@@ -111,6 +128,8 @@ func _ready() -> void:
 	tour = Tour.new()
 	add_child(tour)
 	tour.finished.connect(_end_tour)
+	peek = Peek.new()
+	add_child(peek)
 	ride = Ride.new()
 	add_child(ride)
 	hud = Hud.new()
@@ -213,6 +232,7 @@ func _light_course() -> void:
 
 func _build_world() -> void:
 	if course:
+		peek.clear()
 		remove_child(course)
 		course.queue_free()
 	course = Course.new()
@@ -250,16 +270,21 @@ func _new_ball(color: Color) -> Ball:
 	return made
 
 
-func _build_arrow() -> Node3D:
-	var arrow := Node3D.new()
-	add_child(arrow)
-	var look := Build.material(Color("f0b429"), 0.6)
-	var shaft := Build.mesh(arrow, Build.box_mesh(Vector3(0.1, 0.03, 1.8)), Vector3(0, 0, -1.4), look)
-	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var tip := Build.mesh(arrow, Build.cylinder_mesh(0.22, 0.5, 0.0), Vector3(0, 0, -2.5), look)
-	tip.rotation_degrees.x = -90
-	tip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return arrow
+## Shows which way you are aiming, and nothing else: it is always the same length
+## and carries straight on through walls, where it is only faint.
+func _build_aim_line() -> Node3D:
+	var line := Node3D.new()
+	add_child(line)
+	for faint: bool in [false, true]:
+		var strip := PlaneMesh.new()
+		strip.size = Vector2(LINE_WIDTH, LINE_END - LINE_START)
+		var look := ShaderMaterial.new()
+		look.shader = Shader.new()
+		look.shader.code = AIM_LINE.replace("MODES", "depth_test_disabled" if faint else "depth_draw_never")
+		look.set_shader_parameter("strength", 0.3 if faint else 1.0)
+		var shown := Build.mesh(line, strip, Vector3(0, 0, -(LINE_START + LINE_END) / 2.0), look)
+		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return line
 
 
 func _apply_gravity() -> void:
@@ -349,7 +374,7 @@ func start_tour(small := "") -> void:
 	if not tour.on and not ride.active:
 		_end_tour()
 		return
-	_arrow.visible = false
+	_aim_line.visible = false
 	_marker.visible = false
 	hud.visible = false
 	camera.yaw = aim_yaw
@@ -362,7 +387,7 @@ func start_tour(small := "") -> void:
 
 ## Lets the course carry everyone off, and calls `then` when they are there.
 func set_off(what: Node, title: String, small: String, then: Callable) -> void:
-	_arrow.visible = false
+	_aim_line.visible = false
 	hud.visible = false
 	ride.start(what, title, small, then)
 
@@ -1017,6 +1042,8 @@ func using_pad() -> bool:
 
 
 func _process(delta: float) -> void:
+	var usual := not menu.active and not editor.active and not tour.active and not ride.active
+	peek.run(course, camera, ball.global_position, ball.up, usual, delta)
 	if menu.active:
 		_show_off(delta)
 		return
@@ -1032,7 +1059,7 @@ func _process(delta: float) -> void:
 	if editor.active:
 		editor.run(delta)
 	if editor.active:
-		_arrow.visible = false
+		_aim_line.visible = false
 		hud.power_bar.visible = false
 		hud.set_help(editor.help_text(_using_pad))
 		return
@@ -1075,7 +1102,7 @@ func _process(delta: float) -> void:
 
 ## Behind the menu the course carries on, with the camera drifting to and fro.
 func _show_off(delta: float) -> void:
-	_arrow.visible = false
+	_aim_line.visible = false
 	menu.set_pad(_using_pad)
 	camera.yaw = aim_yaw + 20.0 * sin(Time.get_ticks_msec() * 0.00025)
 	camera.follow(ball.global_position, ball.up, delta)
@@ -1138,13 +1165,13 @@ func _slide_power(push: float, delta: float) -> void:
 
 func _show() -> void:
 	var ready_to_hit := state == State.AIMING and ball.settled
-	_arrow.visible = ready_to_hit
+	_aim_line.visible = ready_to_hit
 	_marker.visible = state == State.PLACING
 	if ready_to_hit:
 		var direction := aim_direction()
-		_arrow.global_position = ball.global_position
+		_aim_line.global_position = ball.global_position
 		var side := ball.up if absf(direction.dot(ball.up)) < 0.99 else Vector3.RIGHT
-		_arrow.look_at(ball.global_position + direction, side)
+		_aim_line.look_at(ball.global_position + direction, side)
 	hud.power_bar.fill = slider
 	hud.power_bar.visible = not state in [State.PLACING, State.PASSING, State.BOARD]
 

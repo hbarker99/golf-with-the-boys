@@ -33,6 +33,7 @@ func _ready() -> void:
 	await _ball_to_ball()
 	await _rebuild()
 	await _pad()
+	await _see_through()
 	print("FAILED: %d" % failed if failed else "ALL PASSED")
 	get_tree().quit(1 if failed else 0)
 
@@ -617,3 +618,35 @@ func _pad() -> void:
 	var extras := game._extras.size()
 	await _press(JOY_BUTTON_RIGHT_SHOULDER)
 	_check("RB drops an extra ball", game._extras.size() == extras + 1)
+
+
+## A wall behind the ball fades, and the camera stays where you put it.
+func _see_through() -> void:
+	game.go_to_spot(0)
+	await _put(Vector3(80, 0.3, 40))
+	game.camera.orbit = 0.0
+	game.camera.pitch = 22.0
+	game.camera.distance = 8.0
+	await _ticks(60)
+	var away := game.camera.global_position.distance_to(game.ball.global_position)
+	_check("nothing fades in the open", game.peek._faded.is_empty())
+	var wall := game.course.add_piece({"id": "screen", "type": "box", "at": [80, 2.5, 44], "size": [8, 5, 0.4], "color": "8d9490"})
+	var shown: MeshInstance3D = wall.find_children("*", "MeshInstance3D", true, false)[0]
+	var before := shown.material_override
+	await _ticks(60)
+	_check("a wall in front of the camera fades", game.peek._faded.has(shown) and game.peek._faded[shown].amount == 1.0 and shown.material_override != before)
+	_check("the floor doesn't", game.peek._faded.size() == 1, game.peek._faded.size())
+	_check("the camera stays back", absf(game.camera.global_position.distance_to(game.ball.global_position) - away) < 0.1)
+	game.aim_yaw = 90.0
+	await _ticks(90)
+	_check("it is solid again once you look past it", game.peek._faded.is_empty() and shown.material_override == before)
+	game.camera.pitch = -5.0
+	await _ticks(60)
+	_check("the camera stays above the ground", game.camera.global_position.y > 0.0, game.camera.global_position.y)
+	var line := game._aim_line.global_transform
+	game.slider = 1.0
+	await _ticks(5)
+	_check("power doesn't change the line", game._aim_line.global_transform.is_equal_approx(line))
+	game.slider = 0.0
+	game.camera.pitch = 22.0
+	game.course.remove_piece("screen")
