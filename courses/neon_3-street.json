@@ -137,6 +137,7 @@
 		{"id":"right-b-kerb-0","type":"box","at":[10.3,-0.675,-38.0],"size":[2.6,1.35,2],"color":"9a5cff","locked":true},
 		{"id":"right-b-kerb-1","type":"box","at":[10.3,-0.675,-62.5],"size":[2.6,1.35,19],"color":"9a5cff","locked":true},
 		{"id":"right-b-drop-1","type":"ramp","at":[9,-0.35,-46.0],"size":[14,0.35,2.6],"turn":[0,-90,0],"color":"9a5cff","locked":true},
-		{"id":"green","type":"green","at":[15,-1.2,-79],"size":[12,1.2,14],"cup":[1.6,-1.2],"color":"3a5a6a"}
+		{"id":"green","type":"green","at":[15,-1.2,-79],"size":[12,1.2,14],"cup":[1.6,-1.2],"color":"3a5a6a"},
+		{"id":"ride","type":"script","at":[0,0,0],"file":"neon_ride.gd","kind":"drain","to":"neon_4-last-train","cup":[16.6,0,-80.2],"tee":[13,0.3,44],"tee_turn":0,"locked":true}
 	]
 }
