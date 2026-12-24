@@ -26,6 +26,8 @@ const SPECS := [
 	["blast", "Explosion force", 2.0, 50.0, 1.0, 24.0],
 	["cannon_power", "Cannon power", 8.0, 60.0, 1.0, 22.0],
 	["bumper_kick", "Bumper kick", 2.0, 40.0, 1.0, 14.0],
+	["water_pull", "Gravity in water (share)", 0.05, 1.0, 0.05, 0.35],
+	["water_drag", "Water resistance", 0.0, 3.0, 0.05, 0.6],
 ]
 
 var _values := {}
