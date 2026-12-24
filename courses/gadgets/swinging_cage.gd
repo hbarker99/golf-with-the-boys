@@ -37,9 +37,9 @@ func setup(piece: Piece) -> void:
 	hoop.ring_segments = 5
 	for down: float in [0.0, TALL * 0.45]:
 		bones.mesh(self, hoop, Transform3D(Basis(), top + Vector3.DOWN * down), bones.RUST, "metal")
-	bones.mesh(self, Build.cylinder_mesh(radius + 0.1, 0.3), Transform3D(Basis(), top + Vector3.DOWN * (TALL - 0.15)), bones.IRON, "metal")
+	bones.mesh(self, Build.cylinder_mesh(radius + 0.1, 0.7), Transform3D(Basis(), top + Vector3.DOWN * (TALL - 0.35)), bones.IRON, "metal")
 	# Whoever was left in it.
-	var seat := top + Vector3.DOWN * (TALL - 0.5)
+	var seat := top + Vector3.DOWN * (TALL - 0.85)
 	bones.torso(self, seat + Vector3(0, 0, 0.5), seat + Vector3(0, 1.6, 0.7), Vector3.RIGHT, 0.5)
 	bones.skull(self, seat + Vector3(0, 2.15, 0.4), Vector3(0.2, -0.3, -1), 0.5)
 	for side: float in [-1.0, 1.0]:

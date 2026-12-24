@@ -1,7 +1,9 @@
 extends StaticBody3D
 ## A row of iron bars. `at` is the floor under the middle and it runs along its own x:
 ## `size` is how wide and tall it is. With a `door` speed it is a door, which any ball
-## going at least that fast knocks flat, for everyone. With a `fuse`, [x, y, z, reach],
+## going at least that fast knocks flat, for everyone; slower ones fit between its bars
+## or bounce off them. Without, the bars are too close together to get through (`gap`,
+## from one to the next). With a `fuse`, [x, y, z, reach],
 ## an explosion within reach of that spot brings it down instead, towards its own +z.
 
 var _speed := 0.0
@@ -20,8 +22,18 @@ func setup(piece: Piece) -> void:
 	_bars = Node3D.new()
 	add_child(_bars)
 	var half := Vector3(size.x / 2.0, 0, 0)
-	bones.bars(_bars, -half, half, size.y, piece.number("gap", 0.9))
-	Build.collision(self, Build.box_shape(size), Vector3.UP * size.y / 2.0)
+	# A ball is 0.32 across and a bar 0.26, so you can see whether it fits.
+	var gap := piece.number("gap", 0.9 if _speed > 0.0 else 0.5)
+	bones.bars(_bars, -half, half, size.y, gap)
+	if _speed > 0.0:
+		var count := maxi(1, int(size.x / gap))
+		var bar := CylinderShape3D.new()
+		bar.radius = 0.13
+		bar.height = size.y
+		for i in count + 1:
+			Build.collision(self, bar, Vector3(size.x * (float(i) / count - 0.5), size.y / 2.0, 0))
+	else:
+		Build.collision(self, Build.box_shape(size), Vector3.UP * size.y / 2.0)
 	if _fuse.size() == 4:
 		_course.boom.connect(_on_boom)
 	if _speed <= 0.0:
