@@ -93,6 +93,7 @@ func _dress() -> void:
 	_embers()
 	for i in 9:
 		var puff := _mesh(self, Build.sphere_mesh(17.0, 7), Vector3.ZERO, Color("c0708c"), "plain")
+		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_smoke.append(puff)
 	_finish_boxes()
 
@@ -133,7 +134,7 @@ func _finish_boxes() -> void:
 		_many(Build.box_mesh(Vector3.ONE), _boxes[key], key[0], key[1])
 
 
-func _many(shape: Mesh, places: Array, color: Color, kind: String) -> void:
+func _many(shape: Mesh, places: Array, color: Color, kind: String) -> MultiMeshInstance3D:
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.mesh = shape
@@ -145,6 +146,7 @@ func _many(shape: Mesh, places: Array, color: Color, kind: String) -> void:
 	made.material_override = Build.material(color)
 	made.set_meta("ps1", kind)
 	add_child(made)
+	return made
 
 
 ## Something made in Blender, from the models folder next to the course.
@@ -560,7 +562,7 @@ func _grass() -> void:
 	arrays[Mesh.ARRAY_NORMAL] = up
 	var tuft := ArrayMesh.new()
 	tuft.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_many(tuft, places, Color("3f9436"), "tuft")
+	_many(tuft, places, Color("3f9436"), "tuft").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _embers() -> void:
