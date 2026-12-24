@@ -12,6 +12,9 @@ signal new_version
 signal problem(text: String)
 
 const LOOK_EVERY := 0.4
+## File times are in whole seconds, so a file that has only just changed can change
+## again without showing it. Until it is this old, it is read every time.
+const FRESH := 3.0
 
 var folder := ""
 var notes := ""
@@ -20,12 +23,20 @@ var current := "sandbox"
 var _text := ""
 var _bad_text := ""
 var _pins_text := ""
-var _gadget_times := {}
+var _gadgets_held := {}
 var _gadgets_seen := {}
 var _pack := ""
 var _pack_time := 0
 var _pack_waiting := 0
 var _wait := 0.0
+## Looking happens on another thread, or the game would stutter each time.
+var _looking := -1
+var _found := {}
+## What each file held when it was last read. Only the look in progress touches this.
+var _known := {}
+## Goes up whenever the game itself reads or writes, which makes a look that was
+## already on its way out of date.
+var _turn := 0
 
 
 func setup() -> void:
@@ -38,7 +49,7 @@ func setup() -> void:
 	var open := FileAccess.get_file_as_string(notes.path_join("open.txt")).strip_edges()
 	if open in names():
 		current = open
-	_gadget_times = _look_at_gadgets()
+	_gadgets_held = _gadgets_in(folder)
 	_pack = OwnCopy.path()
 	if not _pack.is_empty():
 		_pack_time = FileAccess.get_modified_time(_pack)
@@ -95,6 +106,7 @@ func path() -> String:
 
 ## `remember` makes it the course that the game opens with next time.
 func open_course(course_name: String, remember := true) -> void:
+	_turn += 1
 	current = course_name
 	if remember:
 		_write(notes.path_join("open.txt"), course_name)
@@ -103,6 +115,7 @@ func open_course(course_name: String, remember := true) -> void:
 
 ## Reads the course again. Empty if it can't be used.
 func read() -> Dictionary:
+	_turn += 1
 	var text := FileAccess.get_file_as_string(path())
 	var data := _understand(text)
 	if not data.is_empty():
@@ -168,6 +181,7 @@ static func as_text(data: Dictionary) -> String:
 
 
 func _write(where: String, text: String) -> bool:
+	_turn += 1
 	var file := FileAccess.open(where, FileAccess.WRITE)
 	if file == null:
 		return false
@@ -218,23 +232,60 @@ func read_pins() -> Array:
 
 func _process(delta: float) -> void:
 	_wait -= delta
-	if _wait > 0.0 or folder.is_empty():
+	if folder.is_empty():
 		return
-	_wait = LOOK_EVERY
-	_look_at_course()
-	_look_at_pins()
-	var times := _look_at_gadgets()
+	if _looking >= 0:
+		if not WorkerThreadPool.is_task_completed(_looking):
+			return
+		WorkerThreadPool.wait_for_task_completion(_looking)
+		_looking = -1
+		if _found.turn == _turn:
+			_compare(_found)
+	if _wait <= 0.0:
+		_wait = LOOK_EVERY
+		_looking = WorkerThreadPool.add_task(_look.bind(_turn, path(), notes.path_join("pins.json"), folder, _pack))
+
+
+func _exit_tree() -> void:
+	if _looking >= 0:
+		WorkerThreadPool.wait_for_task_completion(_looking)
+		_looking = -1
+
+
+## Runs on another thread, so it only reads files and leaves the rest to _compare().
+func _look(turn: int, course_file: String, pins_file: String, where: String, pack: String) -> void:
+	_found = {
+		"turn": turn, "course": _text_of(course_file), "pins": _text_of(pins_file),
+		"gadgets": _gadgets_in(where), "pack": 0 if pack.is_empty() else FileAccess.get_modified_time(pack)}
+
+
+## Reads a file only if it has changed since the last time.
+func _text_of(file: String) -> String:
+	var time := FileAccess.get_modified_time(file) if FileAccess.file_exists(file) else 0
+	var known: Dictionary = _known.get(file, {})
+	if known.get("time") != time or Time.get_unix_time_from_system() - time < FRESH:
+		known = {"time": time, "text": FileAccess.get_file_as_string(file) if time else ""}
+		_known[file] = known
+	return known.text
+
+
+func _compare(found: Dictionary) -> void:
+	_look_at_course(found.course)
+	if found.turn != _turn:
+		# Showing the course changed the files again. The next look has the rest.
+		return
+	_look_at_pins(found.pins)
+	var held: Dictionary = found.gadgets
 	# Wait until they look the same twice, so that none are still being copied.
-	if times != _gadget_times and times == _gadgets_seen:
-		_gadget_times = times
+	if held != _gadgets_held and held == _gadgets_seen:
+		_gadgets_held = held
 		gadgets_changed.emit()
-	_gadgets_seen = times
+	_gadgets_seen = held
 	if not _pack.is_empty():
-		_look_at_pack()
+		_look_at_pack(found.pack)
 
 
-func _look_at_course() -> void:
-	var text := FileAccess.get_file_as_string(path())
+func _look_at_course(text: String) -> void:
 	if text.is_empty() or text == _text:
 		_bad_text = ""
 		return
@@ -251,28 +302,26 @@ func _look_at_course() -> void:
 		_bad_text = text
 
 
-func _look_at_pins() -> void:
-	var text := FileAccess.get_file_as_string(notes.path_join("pins.json"))
+func _look_at_pins(text: String) -> void:
 	if text != _pins_text:
 		_pins_text = text
 		pins_changed.emit(read_pins())
 
 
-func _look_at_gadgets() -> Dictionary:
-	var times := {}
-	var where := folder.path_join("gadgets")
-	if DirAccess.dir_exists_absolute(where):
-		for file in DirAccess.get_files_at(where):
+func _gadgets_in(where: String) -> Dictionary:
+	var held := {}
+	var gadgets := where.path_join("gadgets")
+	if DirAccess.dir_exists_absolute(gadgets):
+		for file in DirAccess.get_files_at(gadgets):
 			if file.ends_with(".gd"):
-				times[file] = FileAccess.get_file_as_string(where.path_join(file)).hash()
-	for file in DirAccess.get_files_at(folder):
+				held[file] = _text_of(gadgets.path_join(file)).hash()
+	for file in DirAccess.get_files_at(where):
 		if file.ends_with(".ground"):
-			times[file] = FileAccess.get_file_as_string(folder.path_join(file)).hash()
-	return times
+			held[file] = _text_of(where.path_join(file)).hash()
+	return held
 
 
-func _look_at_pack() -> void:
-	var time := FileAccess.get_modified_time(_pack)
+func _look_at_pack(time: int) -> void:
 	if time == 0 or time == _pack_time:
 		return
 	# Give it a moment to finish copying.
