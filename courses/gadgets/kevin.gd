@@ -28,6 +28,10 @@ const HAND_HIGH := 0.8
 ## The stretched arm is drawn this much further in, so that its fingers, which are longer than
 ## the plain hand, leave the same gap to putt through.
 const ARM_BACK := 1.25
+## The middle of his collar on the model, sitting up and slumped, and where his neck meets his head.
+const COLLAR_UP := Vector3(0, 6.9, 8.05)
+const COLLAR_DOWN := Vector3(0, 4.3, 4.4)
+const NAPE := Vector3(0, -1.0, 0.9)
 const LIES := Vector3(0, 2.75, 0)
 const ROLL := 62.0
 ## Where his mouth is on the upright head.
@@ -56,6 +60,9 @@ var _awake := 0.0
 var _head := AnimatableBody3D.new()
 var _lips: Node3D
 var _back: Node3D
+var _shirt: MeshInstance3D
+var _neck: MeshInstance3D
+var _up := 0.0
 var _streaks: Array[MeshInstance3D] = []
 var _says: Label3D
 var _full: Array[Dictionary] = []
@@ -108,12 +115,9 @@ func _load_looks() -> void:
 	scene.free()
 
 
-## Shows a part of the model. False if there isn't one.
-func _show(parent: Node, part: String, at := Vector3.ZERO) -> bool:
-	if not _looks.has(part):
-		return false
-	Build.mesh(parent, _looks[part], at, null)
-	return true
+## Shows a part of the model. Null if there isn't one.
+func _show(parent: Node, part: String, at := Vector3.ZERO) -> MeshInstance3D:
+	return Build.mesh(parent, _looks[part], at, null) if _looks.has(part) else null
 
 
 func _ball(parent: Node, at: Vector3, radius: float, color: Color, stretch := Vector3.ONE) -> MeshInstance3D:
@@ -162,7 +166,15 @@ func _build_body() -> void:
 	_back = Node3D.new()
 	_back.position = Vector3(0, 2.0, 12.5)
 	add_child(_back)
-	if not _show(_back, "Back"):
+	_shirt = _show(_back, "Back")
+	if _shirt:
+		var tube := CylinderMesh.new()
+		tube.top_radius = 1.75
+		tube.bottom_radius = 2.0
+		tube.height = 1.0
+		_neck = Build.mesh(self, tube, Vector3.ZERO, _skin())
+		_join()
+	else:
 		_ball(_back, Vector3.ZERO, 8.0, SHIRT, Vector3(1.25, 0.85, 1))
 	var arms := StaticBody3D.new()
 	add_child(arms)
@@ -223,12 +235,34 @@ func _arm(body: Node, from: Vector3, to: Vector3, radius: float, plain: bool) ->
 	shown.quaternion = part.quaternion
 
 
+## The model's own skin, so that his neck matches.
+func _skin() -> Material:
+	var head: Mesh = _looks.get("Head")
+	for i in head.get_surface_count() if head else 0:
+		if head.surface_get_material(i).resource_name == "peach":
+			return head.surface_get_material(i)
+	return Build.material(SKIN)
+
+
+## Slumps his shoulders and runs his neck from his collar to his head.
+func _join() -> void:
+	if _neck == null:
+		return
+	_shirt.set_blend_shape_value(_shirt.find_blend_shape_by_name("Slump"), 1.0 - _up)
+	var collar := _back.transform * (COLLAR_DOWN.lerp(COLLAR_UP, _up) - Vector3(0, 2.0, 12.5))
+	var nape := _head.transform * NAPE
+	var along := nape - collar
+	_neck.transform = Transform3D(Basis(Quaternion(Vector3.UP, along.normalized())) * Basis.from_scale(Vector3(1, along.length(), 1)), (collar + nape) / 2.0)
+
+
 ## 0 is flat out, 1 is sitting up.
 func _lay(up: float) -> void:
 	var share := smoothstep(0.0, 1.0, up)
 	_head.transform = Transform3D(
 		Basis.from_euler(Vector3(0, 0, deg_to_rad(ROLL * (1.0 - share)))),
 		LIES.lerp(Vector3(0, 9.6, 6.5), share))
+	_up = share
+	_join()
 
 
 func _mouth() -> Vector3:
@@ -261,6 +295,7 @@ func _physics_process(delta: float) -> void:
 	_back.scale = Vector3.ONE * (1.0 + 0.09 * air)
 	_lips.scale = Vector3.ONE * (1.0 + 0.35 * absf(breath) + 0.7 * _cough)
 	_head.position = LIES + Vector3(0, 0.12 * air, -0.5 * _cough)
+	_join()
 	_draw_breath(breath)
 	if breath != 0.0:
 		_push(breath, delta)
