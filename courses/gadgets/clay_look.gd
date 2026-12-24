@@ -1,6 +1,6 @@
 extends Node3D
-## Makes a course of planets look like a film set made of clay: thumbprints all over, and
-## everything hanging on strings. It only changes how things look, never how they play.
+## Makes a course of planets look like a film set made of clay: thumbprints all
+## over, clay stars and a painted sky. It only changes how things look, never how they play.
 ##
 ## `planets` says what each planet is made of, by its id: "moon", "giant", "ice" or "grass".
 ## `props` is a list of models standing on them: `on` is the planet, `model` the name after
@@ -8,12 +8,11 @@ extends Node3D
 ## it looks, and `size`. A ball that runs into one squashes it, and isn't slowed down.
 ## `scatter` does the same for lots at once: `on`, `models`, `count`, `size` as [least, most],
 ## `clear`, directions with how far to stay away from each, and `lane`, how far from the
-## middle line. `stars` is how many hang around.
+## middle line. `stars` is how many float around.
 
 const KINDS := ["plain", "moon", "giant", "ice", "grass", "panel", "golf"]
 ## Clay models are filmed a dozen pictures a second.
 const FRAME := 1.0 / 12.0
-const STRING_LENGTH := 320.0
 const BLUE := Color("2b3a86")
 
 const SURFACE := """
@@ -143,25 +142,6 @@ void fragment() {
 }
 """
 
-const STRING := """
-shader_type spatial;
-render_mode unshaded, shadows_disabled;
-uniform float width = 0.03;
-varying float along;
-void vertex() {
-	vec3 middle = (MODEL_MATRIX * vec4(0.0, VERTEX.y, 0.0, 1.0)).xyz;
-	along = middle.y;
-	// Never thinner than a pixel or so, or it flickers.
-	float thick = max(width, distance(middle, CAMERA_POSITION_WORLD) * 0.0007);
-	VERTEX.xz = normalize(VERTEX.xz) * thick;
-}
-void fragment() {
-	float blur = clamp(fwidth(along) * 4.0, 0.0, 1.0);
-	float twist = mix(step(0.5, fract(along * 4.0)), 0.5, blur);
-	ALBEDO = mix(vec3(0.40, 0.39, 0.50), vec3(0.52, 0.50, 0.56), twist);
-}
-"""
-
 const SKY := """
 shader_type sky;
 uniform sampler2D clay : repeat_enable, filter_linear;
@@ -196,8 +176,6 @@ var _sky_before: Sky
 var _holders := {}
 var _props: Array[Dictionary] = []
 var _golfers: Array[Dictionary] = []
-## Strings that go along with something that moves.
-var _tied: Array[Dictionary] = []
 var _frame := 0.0
 var _time := 0.0
 var _dice := RandomNumberGenerator.new()
@@ -238,14 +216,11 @@ func _dress_all() -> void:
 	_backdrop()
 	for each in _course.find_children("*", "GeometryInstance3D", true, false):
 		_paint(each)
-	for id: String in _settings.get("planets", {}):
-		_hang_planet(id)
 	for prop: Dictionary in _settings.get("props", []):
 		_stand(prop)
 	for many: Dictionary in _settings.get("scatter", []):
 		_scatter(many)
-	_hang_loose_things()
-	_hang_stars(int(_settings.get("stars", 70)))
+	_add_stars(int(_settings.get("stars", 70)))
 
 
 func _on_added(node: Node) -> void:
@@ -383,71 +358,17 @@ func _backdrop() -> void:
 			ring.rotation_degrees = Vector3(18, 0, -14)
 			ring.scale.y = 0.12
 			ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_string(at + Vector3.UP * radius, 0.15)
 
 
-func _string_mesh() -> Mesh:
-	if not _models.has("string"):
-		var tube := CylinderMesh.new()
-		tube.top_radius = 1.0
-		tube.bottom_radius = 1.0
-		tube.height = STRING_LENGTH
-		tube.radial_segments = 5
-		tube.rings = 12
-		tube.cap_top = false
-		tube.cap_bottom = false
-		_models.string = tube
-	return _models.string
-
-
-func _string_look(width: float) -> ShaderMaterial:
-	if not _looks.has(["string", width]):
-		var look := ShaderMaterial.new()
-		look.shader = _shader(STRING)
-		look.set_shader_parameter("width", width)
-		_looks[["string", width]] = look
-	return _looks[["string", width]]
-
-
-## Goes straight up from a place, out of the picture.
-func _string(from: Vector3, width := 0.03) -> MeshInstance3D:
-	var made := Build.mesh(self, _string_mesh(), from + Vector3.UP * STRING_LENGTH / 2.0, _string_look(width))
-	made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return made
-
-
-## A planet hangs by its sides, so it can turn and nothing is in the way of the ball.
-func _hang_planet(id: String) -> void:
-	var planet := _planet(id)
-	if planet == null:
-		return
-	for side: float in [-1.0, 1.0]:
-		var at := planet.global_position + Vector3.RIGHT * side * (planet.radius + 0.35)
-		Build.mesh(self, Build.sphere_mesh(0.6, 16), at - Vector3.RIGHT * side * 0.3, _look("plain", Color("7a5cc0"), 2.0))
-		_string(at, 0.045)
-
-
-func _hang_loose_things() -> void:
-	for piece: Piece in _course.pieces.values():
-		match str(piece.data.get("file", "")):
-			"satellite.gd":
-				_string(piece.global_position, 0.05)
-			"asteroid_belt.gd":
-				for rock: Node3D in piece.find_children("*", "AnimatableBody3D", true, false):
-					_tied.append({"to": rock, "string": _string(rock.global_position)})
-
-
-func _hang_stars(count: int) -> void:
+func _add_stars(count: int) -> void:
 	var star := _model("star")
 	if star == null or count <= 0:
 		return
 	var middle := Piece.to_vector(_settings.get("middle"), Vector3.ZERO)
 	var stars := MultiMesh.new()
-	var strings := MultiMesh.new()
-	for many: MultiMesh in [stars, strings]:
-		many.transform_format = MultiMesh.TRANSFORM_3D
-		many.mesh = star if many == stars else _string_mesh()
-		many.instance_count = count
+	stars.transform_format = MultiMesh.TRANSFORM_3D
+	stars.mesh = star
+	stars.instance_count = count
 	for i in count:
 		var round_way := TAU * (i + _dice.randf_range(-0.4, 0.4)) / count * 7.0
 		var at := middle + Vector3(sin(round_way), 0, cos(round_way)) * _dice.randf_range(170.0, 290.0)
@@ -455,13 +376,11 @@ func _hang_stars(count: int) -> void:
 		var big := _dice.randf_range(2.2, 4.6)
 		var turn := Basis(Vector3.UP, round_way + _dice.randf_range(-0.5, 0.5)) * Basis(Vector3.BACK, _dice.randf_range(-0.25, 0.25))
 		stars.set_instance_transform(i, Transform3D(turn.scaled(Vector3.ONE * big), at))
-		strings.set_instance_transform(i, Transform3D(Basis(), at + Vector3.UP * (big * 0.9 + STRING_LENGTH / 2.0)))
-	for many: MultiMesh in [stars, strings]:
-		var shown := MultiMeshInstance3D.new()
-		shown.multimesh = many
-		shown.material_override = _look("plain", Color.WHITE, 1.2, 1.0, 0.55) if many == stars else _string_look(0.05)
-		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(shown)
+	var shown := MultiMeshInstance3D.new()
+	shown.multimesh = stars
+	shown.material_override = _look("plain", Color.WHITE, 1.2, 1.0, 0.55)
+	shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(shown)
 
 
 # --- Things standing on planets ---------------------------------------------
@@ -556,9 +475,6 @@ func _physics_process(delta: float) -> void:
 		var planet := _planet(id)
 		if planet:
 			_holders[id].global_transform = planet.global_transform
-	for tied in _tied:
-		if is_instance_valid(tied.to):
-			tied.string.global_position = tied.to.global_position + Vector3.UP * STRING_LENGTH / 2.0
 	_time += delta
 	_frame += delta
 	if _frame < FRAME:
