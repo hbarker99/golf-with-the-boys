@@ -58,7 +58,7 @@ Every piece has an `id`, a `type` and `at`: `[x, y, z]` of its middle unless it 
 | `cannon` | `turn` points it. `power` multiplies the slider setting |
 | `shuttle` | A moving platform: `size`, `travel` from where it starts, `period` in seconds there and back |
 | `blinker` | A platform that comes and goes: `size`, and in seconds `period`, `gone` (how long it is away) and `offset` |
-| `planet` | A round world that pulls balls towards it: `radius`, `pull` at the ground (12 if left out), and `air`, how much it slows a ball near the ground (0 if left out, 0.15 is thin). `sway`, `[x, y, z]`, is an axis to turn to and fro around, by `degrees` in all, with `period` in seconds there and back. `spin`, `[x, y, z]`, turns it for ever, in degrees a second around each axis. `cup`, `[x, y, z]`, puts the hole in it, in that direction from the middle |
+| `planet` | A round world that pulls balls towards it: `radius`, `pull` at the ground (12 if left out), `grab`, extra pull at the ground that fades out quickly further up (0 if left out), and `air`, how much it slows a ball near the ground (0 if left out, 0.15 is thin). `sway`, `[x, y, z]`, is an axis to turn to and fro around, by `degrees` in all, with `period` in seconds there and back. `spin`, `[x, y, z]`, turns it for ever, in degrees a second around each axis. `cup`, `[x, y, z]`, puts the hole in it, in that direction from the middle |
 | `gravity_pad` | `radius`. Turn it 180 around `x` to hang it from a ceiling |
 | `axe` | `at` is the pivot: `length`, `width`, `swing` in degrees, `period` |
 | `dragon` | Breathes fire every few seconds, and sometimes turns its head first. `at` is the mouth and `turn` points it: `reach`, `wide`, `every`, `push` |

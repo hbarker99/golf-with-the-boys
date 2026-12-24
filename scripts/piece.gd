@@ -204,6 +204,7 @@ func _planet() -> void:
 	var planet := Planet.new()
 	planet.radius = number("radius", 8.0)
 	planet.pull = number("pull", 12.0)
+	planet.grab = number("grab", 0.0)
 	planet.air = number("air", 0.0)
 	planet.sway = to_vector(data.get("sway"), Vector3.ZERO)
 	planet.degrees = number("degrees", 0.0)
