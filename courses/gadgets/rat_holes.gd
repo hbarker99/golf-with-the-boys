@@ -1,9 +1,9 @@
 extends Node3D
 ## Holes at the foot of a wall. A ball that goes into one is dragged through by the rats
 ## and pushed out somewhere else. `holes` is [x, y, z] for the floor in front of each,
-## and `exits` is [x, y, z, direction in degrees, speed]. Which goes where is shuffled
-## for every game, and stays the same during it. Balls go into the wall along the
-## holes' own `face`, a direction in degrees.
+## and `exits` is [x, y, z, direction in degrees, speed, chance]. All the holes are the
+## same: where a ball comes out is drawn every time, by the exits' chances. Balls go into
+## the wall along the holes' own `face`, a direction in degrees.
 
 const TRIP := 2.0
 
@@ -17,20 +17,14 @@ func setup(piece: Piece) -> void:
 	_course = piece.course
 	_exits = (piece.data.get("exits", []) as Array).duplicate()
 	_into = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(piece.number("face", 0.0)))
-	# Shuffled with the course's own dice.
-	for i in range(_exits.size() - 1, 0, -1):
-		var other := piece.course.dice.randi_range(0, i)
-		var kept: Variant = _exits[i]
-		_exits[i] = _exits[other]
-		_exits[other] = kept
 	var holes: Array = piece.data.get("holes", [])
 	var bones: RefCounted = piece.course.gadget("bones.gd").new()
-	for i in mini(holes.size(), _exits.size()):
-		var place := Transform3D(Basis(Vector3.UP, deg_to_rad(piece.number("face", 0.0))), Piece.to_vector(holes[i], Vector3.ZERO))
+	for hole: Array in holes:
+		var place := Transform3D(Basis(Vector3.UP, deg_to_rad(piece.number("face", 0.0))), Piece.to_vector(hole, Vector3.ZERO))
 		_hole(bones, place, true)
 		var area := Build.area(self, Vector3.ZERO, Build.box_shape(Vector3(1.5, 1.4, 0.7)))
 		area.transform = place * Transform3D(Basis(), Vector3(0, 0.7, 0.3))
-		area.body_entered.connect(_on_body_entered.bind(i))
+		area.body_entered.connect(_on_body_entered)
 	for exit: Array in _exits:
 		var place := Transform3D(Basis(Vector3.UP, deg_to_rad(exit[3])), Vector3(exit[0], exit[1], exit[2]))
 		# Seen from the front, which is the way balls come out.
@@ -48,7 +42,7 @@ func _hole(bones: RefCounted, place: Transform3D, eyes: bool) -> void:
 			bones.ball(made, Vector3(0.2 * side, 0.6, 0.08), 0.08, Color("ff4040"), "glow")
 
 
-func _on_body_entered(body: Node3D, which: int) -> void:
+func _on_body_entered(body: Node3D) -> void:
 	if not Hazards.is_ball(body):
 		return
 	# Not when it only rolls past along the wall.
@@ -58,9 +52,21 @@ func _on_body_entered(body: Node3D, which: int) -> void:
 	for each in _inside:
 		if each.ball == body:
 			return
-	_inside.append({"ball": body, "wait": TRIP, "to": which})
+	_inside.append({"ball": body, "wait": TRIP, "to": _draw()})
 	body.visible = false
 	(body as Ball).hold.call_deferred()
+
+
+func _draw() -> Array:
+	var total := 0.0
+	for exit: Array in _exits:
+		total += float(exit[5])
+	var left := randf() * total
+	for exit: Array in _exits:
+		left -= float(exit[5])
+		if left < 0.0:
+			return exit
+	return _exits[-1]
 
 
 func _physics_process(delta: float) -> void:
@@ -75,7 +81,7 @@ func _physics_process(delta: float) -> void:
 		if each.wait > 0.0:
 			continue
 		_inside.erase(each)
-		var exit: Array = _exits[each.to]
+		var exit: Array = each.to
 		var way := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(exit[3]))
 		ball.visible = true
 		ball.place(Vector3(exit[0], exit[1] + 0.3, exit[2]) + way * 0.9)

@@ -126,7 +126,7 @@
 		{"id":"gate-post-r-3","type":"box","at":[-15.6,24.484,-7.0],"size":[1.2,8.8,1.8],"color":"7d7594","locked":true},
 		{"id":"gate-top-3","type":"box","at":[-20.0,27.384,-7.0],"size":[7.6,3.0,1.8],"color":"7d7594","locked":true},
 		{"id":"gate-3","type":"script","at":[-20,20.884,-7],"file":"portcullis.gd","width":7.6,"period":6.5,"down":2.8,"offset":0.7},
-		{"id":"rat-holes","type":"script","at":[0,0,0],"file":"rat_holes.gd","face":0,"holes":[[-22.7,20,-25],[-17.3,20,-25]],"exits":[[47,16,-5,0,4],[-3.5,18.47,-25,180,3]]},
+		{"id":"rat-holes","type":"script","at":[0,0,0],"file":"rat_holes.gd","face":0,"holes":[[-22.7,20,-25],[-17.3,20,-25]],"exits":[[47,16,-5,0,4,0.3],[-25,20.48,-10,-90,3,0.7]]},
 		{"id":"vault-floor-1","type":"box","at":[29.5,15.3,-19.0],"size":[9,1.4,28],"color":"a59bb0","locked":true},
 		{"id":"vault-floor-2","type":"box","at":[52.25,15.3,-19.0],"size":[1.5,1.4,28],"color":"a59bb0","locked":true},
 		{"id":"vault-floor-3","type":"box","at":[42.75,15.3,-29.0],"size":[17.5,1.4,8],"color":"a59bb0","locked":true},
