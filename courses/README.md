@@ -106,7 +106,18 @@ func _physics_process(delta: float) -> void:
 
 If the code is broken, the game says so and carries on without it.
 
-### Ready for online
+### No freezes in the middle of a shot
+
+The first time a graphics card meets a kind of surface it stops to work out how to draw it. So the game draws everything on a course once behind the black screen before play starts, including what is hidden and the see-through version of every wall. A gadget that makes a new kind of material while you play, with a shader of its own, can hand it over early:
+
+```gdscript
+func looks_later() -> Array:
+	return [_splash_material]
+```
+
+Plain `StandardMaterial3D` colours, see-through or glowing, are already covered.
+
+## Ready for online
 
 Online, one computer will run the game and everyone else will see what it says. New
 gadgets should be ready for that:

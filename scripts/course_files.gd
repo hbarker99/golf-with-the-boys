@@ -113,6 +113,11 @@ func open_course(course_name: String, remember := true) -> void:
 	_text = ""
 
 
+## Something that changes whenever the course file or any gadget does.
+func print_of(course_name: String) -> String:
+	return "%x-%x" % [FileAccess.get_file_as_string(folder.path_join(course_name + ".json")).hash(), _gadgets_held.hash()]
+
+
 ## Reads the course again. Empty if it can't be used.
 func read() -> Dictionary:
 	_turn += 1

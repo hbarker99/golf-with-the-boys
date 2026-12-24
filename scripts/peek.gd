@@ -131,9 +131,14 @@ func _look_along(course: Course, from: Vector3, target: Vector3, found: Array) -
 			found.append(shown)
 
 
-func _crosses(shown: MeshInstance3D, from: Vector3, to: Vector3) -> bool:
-	if not _shapes.has(shown.mesh):
+## Works out the shape of a mesh, which takes a moment, before it is needed.
+func study(shown: MeshInstance3D) -> void:
+	if shown.mesh and not _shapes.has(shown.mesh):
 		_shapes[shown.mesh] = shown.mesh.generate_triangle_mesh()
+
+
+func _crosses(shown: MeshInstance3D, from: Vector3, to: Vector3) -> bool:
+	study(shown)
 	var shape: TriangleMesh = _shapes[shown.mesh]
 	if shape == null or is_zero_approx(shown.global_basis.determinant()):
 		return false

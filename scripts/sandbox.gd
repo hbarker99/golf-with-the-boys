@@ -25,6 +25,8 @@ const EXTRA_COLORS: Array[Color] = [
 ## Remembers where you were while the game restarts into a new version.
 const RESUME_PATH := "user://resume.json"
 const OPTIONS_PATH := "user://options.json"
+## Which holes this graphics card has already been through.
+const DRAWN_PATH := "user://drawn.json"
 ## How long you get to think on one hole, in seconds, added up over all your shots.
 const THINKING_TIME := 150.0
 ## The line that shows where you are aiming, in metres. A ball is 0.32 across.
@@ -78,6 +80,7 @@ var tour: Tour
 var ride: Ride
 var peek: Peek
 var cover: Cover
+var _drawn := {}
 var camera: ChaseCamera
 var hud: Hud
 var menu: MainMenu
@@ -145,8 +148,13 @@ func _ready() -> void:
 	tour.finished.connect(_end_tour)
 	peek = Peek.new()
 	add_child(peek)
+	var drawn: Variant = JSON.parse_string(FileAccess.get_file_as_string(DRAWN_PATH)) if FileAccess.file_exists(DRAWN_PATH) else null
+	if drawn is Dictionary:
+		_drawn = drawn
 	cover = Cover.new()
 	add_child(cover)
+	cover.warm = func() -> void: cover.warmup.start(self, course, ball.global_position, peek, _sun)
+	cover.drawn.connect(_remember_drawn)
 	ride = Ride.new()
 	add_child(ride)
 	hud = Hud.new()
@@ -319,6 +327,9 @@ func _apply_gravity() -> void:
 # --- Changes while you play ----------------------------------------------
 
 func _on_course_changed(data: Dictionary) -> void:
+	if game_round:
+		# Not in the middle of a hole. The next one reads the files again anyway.
+		return
 	if editor.holding():
 		# Don't pull the course out from under what is being carried. Putting it
 		# down reads the file again.
@@ -358,6 +369,8 @@ func catch_up() -> void:
 
 
 func _on_gadgets_changed() -> void:
+	if game_round:
+		return
 	course.refresh_gadgets()
 	_keep_ball_safe()
 	hud.toast("Gadgets updated.", 1.5)
@@ -463,8 +476,9 @@ func _end_tour() -> void:
 
 
 func rebuild_course() -> void:
-	# A ride has just stopped at the new tee, and carries straight on from there.
-	if not ride.active:
+	# A ride has just stopped at the new tee, and carries straight on from there. The
+	# first time that would mean a long wait halfway, so then there is a cut after all.
+	if not ride.active or not _is_drawn(files.current):
 		cover.drop()
 	_build_world()
 	_apply_gravity()
@@ -481,6 +495,7 @@ func start_round(options: Dictionary) -> void:
 	_drop_round()
 	round_options = options
 	_save_options()
+	await _draw_first(options.holes)
 	ball.queue_free()
 	_marker.visible = false
 	game_round = Round.new()
@@ -488,6 +503,46 @@ func start_round(options: Dictionary) -> void:
 	var playing := options.duplicate()
 	playing.names = (options.names as Array).slice(0, int(options.players))
 	game_round.begin(self, playing)
+
+
+## Gets every new hole of a round drawn once before it starts, so that nobody has to wait
+## between holes, and the rides can carry straight on.
+func _draw_first(holes: Array) -> void:
+	if not cover.can_draw():
+		return
+	var fresh := holes.filter(func(hole: String) -> bool: return not _is_drawn(hole))
+	if fresh.size() < 2:
+		return
+	var before := files.current
+	cover.keep = true
+	for i in fresh.size():
+		files.open_course(fresh[i], false)
+		cover.say("Hole %d of %d" % [i + 1, fresh.size()])
+		cover.drop()
+		_build_world()
+		await cover.drawn
+	cover.keep = false
+	files.open_course(before, false)
+
+
+## A hole counts as new again when the game or any of its files change.
+func _hole_key(hole: String) -> String:
+	return "%s %s %s %s" % [ProjectSettings.get_setting("application/config/version"), files.print_of(hole),
+		RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version()]
+
+
+func _is_drawn(hole: String) -> bool:
+	return not cover.can_draw() or _drawn.get(hole) == _hole_key(hole)
+
+
+func _remember_drawn() -> void:
+	var key := _hole_key(files.current)
+	if _drawn.get(files.current) == key:
+		return
+	_drawn[files.current] = key
+	var file := FileAccess.open(DRAWN_PATH, FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify(_drawn))
 
 
 ## Back to testing by yourself, without finishing.
@@ -988,6 +1043,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if cover.down():
+		return
 	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.4):
 		_using_pad = true
 	elif event is InputEventKey or event is InputEventMouseButton:
