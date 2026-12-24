@@ -21,11 +21,16 @@ const PATCH := """
 	if (!IN_SHADOW_PASS) {
 		vec3 peek_to = (VIEW_MATRIX * vec4(peek_ball, 1.0)).xyz;
 		vec3 peek_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-		float peek = 1.0 - smoothstep(0.35, 0.7, distance(VERTEX.xy / VERTEX.z, peek_to.xy / peek_to.z));
+		float peek_part = clamp(VERTEX.z / peek_to.z, 0.0, 1.0);
+		// Metres, so a wall right behind the camera goes completely, and one close
+		// to the ball only gets a window.
+		float peek_ball_size = max(2.6, -0.33 * peek_to.z);
+		float peek_size = mix(max(4.0, peek_ball_size), peek_ball_size, peek_part);
+		float peek = 1.0 - smoothstep(peek_size, peek_size * 1.7, distance(VERTEX.xy, peek_to.xy * peek_part));
 		peek *= smoothstep(0.4, 1.2, VERTEX.z - peek_to.z);
 		// Never the ground that the ball is on.
-		peek *= smoothstep(-0.1, 0.2, dot(peek_world - peek_ball, peek_up));
-		ALPHA *= 1.0 - 0.9 * peek * peek_amount;
+		peek *= smoothstep(-0.12, 0.08, dot(peek_world - peek_ball, peek_up));
+		ALPHA *= 1.0 - 0.93 * peek * peek_amount;
 	}
 """
 
@@ -99,18 +104,31 @@ func _in_the_way(course: Course, camera: Camera3D, at: Vector3, up: Vector3) -> 
 	var found := []
 	var from := camera.global_position
 	var across := camera.global_basis.x
-	var scenario := camera.get_world_3d().scenario
 	for target: Vector3 in [at, at + up * 0.7, at + (across + up * 0.3) * 0.8, at + (up * 0.3 - across) * 0.8]:
-		var way := target - from
-		if way.length() <= CLOSE * 2.0:
-			continue
-		var to := target - way.normalized() * CLOSE
-		for id in RenderingServer.instances_cull_ray(from, to, scenario):
-			var shown := instance_from_id(id) as MeshInstance3D
-			if shown and not shown in found and shown.mesh and shown.is_visible_in_tree() \
-					and course.is_ancestor_of(shown) and _crosses(shown, from, to):
-				found.append(shown)
+		_look_along(course, from, target, found)
+	if found.is_empty():
+		return found
+	# Its neighbours have to go as well, or you'd be looking at those.
+	for i in 12:
+		var turn := TAU * i / 12.0
+		var side := across * cos(turn)
+		var high := camera.global_basis.y * sin(turn)
+		for wide: float in [2.0, 4.0]:
+			_look_along(course, from + (side + high) * wide, at + side * wide * 0.5 + up * maxf(0.3, sin(turn) * wide * 0.5), found)
 	return found
+
+
+## Adds every mesh between two places to the list.
+func _look_along(course: Course, from: Vector3, target: Vector3, found: Array) -> void:
+	var way := target - from
+	if way.length() <= CLOSE * 2.0:
+		return
+	var to := target - way.normalized() * CLOSE
+	for id in RenderingServer.instances_cull_ray(from, to, course.get_world_3d().scenario):
+		var shown := instance_from_id(id) as MeshInstance3D
+		if shown and not shown in found and shown.mesh and shown.is_visible_in_tree() \
+				and course.is_ancestor_of(shown) and _crosses(shown, from, to):
+			found.append(shown)
 
 
 func _crosses(shown: MeshInstance3D, from: Vector3, to: Vector3) -> bool:
