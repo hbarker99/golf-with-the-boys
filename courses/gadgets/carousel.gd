@@ -42,7 +42,7 @@ func setup(piece: Piece) -> void:
 	for i in 8:
 		var stripe := Build.mesh(_floor, Build.box_mesh(Vector3(_radius - DRUM - 0.5, 0.02, 0.22)), Vector3.ZERO, Build.material(PINK))
 		var turn := TAU * (i + 0.5) / 8.0
-		stripe.position = Vector3(cos(turn), 0, sin(turn)) * (_radius + DRUM - 0.3) / 2.0 + Vector3.UP * 0.011
+		stripe.position = Vector3(cos(turn), 0, sin(turn)) * (_radius + DRUM - 0.3) / 2.0 + Vector3.UP * 0.018
 		stripe.rotation.y = -turn
 	_disc(DRUM, DRUM_HIGH, DRUM_HIGH / 2.0, Color("d9574a"))
 	Build.mesh(_floor, Build.cylinder_mesh(DRUM + 0.1, 0.12), Vector3.UP * DRUM_HIGH, Build.material(GOLD))
@@ -133,8 +133,9 @@ func _fence(from: float, to: float) -> void:
 		var middle := (points[0] + points[1] + points[2] + points[3]) / 4.0
 		var turn := (a + b) / 2.0
 		var long := (points[3] - points[2]).length()
-		var size := Vector3(FENCE_WIDE, FENCE_HIGH + THICK, long)
-		var at := Vector3(middle.x, (FENCE_HIGH - THICK) / 2.0, middle.y)
+		# Stops just short of the bottom of the floor, or the two flicker from below.
+		var size := Vector3(FENCE_WIDE, FENCE_HIGH + THICK - 0.03, long)
+		var at := Vector3(middle.x, (FENCE_HIGH - THICK + 0.03) / 2.0, middle.y)
 		var rail := Build.mesh(body, Build.box_mesh(size), at, Build.material(PINK))
 		rail.rotation.y = -turn
 		if _solid:
