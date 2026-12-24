@@ -29,7 +29,15 @@ varying vec3 world;
 float hash1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
 
+// How much of a pattern to draw, from 1 when it is close to 0 when its bits are
+// smaller than a pixel. Without this, anything far away flickers as you move.
+float clear_at(float size, float pixel) { return 1.0 - smoothstep(0.35 * size, size, pixel); }
+
 void vertex() {
+	if (kind == 12) {
+		// Tufts are too thin to draw far away, so they shrink into the ground.
+		VERTEX *= 1.0 - smoothstep(35.0, 60.0, distance(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz));
+	}
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	place = local ? VERTEX : world;
 	way = local ? NORMAL : normalize(mat3(MODEL_MATRIX) * NORMAL);
@@ -60,14 +68,14 @@ vec2 cobble(vec2 p) {
 	return vec2(next - near, hash1(mine + 3.0));
 }
 
-vec3 paving(vec2 p, vec3 color) {
+vec3 paving(vec2 p, vec3 color, float pixel) {
 	vec2 c = cobble(p / 1.7);
-	float speck = hash1(floor(p * texels));
+	float speck = mix(0.5, hash1(floor(p * texels)), clear_at(0.11, pixel));
 	vec3 made = color * (0.82 + 0.28 * c.y) * (0.92 + 0.12 * speck);
-	return made * (c.x < 0.07 ? 0.3 : (c.x < 0.15 ? 0.78 : 1.0));
+	return made * mix(0.85, c.x < 0.07 ? 0.3 : (c.x < 0.15 ? 0.78 : 1.0), clear_at(0.45, pixel));
 }
 
-vec3 bricks(vec2 p, vec3 color, float speck) {
+vec3 bricks(vec2 p, vec3 color, float speck, float pixel) {
 	vec2 size = vec2(2.0, 1.0);
 	vec2 q = p / size;
 	q.x += 0.5 * mod(floor(q.y), 2.0) + 0.15 * hash1(vec2(floor(q.y), 1.0));
@@ -75,10 +83,11 @@ vec3 bricks(vec2 p, vec3 color, float speck) {
 	float tint = hash1(floor(q));
 	vec3 made = color * (0.78 + 0.36 * tint) * (0.9 + 0.16 * speck);
 	made = mix(made, made * vec3(1.12, 0.94, 0.98), step(0.7, tint));
-	if (f.x < 0.12 || f.y < 0.12) { return color * 0.36; }
-	if (f.y > 0.86) { return made * 1.2; }
-	if (f.y < 0.24 || f.x > 1.88) { return made * 0.76; }
-	return made;
+	vec3 plain = made * 0.88;
+	if (f.x < 0.12 || f.y < 0.12) { made = color * 0.36; }
+	else if (f.y > 0.86) { made *= 1.2; }
+	else if (f.y < 0.24 || f.x > 1.88) { made *= 0.76; }
+	return mix(plain, made, clear_at(0.4, pixel));
 }
 
 vec3 rough(vec2 p, vec3 color, float speck) {
@@ -87,32 +96,35 @@ vec3 rough(vec2 p, vec3 color, float speck) {
 	return color * (0.74 + 0.2 * big + 0.2 * mid + 0.2 * speck);
 }
 
-vec3 turf(vec2 p, vec3 color) {
+vec3 turf(vec2 p, vec3 color, float pixel) {
 	float blade = hash1(floor(p * vec2(texels * 0.55, texels * 0.2)));
-	float patch = hash1(floor(p * 0.35)) * 0.5 + hash1(floor(p * 1.1)) * 0.5;
-	vec3 made = color * (0.72 + 0.36 * blade + 0.22 * patch);
-	return mix(made, made * vec3(1.35, 1.12, 0.6), step(0.86, blade) * 0.7);
+	float fine = clear_at(0.25, pixel);
+	float patch = hash1(floor(p * 0.35)) * 0.5 + mix(0.5, hash1(floor(p * 1.1)), clear_at(0.9, pixel)) * 0.5;
+	vec3 made = color * (0.72 + 0.36 * mix(0.5, blade, fine) + 0.22 * patch);
+	return mix(made, made * vec3(1.35, 1.12, 0.6), mix(0.14, step(0.86, blade), fine) * 0.7);
 }
 
 void fragment() {
 	vec3 n = abs(way);
+	// How many metres of this surface one pixel covers.
+	float pixel = length(fwidth(place));
 	vec3 at = floor(place * texels + 0.001) / texels;
 	bool top = n.y > 0.6;
 	vec2 p = top ? at.xz : (n.x > n.z ? at.zy : at.xy);
 	if (tube > 0.0 && !top) {
 		p = vec2(floor(atan(place.x, place.z) * tube * texels) / texels, at.y);
 	}
-	float speck = hash1(floor(p * texels + 0.5));
+	float speck = mix(0.5, hash1(floor(p * texels + 0.5)), clear_at(1.0 / texels, pixel));
 	vec3 color = base.rgb;
 	vec3 made = color * (0.88 + 0.2 * speck);
 	vec3 shine = vec3(0.0);
 	if (kind == 1) {
 		vec3 paint = COLOR.rgb;
-		if (paint.g > paint.r * 1.4) { made = turf(p, paint * 1.15); }
+		if (paint.g > paint.r * 1.4) { made = turf(p, paint * 1.15, pixel); }
 		else if (paint.g < paint.r * 0.62) { made = rough(p, paint * 1.25, speck); }
-		else { made = paving(p, paint * 0.92); }
+		else { made = paving(p, paint * 0.92, pixel); }
 	} else if (kind == 2) {
-		made = top ? paving(p, color) : bricks(p, color, speck);
+		made = top ? paving(p, color, pixel) : bricks(p, color, speck, pixel);
 	} else if (kind == 3) {
 		vec2 q = p / vec2(1.3, 1.1);
 		q.x += 0.5 * mod(floor(q.y), 2.0);
@@ -165,7 +177,8 @@ void fragment() {
 		// Bone, or whatever else, tinted by the colours painted on the model.
 		made = color * COLOR.rgb * (0.86 + 0.2 * speck);
 	} else if (kind == 16) {
-		made = color * (0.5 + 0.12 * hash1(floor(p * 4.0))) * (mod(floor((at.x + at.z) / 3.0), 2.0) < 0.5 ? 0.8 : 1.0);
+		made = color * (0.5 + 0.12 * mix(0.5, hash1(floor(p * 4.0)), clear_at(0.25, pixel)))
+			* mix(0.9, mod(floor((at.x + at.z) / 3.0), 2.0) < 0.5 ? 0.8 : 1.0, clear_at(2.0, pixel));
 	}
 	// Whatever is close to the lava sea catches its light.
 	float heat = clamp((3.5 - world.y) / 9.0, 0.0, 1.0);
@@ -333,6 +346,9 @@ func _paint(what: Variant) -> void:
 	var moves: bool = tube > 0.0 or (piece != null and (
 		piece.data.get("type") in MOVING or piece.rotation != Vector3.ZERO))
 	var look: ShaderMaterial = _look(kind, color, moves, tube)
+	if kind in ["glow", "flow"]:
+		# Flames and sparks give light. Their shadows made the grass flicker.
+		shape.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if shape is CSGPrimitive3D:
 		shape.set("material", look)
 	else:
