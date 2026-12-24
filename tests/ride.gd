@@ -41,7 +41,7 @@ func _ready() -> void:
 	DirAccess.remove_absolute(Sandbox.OPTIONS_PATH)
 	_save(folder.path_join("gadgets/boat.gd"), BOAT)
 	_course(folder, "one", "two")
-	_course(folder, "two", "three")
+	_course(folder, "two", "three", 60)
 	_course(folder, "three", "")
 	_save(folder.path_join("../notes/open.txt"), "one")
 	Tuning.reset()
@@ -56,13 +56,14 @@ func _ready() -> void:
 	get_tree().quit(1 if failed else 0)
 
 
-func _course(folder: String, title: String, to: String) -> void:
+func _course(folder: String, title: String, to: String, x := 0) -> void:
 	_save(folder.path_join(title + ".json"), JSON.stringify({
 		"name": "Hole " + title, "lost_below": -8, "clubs": ["putter"],
-		"spots": [["Tee", [0, 0.3, 0], 0]],
+		"area": [x - 20, -30, 40, 60],
+		"spots": [["Tee", [x, 0.3, 0], 0]],
 		"pieces": [
-			{"id": "floor", "type": "box", "at": [0, -1, 5], "size": [30, 2, 30], "color": "8d9490"},
-			{"id": "green", "type": "green", "at": [0, -0.5, -14], "size": [30, 0.5, 8], "cup": [0, 0]},
+			{"id": "floor", "type": "box", "at": [x, -1, 5], "size": [30, 2, 30], "color": "8d9490"},
+			{"id": "green", "type": "green", "at": [x, -0.5, -14], "size": [30, 0.5, 8], "cup": [0, 0]},
 			{"id": "boat", "type": "script", "at": [0, 0, 0], "file": "boat.gd", "to": to}]}))
 
 
@@ -112,6 +113,7 @@ func _in_a_round() -> void:
 	_check("then it leaves", game.ride.active and game.game_round.hole == 0)
 	await _until(func() -> bool: return not game.ride.active, 6.0)
 	_check("to the next hole, without a tour", game.game_round.hole == 1 and game.state == Sandbox.State.PASSING and not game.tour.active and game.hud.visible)
+	_check("nobody is told they fell off", not "dumped" in game.hud._toast.text, game.hud._toast.text)
 	await _all_in()
 	await _key(KEY_SPACE)
 	_check("leaving again", game.ride.active)

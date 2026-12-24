@@ -133,6 +133,8 @@ func _new_ball(player: Player) -> void:
 	var made := Ball.new()
 	made.color = player.color
 	game.add_child(made)
+	# Not in the middle of the world, which can be off the course.
+	made.global_position = game.course.spot(0).at
 	made.hold()
 	made.impacted.connect(func(strength: float) -> void:
 		if game.ball == made:
