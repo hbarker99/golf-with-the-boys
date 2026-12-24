@@ -15,6 +15,7 @@
 	"pieces": [
 		{"id": "look", "type": "script", "at": [0, 0, 0], "file": "ps1_look.gd", "fog": 0.0013, "locked": true},
 		{"id": "graveyard", "type": "script", "at": [0, 0, 0], "file": "graveyard.gd", "locked": true},
+		{"id": "castle-drop", "type": "script", "at": [0, 0, 0], "file": "castle_drop.gd", "to": "castle-dungeon", "above": [-20, 57, 34.6], "tee": [-20, 40, 34.5], "locked": true},
 		{"id": "ground", "type": "ground", "at": [-111, 0, -144.0], "file": "dungeon.ground", "locked": true},
 		{"id": "lava-sea", "type": "lava", "at": [-40, 0, -150], "size": [1100, 0, 1100], "locked": true},
 		{"id": "lava-stream", "type": "lava", "at": [20.0, 2.9, -23.0], "size": [24, 0, 20], "locked": true},
