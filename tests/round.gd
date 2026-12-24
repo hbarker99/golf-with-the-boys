@@ -7,6 +7,25 @@ const CUP := Vector3(0, 0, -14)
 
 ## Who had each go on the hole, by number.
 var turns: Array[int] = []
+## What the game told the menus, and what it asked the score screen to do.
+var records: Array[Dictionary] = []
+var finals: Array[Dictionary] = []
+var dressed: Array[Ball] = []
+var cheers: Array[Dictionary] = []
+
+
+class Scores:
+	extends Node
+	var calls: Array[String] = []
+
+	func show_hole(_record: Dictionary) -> void:
+		calls.append("hole")
+
+	func show_final(_record: Dictionary) -> void:
+		calls.append("final")
+
+	func close() -> void:
+		calls.append("close")
 
 
 func _ready() -> void:
@@ -37,6 +56,10 @@ func _ready() -> void:
 	game = load("res://scenes/sandbox.tscn").instantiate()
 	add_child(game)
 	game.tour.on = false
+	game.hole_finished.connect(func(record: Dictionary) -> void: records.append(record))
+	game.round_finished.connect(func(record: Dictionary) -> void: finals.append(record))
+	game.ball_made.connect(func(ball: Ball) -> void: dressed.append(ball))
+	game.ball_holed.connect(func(look: Dictionary, _at: Vector3, _up: Vector3) -> void: cheers.append(look))
 	await _ticks(60)
 	seed(5)
 	await _setting_up()
@@ -44,7 +67,9 @@ func _ready() -> void:
 	await _balls()
 	await _clock()
 	await _to_the_end()
+	await _records()
 	await _leaving()
+	await _alone()
 	DirAccess.remove_absolute(Sandbox.OPTIONS_PATH)
 	print("FAILED: %d" % failed if failed else "ALL PASSED")
 	get_tree().quit(1 if failed else 0)
@@ -178,6 +203,42 @@ func _to_the_end() -> void:
 	await _press(JOY_BUTTON_A)
 	await _ticks(10)
 	_check("then back to the menu and to testing", game.menu.active and game.game_round == null and game.files.current == "sandbox", game.files.current)
+
+
+func _records() -> void:
+	_check("every hole is reported once, and the round once", records.size() == 2 and finals.size() == 1, [records.size(), finals.size()])
+	var last: Dictionary = finals[0]
+	var best: Dictionary = last.players[0]
+	_check("with who won, on what", last.course == "second" and last.hole == 2 and last.holes == 2 and best.place == 1 and best.scores.size() == 2, last)
+	_check("and it survives being saved", JSON.parse_string(JSON.stringify(last)).players[0].name == best.name)
+	_check("somebody too slow is marked", records[0].players.any(func(each: Dictionary) -> bool: return each.too_slow and each.shots == 16))
+	_check("a ball that times out gets no celebration", cheers.size() == 5, cheers.size())
+
+
+## One player, dressed up, with another screen for the scores.
+func _alone() -> void:
+	records.clear()
+	dressed.clear()
+	cheers.clear()
+	var screen := Scores.new()
+	add_child(screen)
+	game.score_screen = screen
+	var look := {"color": "ff0000", "hat": "cone"}
+	game.start_round({"names": ["Solo"], "players": 1, "holes": ["first", "second"], "looks": [look], "clock": false})
+	await _until(func() -> bool: return game.state in [Sandbox.State.PASSING, Sandbox.State.AIMING], 3.0)
+	var mine := game.game_round.players[0]
+	_check("a ball comes with its look", mine.ball in dressed and mine.ball.look == look and mine.color == Color.RED and mine.ball.visual() != null)
+	await _play_hole()
+	_check("the other screen shows the scores", screen.calls.back() == "hole" and not game.hud._board.visible, screen.calls)
+	_check("and the look comes along when it goes in", cheers == [look], cheers)
+	await _press(JOY_BUTTON_A)
+	_check("A still moves on", screen.calls.back() == "close" and game.game_round.hole == 1, screen.calls)
+	await _play_hole()
+	_check("to the last page", screen.calls.back() == "final", screen.calls)
+	await _press(JOY_BUTTON_A)
+	await _ticks(10)
+	_check("which closes too", screen.calls.back() == "close" and game.menu.active, screen.calls)
+	game.score_screen = null
 
 
 func _leaving() -> void:

@@ -22,6 +22,8 @@ const TEE_GAP := 0.7
 class Player:
 	var name := ""
 	var color := Color.WHITE
+	## What the ball wears. Only for looks. See Ball.look.
+	var look := {}
 	var ball: Ball
 	var tag: Label3D
 	var shots := 0
@@ -66,7 +68,8 @@ var _last_page := false
 
 
 ## `options` has the names, one per player, the holes as course files, and whether
-## there is a clock and balls bump into each other.
+## there is a clock and balls bump into each other. `looks` can have one dictionary
+## per player, for how the ball looks. Its "color" is used for the name as well.
 func begin(on: Sandbox, options: Dictionary) -> void:
 	game = on
 	clock = options.get("clock", true)
@@ -76,7 +79,10 @@ func begin(on: Sandbox, options: Dictionary) -> void:
 	for i in (options.names as Array).size():
 		var player := Player.new()
 		player.name = options.names[i]
-		player.color = COLORS[i]
+		var looks: Array = options.get("looks", [])
+		if i < looks.size():
+			player.look = looks[i]
+		player.color = Color(player.look.get("color", COLORS[i]))
 		players.append(player)
 	next_hole()
 
@@ -101,7 +107,7 @@ func next_hole() -> void:
 	if hole >= holes.size():
 		_results()
 		return
-	game.hud.hide_board()
+	hide_board()
 	game.files.open_course(holes[hole], false)
 	game.rebuild_course()
 	live = false
@@ -132,6 +138,7 @@ func next_hole() -> void:
 func _new_ball(player: Player) -> void:
 	var made := Ball.new()
 	made.color = player.color
+	made.look = player.look
 	game.add_child(made)
 	# Not in the middle of the world, which can be off the course.
 	made.global_position = game.course.spot(0).at
@@ -149,6 +156,7 @@ func _new_ball(player: Player) -> void:
 	# The same size however far away the ball is.
 	player.tag.fixed_size = true
 	player.tag.pixel_size = 0.0007
+	game.ball_made.emit(made)
 
 
 ## Lines the balls up around the tee, with whoever goes first at the front.
@@ -231,6 +239,7 @@ func holed(which: Ball) -> void:
 	var mine := player == current()
 	if mine:
 		player.shots = game.shots
+	game.ball_holed.emit(player.look, which.global_position, which.up)
 	_finish(player)
 	game.sounds.play("holed", 0.9)
 	game._rumble(0.6, 0.5)
@@ -401,15 +410,45 @@ func _board_colors() -> Array[Color]:
 	return colors
 
 
+## The hole that was just played, as plain data to save, send or show. Best first.
+## `place` is shared by everyone on the same total, and counts from 1.
+func record() -> Dictionary:
+	var order := standings()
+	var all: Array[Dictionary] = []
+	for player in order:
+		var place := 1
+		for other in order:
+			if other.total() < player.total():
+				place += 1
+		all.append({
+			"player": players.find(player), "name": player.name, "color": player.color.to_html(false),
+			"shots": player.scores[-1], "too_slow": player.too_slow, "scores": player.scores.duplicate(),
+			"total": player.total(), "smashed": player.smashed, "place": place})
+	return {
+		"course": holes[hole], "title": game.files.title(holes[hole]),
+		"hole": hole + 1, "holes": holes.size(), "players": all}
+
+
+func hide_board() -> void:
+	game.hud.hide_board()
+	if game.score_screen:
+		game.score_screen.close()
+
+
 func _scoreboard() -> void:
 	game.state = Sandbox.State.BOARD
 	_last_page = false
+	var record_now := record()
+	game.hole_finished.emit(record_now)
 	if hole == holes.size() - 1:
 		var ride := _ride()
 		if ride:
 			game.set_off(ride, "", "", _off_home)
 		else:
 			_results()
+		return
+	if game.score_screen:
+		game.score_screen.show_hole(record_now)
 		return
 	game.hud.show_board("Hole %d of %d" % [hole + 1, holes.size()], _table(), _board_colors(), "")
 
@@ -428,6 +467,11 @@ func _off_home() -> void:
 func _results() -> void:
 	game.state = Sandbox.State.BOARD
 	_last_page = true
+	var record_now := record()
+	game.round_finished.emit(record_now)
+	if game.score_screen:
+		game.score_screen.show_final(record_now)
+		return
 	game.hud.show_board("Final scores", _table(), _board_colors(), Verdicts.write(standings()))
 
 
@@ -438,6 +482,7 @@ func carry_on() -> void:
 		return
 	var ride := _ride()
 	if ride:
+		hide_board()
 		var next := "Hole %d of %d" % [hole + 2, holes.size()]
 		game.set_off(ride, game.files.title(holes[hole + 1]), next, next_hole)
 	else:

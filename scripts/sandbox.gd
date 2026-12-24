@@ -2,6 +2,14 @@ class_name Sandbox
 extends Node3D
 ## Runs the sandbox: aiming, hitting, following the ball and moving it about.
 
+## For the menus, coins and looks, which hang off the game without changing it. A
+## record is what Round.record() makes.
+signal hole_finished(record: Dictionary)
+signal round_finished(record: Dictionary)
+## A player's ball is on the course, and can be dressed up as its `look` says.
+signal ball_made(ball: Ball)
+signal ball_holed(look: Dictionary, at: Vector3, up: Vector3)
+
 ## The last three are only for a round: passing the controller on, watching where
 ## everything ends up, and looking at the scores.
 enum State { AIMING, ROLLING, PLACING, HOLED, PASSING, WATCHING, BOARD }
@@ -73,6 +81,11 @@ var cover: Cover
 var camera: ChaseCamera
 var hud: Hud
 var menu: MainMenu
+## Shows the scores in place of the plain table, once something is put here. Needs
+## show_hole(record), show_final(record) and close(). The game still handles A.
+var score_screen: Node
+## How the ball looks when there is no round.
+var practice_look := {}
 ## The game itself opens on the menu. Tests go straight to the course.
 @export var start_in_menu := false
 var sounds: Sounds
@@ -270,7 +283,9 @@ func _practice_ball() -> void:
 func _new_ball(color: Color) -> Ball:
 	var made := Ball.new()
 	made.color = color
+	made.look = practice_look
 	add_child(made)
+	ball_made.emit(made)
 	return made
 
 
@@ -475,7 +490,7 @@ func start_round(options: Dictionary) -> void:
 func _drop_round() -> void:
 	if game_round == null:
 		return
-	hud.hide_board()
+	game_round.hide_board()
 	hud.set_players([])
 	game_round.clear()
 	remove_child(game_round)
@@ -763,6 +778,7 @@ func _on_holed(which: Ball) -> void:
 	if state == State.HOLED or state == State.PLACING:
 		return
 	state = State.HOLED
+	ball_holed.emit(which.look, which.global_position, which.up)
 	sounds.play("holed", 0.9)
 	_rumble(0.6, 0.5)
 	var line := "In, for %d." % shots

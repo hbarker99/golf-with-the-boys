@@ -45,6 +45,8 @@ var rest_speed := 0.0
 var held := false
 var wet := false
 var color := Color.WHITE
+## What its owner picked for it: pattern, trail, hat and so on. Never changes how it plays.
+var look := {}
 
 var _still_for := 0.0
 var _last_velocity := Vector3.ZERO
@@ -101,6 +103,11 @@ func _ready() -> void:
 
 	Tuning.changed.connect(_apply_tuning)
 	_apply_tuning()
+
+
+## The part you see, which turns with the ball. Hang anything that is only for looks on it.
+func visual() -> Node3D:
+	return _visual
 
 
 func _apply_tuning() -> void:
