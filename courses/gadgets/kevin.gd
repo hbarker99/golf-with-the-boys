@@ -89,8 +89,11 @@ func setup(piece: Piece) -> void:
 	_load_looks()
 	_build_head()
 	_build_body()
+	var puff := SurfaceTool.new()
+	puff.append_from(Build.sphere_mesh(1.0, 10), 0, Transform3D(Basis.from_scale(Vector3(0.13, 0.13, 1.4)), Vector3.ZERO))
+	var puff_mesh := puff.commit()
 	for i in STREAKS:
-		_streaks.append(Build.mesh(self, Build.box_mesh(Vector3(0.2, 0.2, 2.6)), Vector3.ZERO, Build.material(Color(1, 1, 1, 0.7))))
+		_streaks.append(Build.mesh(self, puff_mesh, Vector3.ZERO, Build.material(Color(1, 1, 1, 0.7))))
 	_says = Build.label(self, Vector3(0, 14.6, 0), "I agree.", 190)
 	_says.visible = false
 	for each: AudioStreamPlayer3D in [_snore, _whistle]:
