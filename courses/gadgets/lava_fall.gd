@@ -31,7 +31,7 @@ func setup(piece: Piece) -> void:
 	_sheet = Node3D.new()
 	_sheet.position.y = size.y
 	add_child(_sheet)
-	bones.box(_sheet, Vector3(0, -size.y / 2.0, 0), Vector3(size.x, size.y, size.z * 0.6), Color.WHITE, "flow")
+	bones.box(_sheet, Vector3(0, -size.y / 2.0, 0), Vector3(size.x, size.y, size.z * 0.6), Color.WHITE, "streaks")
 	for i in 9:
 		var drip: Node3D = bones.ball(self, Vector3.ZERO, 0.22, Color("ffb040"), "glow", Vector3(1, 1.8, 1))
 		drip.position.x = (i - 4) * size.x / 9.5

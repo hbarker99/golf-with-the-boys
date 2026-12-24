@@ -8,7 +8,7 @@ extends Node3D
 ## haze is and `fog_color` its colour, `stars` how many stars there are in the sky.
 
 const KINDS := ["plain", "ground", "stone", "roof", "wood", "bone", "rock", "scales", "metal",
-	"mushroom", "wool", "flow", "tuft", "glow", "cloth", "painted", "mown"]
+	"mushroom", "wool", "flow", "tuft", "glow", "cloth", "painted", "mown", "basalt", "streaks"]
 ## Things that move carry their texture with them.
 const MOVING := ["axe", "drawbridge", "crate", "barrel", "crystal", "sheep", "falling", "dragon",
 	"whirlwind", "mushroom", "lever", "script", "rib"]
@@ -25,6 +25,7 @@ uniform vec2 grid = vec2(320.0, 180.0);
 varying vec3 place;
 varying vec3 way;
 varying vec3 world;
+varying float own;
 
 float hash1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -41,6 +42,14 @@ void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	place = local ? VERTEX : world;
 	way = local ? NORMAL : normalize(mat3(MODEL_MATRIX) * NORMAL);
+	if (kind == 17) {
+		// Columns are drawn many at a time. Each has its own shade in the red of its
+		// colours, and is cracked in different places. Its UV is in metres, round it and
+		// up it, and there is green on its top.
+		own = COLOR.r;
+		place = vec3(UV, 0.0);
+		way = vec3(0.0, COLOR.g, 1.0);
+	}
 	if (kind == 14) {
 		VERTEX.z += sin(TIME * 5.0 + VERTEX.x * 2.5 + world.x) * 0.22 * clamp(abs(VERTEX.x), 0.0, 2.0);
 	}
@@ -114,6 +123,7 @@ void fragment() {
 	if (tube > 0.0 && !top) {
 		p = vec2(floor(atan(place.x, place.z) * tube * texels) / texels, at.y);
 	}
+	if (kind == 17) { p = at.xy; }
 	float speck = mix(0.5, hash1(floor(p * texels + 0.5)), clear_at(1.0 / texels, pixel));
 	vec3 color = base.rgb;
 	vec3 made = color * (0.88 + 0.2 * speck);
@@ -179,6 +189,18 @@ void fragment() {
 	} else if (kind == 16) {
 		made = color * (0.5 + 0.12 * mix(0.5, hash1(floor(p * 4.0)), clear_at(0.25, pixel)))
 			* mix(0.9, mod(floor((at.x + at.z) / 3.0), 2.0) < 0.5 ? 0.8 : 1.0, clear_at(2.0, pixel));
+	} else if (kind == 17) {
+		// Columns of volcanic rock, cracked across every couple of metres.
+		made = rough(p, color, speck) * (0.65 + 0.55 * own);
+		if (!top) { made *= mix(1.0, fract(p.y / 2.6 + own * 7.0) < 0.05 ? 0.4 : 1.0, clear_at(0.3, pixel)); }
+		else { made *= 1.2; }
+	} else if (kind == 18) {
+		// Lava falling fast: long streaks, each going at its own speed.
+		float lane = floor((top ? place.z : p.x) * 3.0);
+		float fall = world.y / 5.0 + TIME * (1.6 + 0.9 * hash1(vec2(lane, 2.0))) + hash1(vec2(lane, 1.0)) * 9.0;
+		float heat_ = mix(hash1(vec2(lane, floor(fall))), hash1(vec2(floor(lane / 3.0), floor(fall * 0.5))), 0.4);
+		made = vec3(0.0);
+		shine = heat_ > 0.72 ? vec3(1.0, 0.85, 0.42) : (heat_ > 0.42 ? vec3(1.0, 0.42, 0.08) : vec3(0.8, 0.15, 0.03));
 	}
 	// Whatever is close to the lava sea catches its light.
 	float heat = clamp((3.5 - world.y) / 9.0, 0.0, 1.0);
@@ -346,7 +368,7 @@ func _paint(what: Variant) -> void:
 	var moves: bool = tube > 0.0 or (piece != null and (
 		piece.data.get("type") in MOVING or piece.rotation != Vector3.ZERO))
 	var look: ShaderMaterial = _look(kind, color, moves, tube)
-	if kind in ["glow", "flow"]:
+	if kind in ["glow", "flow", "streaks"]:
 		# Flames and sparks give light. Their shadows made the grass flicker.
 		shape.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if shape is CSGPrimitive3D:
