@@ -258,7 +258,28 @@ func _dress() -> void:
 	_build_backglass()
 	_finish_tools(self)
 	_fill_arcade()
+	_warm_up()
 	set_process(true)
+
+
+## What hides the ball turns see-through, which needs its own copy of these shaders. Making
+## one takes over a second on a real graphics card, so it is done here, while the screen is
+## still black, and not halfway through somebody's first shot.
+func _warm_up() -> void:
+	var specks: Array[MeshInstance3D] = []
+	for look: ShaderMaterial in [_look(PAINT), _wall(PINK, 1.0)]:
+		var clear := Peek._see_through(look)
+		if clear == null:
+			continue
+		clear.set_shader_parameter("peek_amount", 1.0)
+		var speck := Build.mesh(self, Build.box_mesh(Vector3.ONE * 0.01), Vector3.DOWN * 0.5, clear)
+		# Drawn wherever the camera looks.
+		speck.extra_cull_margin = 16384.0
+		specks.append(speck)
+	for i in 4:
+		await get_tree().process_frame
+	for speck in specks:
+		speck.queue_free()
 
 
 func _process(delta: float) -> void:
