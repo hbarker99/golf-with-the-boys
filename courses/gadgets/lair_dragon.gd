@@ -23,8 +23,13 @@ const GREEN := Color("2c8a62")
 const GOLD := Color("f2ae30")
 const HALF := 0.5
 const BREATH_IN := 3.0
+## How big his head is.
+const SIZE := 1.25
 const FIRE := 6.5
 const TURN := 2.6
+## How many bits his fire is made of in the air, and on the road.
+const FLAMES := 64
+const LICKS := 18
 ## Any softer than this and he doesn't hear it.
 const QUIET := 6.5
 const LOUD := 0.03
@@ -62,7 +67,7 @@ var _tip_way := Vector3.FORWARD
 var _head: Node3D
 var _sleeping: Node3D
 var _waking: Node3D
-var _lids: Array[MeshInstance3D] = []
+var _slits: Array[MeshInstance3D] = []
 var _neck: Array[MeshInstance3D] = []
 var _flames: Array[MeshInstance3D] = []
 var _glow: OmniLight3D
@@ -116,6 +121,7 @@ func hear(how_loud: float) -> void:
 
 
 func stir() -> void:
+	_show_state()
 	_say("hm?")
 	_tell("The dragon stirs. One more racket and he's up.")
 
@@ -318,8 +324,8 @@ func _gold(size: Vector3) -> void:
 		var out := (at / size).normalized()
 		var tilt := Basis(Quaternion(Vector3.UP, (out + Vector3(chance.randfn(0, 0.2), 0, chance.randfn(0, 0.2))).normalized()))
 		coins[0 if i % 3 else 1].append(Transform3D(tilt, at * size + out * 0.05))
-	_bones.many(body, Build.cylinder_mesh(0.45, 0.13), coins[0], Color("ffcf50"), "metal")
-	_bones.many(body, Build.cylinder_mesh(0.45, 0.13), coins[1], Color("d8842a"), "metal")
+	_bones.many(body, _bones.coin(0.45, 0.13), coins[0], Color("ffcf50"), "metal")
+	_bones.many(body, _bones.coin(0.45, 0.13), coins[1], Color("d8842a"), "metal")
 
 
 ## How far across and up each edge of the groove along his back is. It starts out flat.
@@ -456,10 +462,15 @@ func _build_head() -> void:
 	add_child(_head)
 	_sleeping = _model(_head, "graveyard-dragon-asleep-head.glb", "painted")
 	_waking = _model(_head, "graveyard-dragon-head.glb", "painted")
-	for i in 9:
-		_neck.append(_bones.ball(self, Vector3.ZERO, lerpf(2.6, 1.9, i / 8.0), GREEN, "scales"))
-	for i in 26:
-		_flames.append(_bones.ball(self, Vector3.ZERO, 1.0, [Color("fff0a0"), Color("ffb030"), Color("ff6a20")][i % 3], "glow"))
+	# What shows of his eyes when he opens them a crack.
+	for side: float in [-1.0, 1.0]:
+		_slits.append(_bones.box(_head, Vector3(2.0 * side, 1.65, 2.5), Vector3(0.5, 0.26, 0.95), Color("ffb020"), "glow"))
+	for i in 11:
+		_neck.append(_bones.ball(self, Vector3.ZERO, lerpf(2.6, 1.9, i / 10.0), GREEN, "scales"))
+	for i in FLAMES + LICKS:
+		var color: Color = [Color("ffd860"), Color("ff9a28"), Color("ff5a18"), Color("e83a10")][i % 4]
+		_flames.append(_bones.ball(self, Vector3.ZERO, 1.0, color, "glow") if i < FLAMES
+			else _bones.mesh(self, Build.cylinder_mesh(0.8, 3.0, 0.02), Transform3D(), color, "glow"))
 	for i in 14:
 		_wisps.append(_bones.ball(self, Vector3.ZERO, 0.11, Color("ffe6c0"), "glow"))
 	_glow = OmniLight3D.new()
@@ -480,6 +491,8 @@ func _show_state() -> void:
 	var up := _doing == Doing.RISING or _doing == Doing.BURNING
 	_sleeping.visible = not up
 	_waking.visible = up
+	for slit in _slits:
+		slit.visible = not up and _noise >= HALF
 
 
 ## Everything about how he looks follows from what he is doing and for how long.
@@ -497,22 +510,34 @@ func _pose() -> void:
 	var target := _road[clampi(int(_for / FIRE * _reach), 0, _road.size() - 1)] if _doing == Doing.BURNING else _road[0]
 	var facing := (_green - low).slide(Vector3.UP).normalized() + Vector3.DOWN * 0.06
 	facing = facing.lerp((target - at).normalized(), up).normalized()
-	_head.transform = Transform3D(Basis.looking_at(-facing, Vector3.UP), at)
+	_head.transform = Transform3D(Basis.looking_at(facing, Vector3.UP) * Basis.from_scale(Vector3.ONE * SIZE), at)
 	var from := _hill + Vector3(2, 9.0, 1)
-	var over := from.lerp(at, 0.5) + Vector3.UP * lerpf(0.6, 5.0, up)
+	var nape := at - facing * 4.0 * SIZE + Vector3.UP * 0.3
+	var over := from.lerp(nape, 0.5) + Vector3.UP * lerpf(1.5, 5.0, up)
 	for i in _neck.size():
 		var t := (i + 0.5) / _neck.size()
-		_neck[i].position = from.lerp(over, t).lerp(over.lerp(at, t), t)
+		_neck[i].position = from.lerp(over, t).lerp(over.lerp(nape, t), t)
 	var fire := _doing == Doing.BURNING
-	var mouth := at + facing * 5.5
+	var mouth := at + facing * 1.5
+	var across := (_road[clampi(int(_for / FIRE * _reach) + 1, 1, _road.size() - 1)] - _road[clampi(int(_for / FIRE * _reach), 0, _road.size() - 2)]).cross(Vector3.UP).normalized()
 	for i in _flames.size():
 		_flames[i].visible = fire
-		if fire:
-			var t := fposmod(_for * 1.9 + i / float(_flames.size()), 1.0)
-			var shake := Vector3(sin(i * 5.1 + _for * 9.0), sin(i * 3.3 + _for * 7.0), sin(i * 8.7 + _for * 8.0))
-			_flames[i].position = mouth.lerp(target, t) + shake * t * 1.6
-			_flames[i].scale = Vector3.ONE * (0.4 + 2.0 * t)
-	_glow.position = mouth.lerp(target + Vector3.UP * 3.0, 0.7) if fire else at + facing * 6.0
+		if not fire:
+			continue
+		var wild := Vector3(sin(i * 5.1 + _for * 9.0), sin(i * 3.3 + _for * 7.0), sin(i * 8.7 + _for * 8.0))
+		if i < FLAMES:
+			# A jet that starts thin and yellow, and gets fatter on its way down.
+			var t := fposmod(_for * 2.4 + i / float(FLAMES), 1.0)
+			_flames[i].position = mouth.lerp(target + Vector3.UP * 0.8, t) + wild * t * 2.0
+			_flames[i].scale = Vector3.ONE * (0.45 + 1.5 * t) * (1.0 + 0.25 * wild.x)
+		else:
+			# Flames right across the road where it lands.
+			var k := i - FLAMES
+			var side := lerpf(-4.8, 4.8, (k % 9) / 8.0)
+			var tall := 0.6 + 0.5 * absf(wild.y)
+			_flames[i].position = target + across * side + across.cross(Vector3.UP) * (k / 9 - 0.5) * 1.8 + Vector3.UP * 1.4 * tall
+			_flames[i].scale = Vector3(1, tall, 1)
+	_glow.position = mouth.lerp(target + Vector3.UP * 3.0, 0.7) if fire else at + facing * 3.0
 	_glow.light_energy = 14.0 if fire else (6.0 * absf(sin(_for * 9.0)) if _doing == Doing.RISING else (2.0 if _noise >= HALF else 0.0))
 	_says.visible = _doing == Doing.ASLEEP
 	_says.position = at + Vector3.UP * (6.5 + 0.3 * breath)
@@ -520,7 +545,7 @@ func _pose() -> void:
 		var slot := int(_course.clock / 5.0)
 		_say(TALK[slot / 7 % TALK.size()] if slot % 7 == 5 else ("hm?" if _noise >= HALF else "Zzz"))
 	# Sparks going in and out of his nose show which way his breath pulls.
-	var nose := at + facing * 7.0 + Vector3.DOWN * 0.5
+	var nose := at + facing * 2.2 + Vector3.UP * 0.4
 	for i in _wisps.size():
 		var t := fposmod(-_course.clock * 0.55 * signf(breath) + i * 0.618, 1.0)
 		var far := _green - facing.slide(Vector3.UP) * 5.0 + facing.cross(Vector3.UP) * (fposmod(i * 0.37, 1.0) - 0.5) * 11.0 + Vector3.UP * 0.5

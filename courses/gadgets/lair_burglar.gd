@@ -95,7 +95,7 @@ func drop() -> void:
 		var turn := chance.randf() * TAU
 		coins.append(Transform3D(Basis.from_euler(Vector3(chance.randfn(0.0, 0.1), 0, chance.randfn(0.0, 0.1))),
 			_feet.position + Vector3(cos(turn), 0, sin(turn)) * chance.randf() * 2.4 + Vector3.UP * 0.06))
-	_bones.many(_dropped, Build.cylinder_mesh(0.34, 0.09), coins, Color("ffcf50"), "metal")
+	_bones.many(_dropped, _bones.coin(0.34, 0.09), coins, Color("ffcf50"), "metal")
 	_sack.hide()
 
 

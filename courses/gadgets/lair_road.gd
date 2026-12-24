@@ -4,11 +4,11 @@ extends Node3D
 ## `road` has a point [x, y, z] for the middle of the road about every metre. It is
 ## `half` metres wide to either side, with a low kerb that is missing in `left` and
 ## `right`: [first, last] points. `lava` is how high the lava is and `radius` how far
-## it goes. Where the dragon called `dragon` can breathe on the road it is scorched, so
+## it goes. `hall` is how far away the walls are, east and south. Where the dragon called `dragon` can breathe on the road it is scorched, so
 ## clean stone is a safe place to stop.
 
 const FLOOR := Color("b3a3ad")
-const BURNT := Color("6b5560")
+const BURNT := Color("5a4650")
 const ROCK := Color("6a4a5c")
 const KERB := 0.8
 const THICK := 0.9
@@ -68,7 +68,28 @@ func setup(piece: Piece) -> void:
 	_floor = Node3D.new()
 	add_child(_floor)
 	_lay()
+	_wall(piece.data.get("hall", []))
 	_pour(piece.number("radius", 46.0), piece.number("lava", -0.6))
+
+
+## The walls of the hall, which lair_dress.gd draws. They send a ball that has flown off
+## back down into the lava, and stop the camera from going through.
+func _wall(hall: Array) -> void:
+	if hall.size() < 2:
+		return
+	const PANELS := 32
+	var corner := func(i: int, up: float) -> Vector3:
+		var close := 1.0 if up < 20.0 else 0.6
+		return Vector3(cos(i * TAU / PANELS) * hall[0] * close, up, sin(i * TAU / PANELS) * hall[1] * close)
+	for i in PANELS:
+		for up: Array in [[-6.0, 16.0], [16.0, 40.0]]:
+			var points := PackedVector3Array()
+			for k: int in [i, i + 1]:
+				for high: float in up:
+					var at: Vector3 = corner.call(k, high)
+					points.append(at)
+					points.append(at + Vector3(at.x, 0, at.z).normalized() * 2.0)
+			_solid(points)
 
 
 ## `across` is metres to the right of the middle.

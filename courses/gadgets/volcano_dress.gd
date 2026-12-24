@@ -38,7 +38,7 @@ var _dice := RandomNumberGenerator.new()
 var _flames: Array[Node3D] = []
 var _time := 0.0
 var _lots := {}
-var _stacks := {}
+var _basalt: RefCounted
 
 
 func setup(piece: Piece) -> void:
@@ -46,6 +46,8 @@ func setup(piece: Piece) -> void:
 	_on = bool(piece.data.get("on", true))
 	_bones = piece.course.gadget("bones.gd").new()
 	_dice.seed = 5
+	_basalt = piece.course.gadget("basalt.gd").new()
+	_basalt.dice = _dice
 
 
 func _ready() -> void:
@@ -73,8 +75,7 @@ func _dress() -> void:
 	_coins()
 	_cave()
 	_sky()
-	for lot: Variant in _stacks:
-		_bones.mesh(self, _stacks[lot].commit(), Transform3D(), ROCK, "basalt")
+	_basalt.finish(self, _bones, ROCK)
 	for key: Array in _lots:
 		_bones.many(self, key[1], _lots[key], key[2], key[3])
 
@@ -111,32 +112,6 @@ func _lying(s: float, across: float) -> Transform3D:
 	return Transform3D(Basis(side, up, side.cross(up)), _at(s, across, 7.0 * (1.0 - cos(angle))) + up * 0.05)
 
 
-## A six-sided column. Those that share a lot are drawn as one mesh, because the game can
-## only let you see through whole meshes, and the camera often ends up among them.
-func _column(lot: Variant, from: Vector3, to: Vector3, thick: float) -> void:
-	if not _stacks.has(lot):
-		_stacks[lot] = SurfaceTool.new()
-		_stacks[lot].begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tool: SurfaceTool = _stacks[lot]
-	var way: Transform3D = _bones.between(from, to)
-	var tall := from.distance_to(to)
-	var own := _dice.randf()
-	var ring: Array[Vector3] = []
-	for k in 7:
-		ring.append(way.basis * Vector3(cos(k * TAU / 6.0), 0, sin(k * TAU / 6.0)) * thick)
-	for k in 6:
-		tool.set_normal((ring[k] + ring[k + 1]).normalized())
-		tool.set_color(Color(own, 0, 0))
-		for corner: Array in [[k, 0], [k + 1, 0], [k, 1], [k, 1], [k + 1, 0], [k + 1, 1]]:
-			tool.set_uv(Vector2(corner[0] * thick, corner[1] * tall))
-			tool.add_vertex((to if corner[1] else from) + ring[corner[0]])
-		tool.set_normal(way.basis.y)
-		tool.set_color(Color(own, 1, 0))
-		for corner: Vector3 in [Vector3.ZERO, ring[k], ring[k + 1]]:
-			tool.set_uv(Vector2(corner.x, corner.z))
-			tool.add_vertex(to + corner)
-
-
 func _columns() -> void:
 	var back := []
 	for i in range(0, _end() + 1):
@@ -166,7 +141,7 @@ func _columns() -> void:
 			var thick := 1.05 * (1.0 + 0.3 * row)
 			var from: Vector3 = foot + out * [1.0, 2.2, 3.5][row] - up * 2.5
 			var to: Vector3 = from + up * (long + 2.5)
-			_column(i / LOT, from, to, thick)
+			_basalt.column(i / LOT, from, to, thick)
 		s += 1.7
 	# The wall behind the tee, all the way down to the lava.
 	var tee: Piece = _course.pieces.get("tee-wall")
@@ -178,7 +153,7 @@ func _columns() -> void:
 			for i in int(size.x / 1.5) + 5:
 				var tall := tee.position.y + [size.y / 2.0 + _dice.randf_range(0.1, 2.2), _dice.randf_range(24.0, 30.0)][row] as float
 				var place := tee.global_transform * Transform3D(Basis(), Vector3((i - 1.5) * 1.5 - size.x / 2.0, 0, 0.4 + 2.0 * row))
-				_column("tee", Vector3(place.origin.x, 0, place.origin.z), Vector3(place.origin.x, tall, place.origin.z), 1.0)
+				_basalt.column("tee", Vector3(place.origin.x, 0, place.origin.z), Vector3(place.origin.x, tall, place.origin.z), 1.0)
 
 ## The plain rock above the road is only in the way of the columns.
 func _crater_wall(shown: bool) -> void:
@@ -208,7 +183,7 @@ func _rim() -> void:
 		var out := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 40.0)
 		var from := out * _dice.randf_range(19.0, 24.0) + Vector3.UP * 52.0
 		var to := out * 20.0 + Vector3.UP * _dice.randf_range(63.0, 70.0)
-		_column("rim", from, to, 2.4)
+		_basalt.column("rim", from, to, 2.4)
 
 
 ## Something made in Blender, from the models folder.
