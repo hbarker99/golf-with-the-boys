@@ -48,6 +48,7 @@
 		{"id":"score-1","type":"script","at":[-26,7,-17],"file":"street_sign.gd","turn":[0,0,0],"text":"1UP 0004","color":"ffffff","high":3,"locked":true},
 		{"id":"score-2","type":"script","at":[12,17,-17],"file":"street_sign.gd","turn":[0,0,0],"text":"HIGH SCORE: NOT YOU","color":"ffd21f","high":3,"locked":true},
 		{"id":"coin","type":"script","at":[-43.5,4,20],"file":"street_sign.gd","turn":[0,90,0],"text":"INSERT COIN","color":"ff4fa0","high":2,"locked":true},
-		{"id":"over","type":"script","at":[43.5,4,-8],"file":"street_sign.gd","turn":[0,-90,0],"text":"GAME OVER","color":"ff3b4a","high":2,"locked":true}
+		{"id":"over","type":"script","at":[43.5,4,-8],"file":"street_sign.gd","turn":[0,-90,0],"text":"GAME OVER","color":"ff3b4a","high":2,"locked":true},
+		{"id":"ride","type":"script","at":[0,0,0],"file":"neon_ride.gd","kind":"scores","to":"","cup":[34,0,-11.5],"tee":[0,0,0],"tee_turn":0,"locked":true}
 	]
 }

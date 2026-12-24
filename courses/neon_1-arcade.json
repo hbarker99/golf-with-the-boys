@@ -47,6 +47,7 @@
 		{"id":"slot","type":"script","at":[22,1.2,-19],"file":"arcade_slot.gd","size":[1.7,1.5,1.4],"turn":[0,-90,0],"locked":true},
 		{"id":"power","type":"script","at":[0,0,0],"file":"arcade_power_cut.gd","odds":0.15,"locked":true},
 		{"id":"insert","type":"script","at":[-12,5.4,-25.9],"file":"street_sign.gd","turn":[0,0,0],"text":"INSERT BALL","color":"ff4fa0","high":3,"locked":true},
-		{"id":"refunds","type":"script","at":[12,5.4,-25.9],"file":"street_sign.gd","turn":[0,0,0],"text":"NO REFUNDS","color":"ffd21f","high":1.8,"locked":true}
+		{"id":"refunds","type":"script","at":[12,5.4,-25.9],"file":"street_sign.gd","turn":[0,0,0],"text":"NO REFUNDS","color":"ffd21f","high":1.8,"locked":true},
+		{"id":"ride","type":"script","at":[0,0,0],"file":"neon_ride.gd","kind":"slot","to":"neon_2-pinball","cup":[22,1.2,-19],"tee":[0,-3.85,66.89],"tee_turn":0,"locked":true}
 	]
 }

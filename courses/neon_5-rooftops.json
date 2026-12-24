@@ -15,8 +15,8 @@
 		{"id":"p2","type":"box","at":[-12.8,0.25,50.0],"size":[0.4,0.5,20],"color":"ff4fa0","locked":true},
 		{"id":"p3","type":"box","at":[9.8,0.25,54.5],"size":[0.4,0.5,11],"color":"ff4fa0","locked":true},
 		{"id":"p4","type":"box","at":[-9.5,0.25,40.2],"size":[7,0.5,0.4],"color":"ff4fa0","locked":true},
-		{"id":"lift-box","type":"box","at":[-10.5,2.5,57.4],"size":[4.2,5,4.0],"color":"2fd8ff","locked":true},
-		{"id":"lift-sign","type":"script","at":[-8.3,3.4,57.4],"file":"street_sign.gd","turn":[0,90,0],"text":"LIFT","color":"ffffff","high":1.2,"locked":true},
+		{"id":"lift-box","type":"box","at":[-11.8,2.5,57.4],"size":[2.4,5,4.0],"color":"2fd8ff","locked":true},
+		{"id":"lift-sign","type":"script","at":[-10.5,3.4,57.4],"file":"street_sign.gd","turn":[0,90,0],"text":"LIFT","color":"ffffff","high":1.2,"locked":true},
 		{"id":"noodles","type":"ramp","at":[4.6,0,40],"size":[5,1,11],"color":"ff8a2a","locked":true},
 		{"id":"letter-1","type":"script","at":[4.6,0.208,39.2],"file":"street_sign.gd","turn":[-95,0,0],"text":"N","color":"2a0f10","high":1.5,"locked":true},
 		{"id":"letter-2","type":"script","at":[4.6,0.343,37.7],"file":"street_sign.gd","turn":[-95,0,0],"text":"O","color":"2a0f10","high":1.5,"locked":true},
@@ -115,6 +115,7 @@
 		{"id":"dentist","type":"script","at":[12,-3,-27.2],"file":"street_sign.gd","turn":[0,180,0],"text":"24HR DENTIST","color":"2fd8ff","high":2,"locked":true},
 		{"id":"fish","type":"script","at":[-13.2,-6,50],"file":"street_sign.gd","turn":[0,-90,0],"text":"VERY GOOD FISH","color":"ff8a2a","high":2.4,"locked":true},
 		{"id":"luck","type":"script","at":[14.5,-2.5,-2.9],"file":"street_sign.gd","turn":[0,0,0],"text":"LUCK (NO REFUNDS)","color":"ffd21f","high":1.6,"locked":true},
-		{"id":"dish-sign","type":"script","at":[33.9,-2,-22],"file":"street_sign.gd","turn":[0,-90,0],"text":"NO SIGNAL","color":"5dff6a","high":2,"locked":true}
+		{"id":"dish-sign","type":"script","at":[33.9,-2,-22],"file":"street_sign.gd","turn":[0,-90,0],"text":"NO SIGNAL","color":"5dff6a","high":2,"locked":true},
+		{"id":"ride","type":"script","at":[0,0,0],"file":"neon_ride.gd","kind":"beam","to":"neon_6-inside-the-game","cup":[50,0.6,-16],"tee":[-38,0.3,21],"tee_turn":-90,"locked":true}
 	]
 }

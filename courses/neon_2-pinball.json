@@ -80,6 +80,7 @@
 		{"id":"green-back","type":"box","at":[0.0,11.01,-130.859],"size":[23.2,4.2,1.0],"color":"8a2f6e","locked":true},
 		{"id":"backglass","type":"script","file":"pin_board.gd","at":[0,8.11,-133.559],"size":[46,27,1.5],"locked":true},
 		{"id":"kid","type":"script","file":"pin_kid.gd","at":[0,-2.6,38],"back":22,"wide":45,"left":"flipper-left","right":"flipper-right","tilt":0.12,"locked":true},
-		{"id":"look","type":"script","file":"pin_look.gd","at":[0,0,0],"turn":[5,0,0],"on":true,"locked":true}
+		{"id":"look","type":"script","file":"pin_look.gd","at":[0,0,0],"turn":[5,0,0],"on":true,"locked":true},
+		{"id":"ride","type":"script","at":[0,0,0],"file":"neon_ride.gd","kind":"jackpot","to":"neon_3-street","cup":[-1.8,10.11,-124.559],"tee":[15,0.3,79],"tee_turn":0,"locked":true}
 	]
 }
