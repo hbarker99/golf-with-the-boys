@@ -3,6 +3,7 @@
 {"id": "cleaner", "type": "script", "file": "tube_cleaner.gd", "at": [0, 0, 0], "tube": "tube", "point": 44, "period": 6.5, "climb": 85},
 {"id": "shark", "type": "script", "file": "shark.gd", "at": [0, 0, 0], "tube": "tube", "butts": 0.12},
 {"id": "green", "type": "green", "at": [-45.393, 16.28, 45.117], "turn": [0, -128.87, 0], "size": [8.0, 1.2, 12], "cup": [1.6, -2.2], "color": "6fd07a"},
+{"id": "look", "type": "script", "file": "reef_look.gd", "at": [0, 0, 0], "locked": true, "on": true, "tube": "tube", "cleaner": "cleaner", "shark": "shark", "bed": 6.42},
 {"id": "seabed", "type": "box", "at": [-40.6, 5.4, -3.6], "size": [240, 2, 240], "color": "d9c795", "locked": true},
 {"id": "coral-1", "type": "cylinder", "scenery": true, "radius": 0.3, "top": 1.3, "height": 3.9, "at": [-85.5, 8.4, -71.1], "color": "f368a0"},
 {"id": "rock-2", "type": "sphere", "scenery": true, "radius": 4.1, "at": [10.5, 7.3, 41.4], "color": "7f94a0"},

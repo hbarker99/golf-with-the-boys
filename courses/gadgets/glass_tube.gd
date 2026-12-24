@@ -13,6 +13,8 @@ extends Node3D
 ## `pane` is [first, last, side], and `strength` is how much hitting it takes.
 ## `green` is [first, last]: points with no floor, where a green goes.
 ## `rate` is how many metres the water rises each second.
+##
+## The names of the meshes are for reef_look.gd, which gives them their finished look.
 
 const FACETS := 18
 ## The solid blocks sit this far behind the glass, so a ball never feels their edges.
@@ -252,8 +254,8 @@ func _build_tube() -> void:
 	shape.backface_collision = true
 	shape.set_faces(faces)
 	Build.collision(bodies[0], shape)
-	_show(self, deck, _both_sides(Build.grid_material(FLOOR)))
-	_show(self, wall, _glass_material(0.13))
+	_show(self, deck, _both_sides(Build.grid_material(FLOOR))).name = "Floor"
+	_show(self, wall, _glass_material(0.13)).name = "Glass"
 	for i in range(0, last + 1, 5):
 		var hoop := PackedVector3Array()
 		var edges := []
@@ -277,7 +279,7 @@ func _build_tube() -> void:
 			_quad(hoop, a_out - way, a_out + way, b_out - way, b_out + way)
 			for off: Vector3 in [way, -way]:
 				_quad(hoop, a_in + off, a_out + off, b_in + off, b_out + off)
-		_show(self, hoop, look)
+		_show(self, hoop, look).name = "Hoop%d" % i
 
 
 func _wall_block(body: Node, i: int, side: float, low: int, high: int) -> void:
@@ -304,6 +306,7 @@ func _build_pane() -> void:
 	shape.set_faces(faces)
 	Build.collision(_pane_body, shape)
 	_pane_look = _show(self, faces, _glass_material(0.32))
+	_pane_look.name = "Pane"
 	_cracks = Node3D.new()
 	add_child(_cracks)
 	var look := _both_sides(Build.material(DOOR))
@@ -314,7 +317,7 @@ func _build_pane() -> void:
 	for i: int in [int(_pane[0]), int(_pane[1])]:
 		for k in range(PANE_LOW, PANE_HIGH):
 			_bar(trim, _side(i, side, k, 0.14), _side(i, side, k + 1, 0.14), 0.13)
-	_show(self, trim, look)
+	_show(self, trim, look).name = "Trim"
 
 
 func _build_pool(pool: Array) -> void:
@@ -332,8 +335,8 @@ func _build_pool(pool: Array) -> void:
 		_quad(rim, at(i, pool[2], 0.0), at(i, pool[3], 0.0), at(i, pool[2], -0.5), at(i, pool[3], -0.5))
 		var out := -0.25 if i == int(pool[0]) else 0.25
 		_quad(rim, at(i, pool[2], 0.015), at(i, pool[3], 0.015), at(i + out, pool[2], 0.015), at(i + out, pool[3], 0.015))
-	_show(self, sea, _both_sides(Build.material(Color(0.02, 0.2, 0.42, 0.88))))
-	_show(self, rim, _both_sides(Build.material(RIM)))
+	_show(self, sea, _both_sides(Build.material(Color(0.02, 0.2, 0.42, 0.88)))).name = "Pool%d" % int(pool[0])
+	_show(self, rim, _both_sides(Build.material(RIM))).name = "Lip%d" % int(pool[0])
 
 
 func _build_door(door: Array) -> void:
@@ -372,7 +375,7 @@ func _build_door(door: Array) -> void:
 	for k in outline.size():
 		var next := (k + 1) % outline.size()
 		_quad(faces, near[k], near[next], far[k], far[next])
-	_show(body, faces, _both_sides(Build.grid_material(DOOR)))
+	_show(body, faces, _both_sides(Build.grid_material(DOOR))).name = "Door"
 
 
 func _build_water() -> void:
