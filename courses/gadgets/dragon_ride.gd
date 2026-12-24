@@ -139,7 +139,7 @@ func _get_ready() -> bool:
 	# past the giant's skull and away into the smoke. Each is a time and a place.
 	_route = [[BURST - 0.4, Vector3(-32, -10, -26)], [BURST, Vector3(-32, -1, -28)], [2.7, Vector3(-36, 20, -38)], [3.6, Vector3(-46, 40, -58)],
 		[4.2, Vector3(-22, 36, _hole.z + 2.0)], [SNATCH, _hole + Vector3(0, 5.2, 1.5)], [5.2, Vector3(18, 34, -63)],
-		[6.0, Vector3(48, 44, -76)], [7.0, Vector3(56, 50, -124)], [8.2, Vector3(6, 78, -205)], [9.4, Vector3(-66, 124, -272)], [10.6, Vector3(-125, 165, -330)], [11.6, Vector3(-170, 190, -370)]]
+		[6.0, Vector3(38, 46, -80)], [7.0, Vector3(34, 54, -130)], [8.2, Vector3(-4, 80, -205)], [9.4, Vector3(-66, 124, -272)], [10.6, Vector3(-125, 165, -330)], [11.6, Vector3(-170, 190, -370)]]
 	return true
 
 
