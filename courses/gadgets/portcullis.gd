@@ -49,6 +49,14 @@ func setup(piece: Piece) -> void:
 	position.y = LIFT
 
 
+## For the finished look: puts the lamps this far to the sides, up, and in front.
+func lamps_to(at: Vector3, size: float) -> void:
+	for pair in _lamps:
+		for lamp: Node3D in pair.get_children():
+			lamp.position = Vector3(at.x * signf(lamp.position.x), at.y, at.z * signf(lamp.position.z))
+			lamp.scale = Vector3.ONE * size
+
+
 func _physics_process(delta: float) -> void:
 	_time += delta
 	var left := _period - fposmod(_time, _period)
