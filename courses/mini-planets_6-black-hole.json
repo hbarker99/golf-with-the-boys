@@ -167,9 +167,11 @@
      ]
     },
     {
-     "radius": 10.5,
-     "seconds": 16,
+     "radius": 11,
+     "seconds": 20,
      "things": [
+      "rock",
+      "satellite",
       "rock",
       "satellite"
      ]
