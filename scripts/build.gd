@@ -28,18 +28,24 @@ static func material(color: Color, glow := 0.0) -> StandardMaterial3D:
 	return _materials[key]
 
 
-## Lines every metre, heavier every five, to judge distance by.
-static func grid_material(color: Color) -> ShaderMaterial:
+## Lines every metre, heavier every five, to judge distance by. They stay where they
+## are when something moves, unless they are `stuck` to it.
+static func grid_material(color: Color, stuck := false) -> ShaderMaterial:
 	if _grid == null:
 		_grid = Shader.new()
 		_grid.code = """
 shader_type spatial;
 uniform vec4 base : source_color;
+uniform bool stuck = false;
 varying vec3 world;
 varying vec3 world_normal;
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+	if (stuck) {
+		world = VERTEX;
+		world_normal = NORMAL;
+	}
 }
 float lines(vec2 p, float size, float width) {
 	vec2 cell = p / size;
@@ -60,6 +66,7 @@ void fragment() {
 	var made := ShaderMaterial.new()
 	made.shader = _grid
 	made.set_shader_parameter("base", color)
+	made.set_shader_parameter("stuck", stuck)
 	return made
 
 

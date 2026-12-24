@@ -28,7 +28,8 @@ func setup(piece: Piece) -> void:
 	Build.collision(self, Build.box_shape(Vector3(_width, TALL, 0.5)), Vector3.UP * (TALL / 2.0 + 0.1))
 	var bars := []
 	var tips := []
-	var count := int(_width / 0.95)
+	# Close enough together to see that a ball does not fit through.
+	var count := int(_width / 0.56)
 	for i in count + 1:
 		var x := _width * (float(i) / count - 0.5) * 0.96
 		bars.append(Transform3D(Basis(), Vector3(x, TALL / 2.0 + 0.7, 0)))

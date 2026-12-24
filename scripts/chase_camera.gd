@@ -1,6 +1,7 @@
 class_name ChaseCamera
 extends Camera3D
-## Sits behind the ball and rolls over with it when gravity flips.
+## Sits behind the ball and rolls over with it when gravity flips. On a planet it goes
+## round with the ball, and out in space it looks where the ball is heading.
 
 var yaw := 0.0
 var orbit := 0.0
@@ -9,6 +10,9 @@ var distance := 8.0
 
 var _focus := Vector3.ZERO
 var _roll := 0.0
+## Up and straight ahead on a planet, before yaw.
+var _frame := Basis.IDENTITY
+var _in_space := false
 
 
 func _ready() -> void:
@@ -26,13 +30,54 @@ func look(turn: Vector2, zoom: float) -> void:
 	distance = clampf(distance * (1.0 + zoom), 3.0, 40.0)
 
 
+## The usual view of a ball. `level` keeps the camera the right way up on a planet.
+func watch(ball: Ball, delta: float, level := false) -> void:
+	if ball.planet == null or level:
+		_in_space = false
+		follow(ball.global_position, Vector3.UP if level else ball.up, delta)
+		return
+	_focus = _focus.lerp(ball.global_position, 1.0 - exp(-14.0 * delta))
+	var turn := Basis(Vector3.UP, deg_to_rad(yaw + orbit))
+	var speed := ball.linear_velocity.length()
+	if ball.flying() and not ball.held and speed > 2.0:
+		_in_space = true
+		var way := ball.linear_velocity / speed
+		var above := ball.up.slide(way)
+		if above.length() < 0.35:
+			above = _frame.y.slide(way)
+		if above.length() > 0.01:
+			_frame = _towards(Basis.looking_at(way, above) * turn.inverse(), 3.0 * delta)
+	else:
+		if _in_space:
+			# Keep looking the way it came down, rather than swinging round.
+			_in_space = false
+			yaw = ball.yaw_of(-(_frame * turn).z) - orbit
+		_frame = _towards(Planet.facing(ball.up, ball.north), 7.0 * delta)
+	var view := _frame * turn
+	_look_from(-view.z, view.y)
+
+
+func _towards(want: Basis, part: float) -> Basis:
+	return Basis(_frame.get_rotation_quaternion().slerp(want.get_rotation_quaternion(), 1.0 - exp(-part)))
+
+
+## Straight to where it belongs, with no swinging round.
+func settle_behind(ball: Ball) -> void:
+	_focus = ball.global_position
+	_in_space = false
+	_frame = Planet.facing(ball.up, ball.north) if ball.planet else Basis.IDENTITY
+
+
 func follow(point: Vector3, ball_up: Vector3, delta: float) -> void:
 	_focus = _focus.lerp(point, 1.0 - exp(-14.0 * delta))
 	var flipped := ball_up.y < 0.0
 	_roll = lerpf(_roll, PI if flipped else 0.0, 1.0 - exp(-5.0 * delta))
 	var turn := orbit * (-1.0 if flipped else 1.0)
 	var forward := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(yaw + turn))
-	var above := Vector3.UP.rotated(forward, _roll)
+	_look_from(forward, Vector3.UP.rotated(forward, _roll))
+
+
+func _look_from(forward: Vector3, above: Vector3) -> void:
 	var tilt := deg_to_rad(pitch)
 	var offset := (-forward * cos(tilt) + above * sin(tilt)) * distance
 	var from := _focus + above * 0.8
