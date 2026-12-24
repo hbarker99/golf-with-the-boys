@@ -15,6 +15,8 @@ extends Node3D
 
 const LIP := 0.5
 const EDGE := 0.35
+## As wide as a rail in pier_lane.gd.
+const LANE_RAIL := 0.35
 const FLOOR := 0.36
 ## Low enough that a ball riding back on one meets the face under the chute, not its slope.
 const PUSHER := 0.76
@@ -84,8 +86,9 @@ func setup(piece: Piece) -> void:
 		# The near end is closed, apart from where the lane comes in at the top.
 		var near := -way * (_width / 2.0 + EDGE / 2.0)
 		if k == 0:
-			var from := float(door[0]) - float(door[1])
-			var to := float(door[0]) + float(door[1])
+			# The lane's own rails come in here, so this starts behind them.
+			var from := float(door[0]) - float(door[1]) - LANE_RAIL
+			var to := float(door[0]) + float(door[1]) + LANE_RAIL
 			_block(Vector3(back - from / 2.0, y + 0.1, near), Vector3(from, 0.8, EDGE), CASE)
 			if _depth - to > 0.05:
 				_block(Vector3(back - (_depth + to) / 2.0, y + 0.1, near), Vector3(_depth - to, 0.8, EDGE), CASE)
