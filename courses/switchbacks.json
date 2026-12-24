@@ -138,6 +138,7 @@
   {"id": "mountain-14", "type": "cylinder", "at": [182.85, 46.87, -314.02], "scenery": true, "locked": true, "radius": 71.53657358980206, "top": 0, "height": 99.73671859524384, "color": "5b3a6e"},
   {"id": "mountain-15", "type": "cylinder", "at": [241.35, 44.95, -198.37], "scenery": true, "locked": true, "radius": 70.47781363115779, "top": 0, "height": 95.90784525251857, "color": "6a4078"},
   {"id": "mountain-16", "type": "cylinder", "at": [261.73, 42.59, -87.09], "scenery": true, "locked": true, "radius": 47.24436729181139, "top": 0, "height": 91.1798229405163, "color": "5b3a6e"},
+  {"id": "dragon-ride", "type": "script", "at": [0, 0, 0], "file": "dragon_ride.gd", "to": "dungeon", "above": [6, 62, 40], "tee": [0, 6, 0], "locked": true},
   {"id": "ground", "type": "ground", "at": [-52, 0, -86], "file": "switchbacks.ground", "locked": true},
   {"id": "lava-sea", "type": "lava", "at": [0, 0, -10], "size": [1100, 0, 1100], "locked": true},
   {"id": "kerb-1", "type": "box", "at": [-15.2, 4.985, 42.9], "size": [1.2, 3.3, 49.7], "turn": [0.77, -90.0, 0], "color": "7d7594", "group": "kerbs", "locked": true},
