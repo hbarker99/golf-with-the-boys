@@ -4,11 +4,16 @@ extends Node3D
 ## stuck, or leaves the table, it sorts itself out. `radius` and `weight` are its own.
 ## `floor_y` is the height under which it has fallen off and starts again.
 
-const PULL := 12.0
+## Its own gravity, a good deal more than the other balls get, so it charges down the slope.
+const PULL := 45.0
 ## Any faster and it would be a cannonball.
-const FASTEST := 22.0
+const FASTEST := 32.0
 ## The least speed a ball it hits is flung off with.
 const FLING := 15.0
+const HARDEST_FLING := 34.0
+
+## If it hasn't got anywhere for this many seconds, it is jammed and starts again.
+const JAMMED := 5.0
 
 var _ball: Roller
 
@@ -19,6 +24,8 @@ class Roller extends RigidBody3D:
 	var floor_y := -9.0
 	var course: Course
 	var flung := {}
+	var stayed := 0.0
+	var last := Vector3.ZERO
 
 	func bump_away(from: Vector3, speed: float) -> void:
 		var way := (global_position - from).slide(Vector3.UP).normalized()
@@ -32,7 +39,7 @@ class Roller extends RigidBody3D:
 		var way := (ball.global_position - global_position).slide(Vector3.UP).normalized()
 		if way == Vector3.ZERO:
 			return
-		var speed := maxf(ball.linear_velocity.length(), FLING + maxf(0.0, linear_velocity.dot(way)))
+		var speed := maxf(ball.linear_velocity.length(), minf(HARDEST_FLING, FLING + maxf(0.0, linear_velocity.dot(way))))
 		ball.linear_velocity = way * speed + Vector3.UP * 1.5
 		ball.angular_velocity = Vector3.UP.cross(way) * speed / Ball.RADIUS
 		ball.unsettle()
@@ -53,10 +60,20 @@ class Roller extends RigidBody3D:
 		if slow > 1.0:
 			slow = 0.0
 			velocity += Vector3.RIGHT.rotated(Vector3.UP, course.dice.randf() * TAU) * 9.0
-		if state.transform.origin.y < floor_y:
+		stayed += state.step
+		if state.transform.origin.distance_to(last) > 2.0:
+			last = state.transform.origin
+			stayed = 0.0
+		if state.transform.origin.y < floor_y or stayed > JAMMED:
+			stayed = 0.0
 			state.transform.origin = start
 			velocity = Vector3.ZERO
 		state.linear_velocity = velocity
+
+
+func _ready() -> void:
+	for body in get_tree().get_nodes_in_group("steel_goes_through"):
+		_ball.add_collision_exception_with(body)
 
 
 func setup(piece: Piece) -> void:

@@ -283,9 +283,9 @@ func lost_for_free(which: Ball) -> void:
 	if player.dumped or game._ground_below(back.at, back.up, 3.0).is_empty():
 		back = player.firm
 	player.dumped = true
-	which.place(back.at, back.up, back.north)
+	which.place(back.at, back.up, back.get("north", Vector3.ZERO))
 	if which.planet:
-		player.yaw = back.yaw
+		player.yaw = back.get("yaw", player.yaw)
 	game.hud.toast("%s got dumped off the course. That one's free." % player.name, 3.0)
 	if player == current() and game.state == Sandbox.State.ROLLING:
 		game.state = Sandbox.State.AIMING

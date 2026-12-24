@@ -97,6 +97,9 @@ func _flip() -> void:
 		var across := lerpf(-_fan, _fan * 0.6, along) * (1.0 if _left else -1.0)
 		var way := (-global_basis.z).rotated(global_basis.y, deg_to_rad(_up + across + randf_range(-6.0, 6.0)))
 		var speed := maxf(body.linear_velocity.length(), _power * randf_range(0.85, 1.15))
+		if not body is Ball:
+			# The giant pinball is heavy going, so it gets an extra wallop.
+			speed = maxf(speed, _power * 1.3)
 		body.global_position += way * 0.5
 		body.linear_velocity = way * speed
 		if body is Ball:
