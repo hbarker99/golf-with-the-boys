@@ -391,7 +391,7 @@ func _run_departure(delta: float) -> void:
 	var what := _departure
 	var to := str(what.get("to"))
 	_departure = null
-	set_off(what, files.title(to), "Next hole", _arrive_alone.bind(to))
+	set_off(what, files.title(to), "Next hole" if to else "", _arrive_alone.bind(to))
 
 
 func _arrive_alone(to: String) -> void:
