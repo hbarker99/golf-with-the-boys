@@ -1,5 +1,6 @@
 """Kevin | Blender 5.3 | blender -b --factory-startup -P make_kevin.py
-No input files. Set KEVIN_DRAFT=1 for quick lighting checks.
+No input files. Writes courses/models/kevin.glb. Set KEVIN_STILLS=1 for pictures as well,
+and KEVIN_DRAFT=1 for quick lighting checks.
 Concept art made with built-in imagegen. Prompt:
 Stylized concept art. A single beautiful polished gouache character design painting for a funny 3D mini golf game. Ground-level widescreen hero shot of Kevin, a huge exhausted chubby middle-aged office worker snoring ON a meeting table. His spherical head is resting directly on one cheek on the golden tan tabletop, turned towards us, rolled dramatically 62 degrees sideways with crown towards picture right, lips towards picture left. BOTH eyes completely CLOSED. Round wide open funny snoring O with a plump coral lip rim, very dark interior, two little buck teeth and a pink tongue. Comically large warm rosy bulbous nose, round pink apple cheeks, a few freckles, under eye bags, big expressive dark eyebrows, little ears, double chin, messy chestnut brown hair swept in chunky sculpted tufts with a wayward cowlick. He looks very lovable, ridiculously dead asleep, a little glossy droplet of drool. Huge pale powder-blue shirted torso behind, white collar, loosened red striped tie, two long sleeved arms sprawled on either side across desk, white button cuffs, chunky wristwatch, floppy relaxed chubby hands, one arm reaches far ahead towards camera. A tiny white golf ball near his mouth for scale. Clean chunky smooth collectible vinyl toy shapes, simple flat solid colors and soft luminous shadows, a touch of painterly edge work, beautifully art directed cartoon comedy, expressive silhouette. Warm sunlight, muted teal office background, uncluttered. Close-in on the sideways face framed by arms. No text, no letters, no watermark.
 """
@@ -9,6 +10,7 @@ from mathutils import Vector as V
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+MODELS = ROOT.parents[1]/'courses'/'models'
 draft = bool(os.getenv('KEVIN_DRAFT'))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -411,8 +413,23 @@ for side in [-1,1]:
 
 h,m,b,r,l=[part.finish() for part in (head,mouth,back,right,left)]
 m.parent=h
+# Asleep, he bends forward at the chest until his collar is down behind his head.
+# kevin.gd turns this off as he sits up.
+def slump(p):
+    t=max(0,min(1,(p.y-1.3)/4.7))
+    a=radians(62)*t*t*(3-2*t)
+    y,z=p.y-2.5,p.z+8.5
+    q=V((p.x,2.5+y*cos(a)-z*sin(a),-8.5+z*cos(a)+y*sin(a)))
+    if a: q.y=softmax(.17,q.y,.16)
+    return q
+b.shape_key_add(name='Basis')
+key=b.shape_key_add(name='Slump')
+for point in key.data:
+    # From Blender's axes to the design's, and back.
+    q=point.co+b.location
+    point.co=blender(slump(V((-q.x,q.z,q.y))))-b.location
 bpy.context.view_layer.update()
-file=ROOT/'kevin.glb'
+file=MODELS/'kevin.glb'
 bpy.ops.export_scene.gltf(filepath=str(file),export_format='GLB',export_yup=True,
     export_animations=False,export_texcoords=False,export_cameras=False,export_lights=False)
 binary=file.read_bytes()
@@ -455,6 +472,8 @@ for name,node in parts.items():
                 corners=[b.location+b.data.vertices[i].co*scale for i in f.vertices]
                 assert min(v.z for v in corners)>=0 or max(v.y for v in corners)<=-7
 
+if not (draft or os.getenv('KEVIN_STILLS') or os.getenv('KEVIN_TEST')):
+    raise SystemExit
 # Render set only. Nothing below is exported with Kevin.
 scene.render.engine='CYCLES'
 scene.cycles.samples=4 if draft else 24

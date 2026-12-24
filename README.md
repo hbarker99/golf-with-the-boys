@@ -10,11 +10,11 @@ If there is a `build` folder, open `build/GolfSandbox.exe`. That folder is not k
 
 Otherwise, open the folder in Godot 4.8 and press F5. An Xbox pad works straight away, and so do keyboard and mouse. The buttons are listed on screen.
 
-The game opens on a menu of every course in `courses/`. Press Esc to get back to it, or Menu and then "Main menu" on the pad.
+The game opens on a toy island. "Local" is where you play: pick who is playing, then the holes. With one player it is practice, where picking a hole starts it at once, and every course in `courses/` is there, testing ones too. X on the pad, or P, goes straight back to the last course. Press Esc in a course to get back to the menu, or Menu and then "Main menu" on the pad.
 
-Every hole gives you 2:30 of thinking time, which only runs while you are deciding on a shot. After that you have 5 seconds a shot. Miss that and the hole is over, with 15 strokes added. While testing it is off, and the menu switches it on. A round has its own switch.
+Every hole gives you 2:30 of thinking time, which only runs while you are deciding on a shot. After that you have 5 seconds a shot. Miss that and the hole is over, with 15 strokes added. In practice it is off, and the page with the holes switches it on. A round has its own switch.
 
-"Play a round" in the menu is pass and play for 2 to 8: one shot each in turn, everyone with their own ball, shots and thinking time, on any number of holes. Opening a course by itself is for testing, on your own.
+Local play with 2 to 8 is pass and play: one shot each in turn, everyone with their own ball, shots and thinking time, on any number of holes. Every finished hole pays 10 coins a player into one pot. Coins buy things for your ball, which are only for looks, and belong to the computer. The coins, the balls and every result are in `user://club.json`.
 
 While you play:
 
@@ -37,7 +37,9 @@ Press Menu (or Tab) for the tuning sliders. "Save and copy" keeps your settings 
 | `scripts/editor.gd`, `scripts/note_mode.gd` | The editor, and drawing and pins |
 | `tools/course.py` | Changes a course file from the command line |
 | `scripts/contraptions.gd`, `scripts/crate.gd` | Cannon, platforms, pads, things that break |
-| `scripts/main_menu.gd` | The menu for picking a course |
+| `scripts/main_menu.gd` | The title screen, the menus, the shop and the results |
+| `scripts/menu/` | What they are made of: the island, balls and hats, the pot and saved results (`purse.gd`), the scores, and `clubhouse.gd`, which joins it all to the game |
+| `menu/` | The island's models, pictures and letters, made by `tools/menu/` |
 | `scripts/round.gd`, `scripts/verdicts.gd` | Pass and play: turns, scores, and what it says at the end |
 | `scripts/sandbox.gd` | Aiming, hitting and moving the ball |
 
