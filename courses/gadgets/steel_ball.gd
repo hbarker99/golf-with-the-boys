@@ -1,0 +1,76 @@
+extends Node3D
+## The table's own pinball: a big steel one that never stops. It rolls down the slope,
+## gets batted back up by the flippers and shoves whatever it meets. If it ever gets
+## stuck, or leaves the table, it sorts itself out. `radius` and `weight` are its own.
+## `floor_y` is the height under which it has fallen off and starts again.
+
+const PULL := 12.0
+## Any faster and it would be a cannonball.
+const FASTEST := 22.0
+
+var _ball: Roller
+
+
+class Roller extends RigidBody3D:
+	var start := Vector3.ZERO
+	var slow := 0.0
+	var floor_y := -9.0
+	var course: Course
+
+	func bump_away(from: Vector3, speed: float) -> void:
+		var way := (global_position - from).slide(Vector3.UP).normalized()
+		linear_velocity = way * maxf(speed, linear_velocity.length())
+
+	func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+		var velocity := state.linear_velocity + Vector3.DOWN * PULL * state.step
+		for i in state.get_contact_count():
+			var thing := state.get_contact_collider_object(i) as Node
+			var normal := state.get_contact_local_normal(i)
+			if thing and thing.is_in_group("bumpers") and thing.has_method("bump"):
+				thing.call("bump")
+				velocity += normal.slide(Vector3.UP).normalized() * 6.0
+		var flat := velocity.slide(Vector3.UP).limit_length(FASTEST)
+		velocity = Vector3(flat.x, clampf(velocity.y, -20.0, 1.5), flat.z)
+		slow = slow + state.step if velocity.length() < 1.2 else 0.0
+		if slow > 1.0:
+			slow = 0.0
+			velocity += Vector3.RIGHT.rotated(Vector3.UP, course.dice.randf() * TAU) * 9.0
+		if state.transform.origin.y < floor_y:
+			state.transform.origin = start
+			velocity = Vector3.ZERO
+		state.linear_velocity = velocity
+
+
+func setup(piece: Piece) -> void:
+	var radius := piece.number("radius", 2.2)
+	_ball = Roller.new()
+	_ball.course = piece.course
+	_ball.mass = piece.number("weight", 60.0)
+	_ball.floor_y = piece.number("floor_y", -9.0)
+	_ball.gravity_scale = 0.0
+	_ball.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	_ball.angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	_ball.can_sleep = false
+	_ball.contact_monitor = true
+	_ball.max_contacts_reported = 6
+	_ball.continuous_cd = true
+	_ball.collision_layer = Build.LOOSE
+	_ball.collision_mask = Build.SOLID | Build.LOOSE
+	_ball.top_level = true
+	var feel := PhysicsMaterial.new()
+	feel.bounce = 0.55
+	feel.friction = 0.2
+	_ball.physics_material_override = feel
+	add_child(_ball)
+	_ball.position = piece.global_transform * Vector3(0, radius + 0.05, 0)
+	_ball.start = _ball.position
+	var shape := SphereShape3D.new()
+	shape.radius = radius
+	Build.collision(_ball, shape)
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color("aeb6cc")
+	steel.metallic = 0.6
+	steel.roughness = 0.25
+	Build.mesh(_ball, Build.sphere_mesh(radius, 32), Vector3.ZERO, steel)
+	# A band, so you can see it roll.
+	Build.mesh(_ball, Build.cylinder_mesh(radius * 1.004, radius * 0.14), Vector3.ZERO, Build.material(Color("5a6488")))
