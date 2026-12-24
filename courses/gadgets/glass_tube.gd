@@ -20,7 +20,7 @@ const SUNK := 0.06
 const THICK := 0.9
 const CHUNK := 16
 ## The pane goes from this facet to that one. Facet 0 is by the floor.
-const PANE_LOW := 1
+const PANE_LOW := 4
 const PANE_HIGH := 11
 const DOOR_HIGH := 2.7
 const DOOR_THICK := 0.5
@@ -28,9 +28,9 @@ const DOOR_THICK := 0.5
 const GENTLE := 9.0
 ## How fast the flood runs down the tube, in metres a second.
 const RUSH := 16.0
-## How long the spray lasts.
+## How long the first rush of sea through the hole lasts.
 const BURST := 7.0
-## How hard the sea pushes back anything that gets near the hole.
+## How hard that rush pushes back anything near the hole.
 const INRUSH := 95.0
 
 const FLOOR := Color("63c06f")
@@ -442,8 +442,8 @@ func _mind(ball: Ball, delta: float) -> void:
 	var by_pane := place.x > float(_pane[0]) - 0.5 and place.x < float(_pane[1]) + 0.5 \
 		and place.y * float(_pane[2]) > float(_road[int(_pane[0])][3]) + 0.4
 	if broken:
-		if by_pane:
-			# The sea keeps pushing in through the hole, so only the hardest hits get out.
+		if by_pane and _broke_for < BURST:
+			# The first rush of sea keeps everyone in. After that it is an open hole.
 			var push := ahead(place.x) * 20.0 - _rights[roundi(place.x)] * float(_pane[2]) * INRUSH
 			ball.apply_central_impulse(push * ball.mass * delta)
 		elif place.x > _front - 7.0 and place.x < _front + 1.0 and _front < _points.size() - 14.0:
