@@ -13,6 +13,9 @@ const SKY := 0.6
 var radius := 8.0
 ## Gravity at the surface.
 var pull := 12.0
+## More pull at the surface that fades out quickly further up, so a ball is caught when it
+## comes close but planets don't tug much harder at each other's balls.
+var grab := 0.0
 ## How much the air slows a ball down, near the ground.
 var air := 0.0
 ## Which way it turns to and fro, by how many degrees in all, and how long there and back takes.
@@ -136,8 +139,8 @@ static func _to_and_fro(part: float) -> float:
 
 func pull_at(at: Vector3) -> Vector3:
 	var way := global_position - at
-	var far := maxf(way.length(), radius)
-	return way.normalized() * pull * radius * radius / (far * far)
+	var near := pow(radius / maxf(way.length(), radius), 2.0)
+	return way.normalized() * (pull * near + grab * near * near * near)
 
 
 func up_from(at: Vector3) -> Vector3:

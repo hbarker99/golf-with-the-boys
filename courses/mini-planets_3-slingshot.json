@@ -8,6 +8,7 @@
  ],
  "lost_below": -60,
  "lost_above": 190,
+ "lost_after": 35,
  "clubs": [
   "putter"
  ],
@@ -171,6 +172,8 @@
    ],
    "radius": 8,
    "color": "c9cfcf",
+   "grab": 16,
+   "air": 0.15,
    "sway": [
     1,
     0,
@@ -189,6 +192,9 @@
    ],
    "radius": 20,
    "color": "f0a878",
+   "pull": 16,
+   "grab": 14,
+   "air": 0.2,
    "spin": [
     -3,
     0,
@@ -205,6 +211,9 @@
    ],
    "radius": 13,
    "color": "4bb8a9",
+   "pull": 16,
+   "grab": 20,
+   "air": 0.2,
    "spin": [
     15,
     0,
@@ -221,6 +230,9 @@
    ],
    "radius": 12.5,
    "color": "6f87d8",
+   "pull": 24,
+   "grab": 30,
+   "air": 0.6,
    "cup": [
     0.35,
     0.9,
@@ -240,68 +252,96 @@
    "side": 3
   },
   {
-   "id": "beacon-safe",
+   "id": "satellite",
    "type": "script",
-   "file": "beacon.gd",
+   "file": "satellite.gd",
    "at": [
     0,
-    50.981,
-    -25.76
+    28,
+    -42
    ],
    "turn": [
-    233,
+    -45,
     0,
     0
    ],
-   "planet": "tee-moon",
-   "window": [
-    49,
-    57
-   ],
-   "color": "ffd23f"
+   "length": 13,
+   "width": 5,
+   "seconds": 18,
+   "count": 3
   },
   {
-   "id": "beacon-slingshot",
+   "id": "satellite-2",
    "type": "script",
-   "file": "beacon.gd",
+   "file": "satellite.gd",
    "at": [
     0,
-    80.822,
-    -14.538
+    41,
+    -104
    ],
    "turn": [
-    306,
+    60,
     0,
     0
    ],
-   "planet": "tee-moon",
-   "window": [
-    118,
-    136
-   ],
-   "color": "ff5a4e"
+   "length": 10,
+   "width": 4,
+   "seconds": -13,
+   "count": 3
   },
   {
-   "id": "beacon-hop",
+   "id": "satellite-3",
    "type": "script",
-   "file": "beacon.gd",
+   "file": "satellite.gd",
    "at": [
     0,
-    35.82,
-    -97.084
+    85,
+    -43
    ],
    "turn": [
-    319,
+    15,
     0,
     0
    ],
-   "planet": "halfway-moon",
-   "window": [
-    130,
-    147
+   "length": 13,
+   "width": 4,
+   "seconds": -14,
+   "count": 2
+  },
+  {
+   "id": "belt",
+   "type": "script",
+   "file": "asteroid_belt.gd",
+   "at": [
+    0,
+    60,
+    -75
    ],
-   "color": "ffd23f",
-   "side": 9
+   "turn": [
+    -8,
+    0,
+    0
+   ],
+   "radius": 32,
+   "count": 15,
+   "seconds": 48,
+   "scatter": [
+    2,
+    7
+   ]
+  },
+  {
+   "id": "dust",
+   "type": "script",
+   "file": "space_dust.gd",
+   "at": [
+    0,
+    60,
+    -70
+   ],
+   "radius": 75,
+   "slow": 0.1,
+   "after": 12
   },
   {
    "id": "storm",
@@ -320,8 +360,8 @@
    "radius": 5,
    "throw": [
     0,
-    -3.3,
-    18.7
+    -6.5,
+    24.2
    ],
    "wobble": 4
   }
