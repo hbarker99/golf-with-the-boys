@@ -7,6 +7,7 @@ const COURSE := "dungeon"
 
 func _ready() -> void:
 	DirAccess.remove_absolute(Sandbox.OPTIONS_PATH)
+	Purse.file_path = "user://club-test.json"
 	Tuning.reset()
 	game = Sandbox.new()
 	add_child(game)
@@ -79,10 +80,10 @@ func _ready() -> void:
 	await _until(func() -> bool: return game.thinking(), 4.0)
 
 	game.open_menu()
-	for each: Button in game.menu._list.get_children():
-		if each.text == "Shot clock when testing: on":
-			each.pressed.emit()
-			_check("the menu switches it off", each.text == "Shot clock when testing: off" and not game.has_clock())
+	game.menu.purse.count = 1
+	game.menu._show_page("where")
+	(game.menu._parts.clock as Button).pressed.emit()
+	_check("the menu switches it off", not game.has_clock() and not game.menu._parts.clock.get_meta("on"))
 	game.clock_on = true
 	game._load_options()
 	_check("and that is remembered", not game.clock_on)

@@ -52,24 +52,33 @@ func _ready() -> void:
 				{"id": "crate", "type": "crate", "at": [6, 0.6, -4]}]}))
 	_save(folder.path_join("sandbox.json"), FileAccess.get_file_as_string("res://courses/sandbox.json"))
 	_save(folder.path_join("../notes/open.txt"), "sandbox")
+	_clean_purse()
 	Tuning.reset()
 	game = load("res://scenes/sandbox.tscn").instantiate()
 	add_child(game)
 	game.tour.on = false
+	game.menu.quick = true
+	# The plain table first. The proper score screen has its turn at the end.
+	var proper := game.score_screen
+	game.score_screen = null
 	game.hole_finished.connect(func(record: Dictionary) -> void: records.append(record))
 	game.round_finished.connect(func(record: Dictionary) -> void: finals.append(record))
 	game.ball_made.connect(func(ball: Ball) -> void: dressed.append(ball))
 	game.ball_holed.connect(func(look: Dictionary, _at: Vector3, _up: Vector3) -> void: cheers.append(look))
 	await _ticks(60)
 	seed(5)
-	await _setting_up()
-	await _turns()
-	await _balls()
-	await _clock()
-	await _to_the_end()
-	await _records()
-	await _leaving()
-	await _alone()
+	# ONLY=paid runs just the part with the coins and the score screen.
+	if OS.get_environment("ONLY").is_empty():
+		await _setting_up()
+		await _turns()
+		await _balls()
+		await _clock()
+		await _to_the_end()
+		await _records()
+		await _leaving()
+		await _alone()
+	game.score_screen = proper
+	await _paid()
 	DirAccess.remove_absolute(Sandbox.OPTIONS_PATH)
 	print("FAILED: %d" % failed if failed else "ALL PASSED")
 	get_tree().quit(1 if failed else 0)
@@ -80,36 +89,38 @@ func _setting_up() -> void:
 	await _ticks(60)
 	_check("a course opens for one player, with no clock", game.game_round == null and not game.has_clock() and game.state == Sandbox.State.AIMING)
 	game.open_menu()
-	_focus("Play a round")
+	_focus("Local")
 	await _press(JOY_BUTTON_A)
-	_check("the setup page opens", _chosen() == "Tee off", _chosen())
+	_check("the page for who is playing opens", _chosen() == "Choose holes", _chosen())
 	await _press(JOY_BUTTON_B)
-	_check("B goes back to the first page", game.menu.active and _has("Play a round"))
-	_focus("Play a round")
+	_check("B goes back to the first page", game.menu.active and _has("Local"))
+	_focus("Local")
+	await _press(JOY_BUTTON_A)
+	_focus("One fewer")
+	await _press(JOY_BUTTON_A)
+	_check("one fewer takes a player away", game.menu.purse.count == 3 and _has("Player 3") and not _has("Player 4"), game.menu.purse.count)
+	_focus("Player 1")
+	await _press(JOY_BUTTON_A)
+	_check("a ball opens its own page", game.menu._page == "ball" and game.menu._editing == 0)
+	game.menu._rename("Ann")
+	await _press(JOY_BUTTON_B)
+	_check("and back again", game.menu._page == "who" and _chosen() == "Ann", _chosen())
+	_focus("Choose holes")
 	await _press(JOY_BUTTON_A)
 	await _picture("setup")
-	_check("courses for testing are left out", _has("First hole: on") and not _has("Sandbox: on") and not _has("Sandbox: off"))
-	await _press(JOY_BUTTON_DPAD_DOWN)
-	await _press(JOY_BUTTON_DPAD_LEFT)
-	_check("left takes a player away", _chosen().contains("3 players"), _chosen())
-	for i in 6:
-		await _press(JOY_BUTTON_DPAD_LEFT)
-	_check("and wraps round between 2 and 8", _chosen().contains("4 players"), _chosen())
-	await _press(JOY_BUTTON_DPAD_LEFT)
-	_focus("First hole: on")
+	_check("everything is picked the first time", _chosen() == "Tee off, 2 holes", _chosen())
+	_check("courses for testing are left out", _has("First hole") and not _has("Sandbox"))
+	_focus("First hole")
 	await _press(JOY_BUTTON_A)
-	_focus("Second hole: on")
+	_focus("Second hole")
 	await _press(JOY_BUTTON_A)
-	_focus("Tee off")
+	_check("a round needs a hole", _has("Pick a hole") and _find("Pick a hole").disabled)
+	_focus("Second hole")
 	await _press(JOY_BUTTON_A)
-	_check("a round needs a hole", game.menu.active and not game.menu._note.text.is_empty(), game.menu._note.text)
-	_focus("Second hole: off")
+	_focus("Everything else")
 	await _press(JOY_BUTTON_A)
-	_focus("First hole: off")
-	await _press(JOY_BUTTON_A)
-	game.menu._options.names[0] = "Ann"
-	game.menu._options.names[1] = "  "
-	_focus("Tee off")
+	_check("a world picks all of its holes", _has("Tee off, 2 holes"))
+	_focus("Tee off, 2 holes")
 	await _press(JOY_BUTTON_A)
 	await _until(func() -> bool: return game.state == Sandbox.State.PASSING, 3.0)
 
@@ -117,7 +128,7 @@ func _setting_up() -> void:
 func _turns() -> void:
 	var round_now := game.game_round
 	_check("three players tee off, in menu order", round_now.players.size() == 3 and round_now.holes == ["first", "second"], round_now.holes)
-	_check("a name left empty gets one", round_now.players[1].name == "Player 2" and round_now.players[0].name == "Ann")
+	_check("with their names", round_now.players[1].name == "Player 2" and round_now.players[0].name == "Ann")
 	await _ticks(120)
 	var apart := INF
 	for one in round_now.balls():
@@ -241,6 +252,44 @@ func _alone() -> void:
 	game.score_screen = null
 
 
+## The real score screen, and what goes in the pot.
+func _paid() -> void:
+	var purse := game.menu.purse
+	var before := purse.coins
+	var had := purse.rounds().size()
+	game.menu._hide()
+	game.start_round({"names": ["Ann", "Bob"], "players": 2, "holes": ["first", "second"], "looks": purse.looks.slice(0, 2), "clock": false})
+	await _until(func() -> bool: return game.state == Sandbox.State.PASSING, 3.0)
+	var clothes := game.ball.get_children().filter(func(each: Node) -> bool: return each is Costume)
+	_check("a ball wears one set of clothes", clothes.size() == 1, clothes.size())
+	await _play_hole()
+	_check("a hole for two pays 20 into the pot", purse.coins == before + 20 and game.score_screen.visible, purse.coins - before)
+	await _ticks(90)
+	await _picture("standings")
+	await _press(JOY_BUTTON_A)
+	_check("the scores go away", not game.score_screen.visible)
+	await _play_hole()
+	_check("the end screen is on the island", game.score_screen.visible and get_tree().root.disable_3d and purse.coins == before + 40)
+	await _ticks(330)
+	await _picture("ending")
+	_check("the round is kept", purse.rounds().size() == had + 1 and purse.holes_of(int(purse.rounds()[0].round)).size() == 2)
+	await _press(JOY_BUTTON_A)
+	await _ticks(10)
+	_check("and then it's the menu again", game.menu.active and game.menu._page == "menu" and not game.score_screen.visible and get_tree().root.disable_3d)
+	_focus("Results")
+	await _press(JOY_BUTTON_A)
+	_check("with the round in the results", _chosen() == "Everything else, 2 holes", _chosen())
+	await _picture("kept")
+	var file := FileAccess.open(Purse.file_path, FileAccess.WRITE)
+	file.store_string("{ \"coins\": 9")
+	file.close()
+	var again := Purse.new()
+	_check("a damaged file costs one hole at most", again.coins >= before + 20 and again.rounds().size() >= had, again.coins)
+	for left in DirAccess.get_files_at("user://"):
+		if left.begins_with("club-test"):
+			DirAccess.remove_absolute("user://" + left)
+
+
 func _leaving() -> void:
 	game._load_options()
 	_check("names and choices are remembered", game.round_options.names[0] == "Ann" and int(game.round_options.players) == 3)
@@ -316,18 +365,3 @@ func _go_over() -> bool:
 
 func _has(text: String) -> bool:
 	return _find(text) != null
-
-
-func _find(text: String) -> Button:
-	for each in game.menu._list.get_children():
-		if each is Button and each.text == text:
-			return each
-	return null
-
-
-func _focus(text: String) -> void:
-	var button := _find(text)
-	if button:
-		button.grab_focus()
-	else:
-		_check("there is a button for " + text, false)

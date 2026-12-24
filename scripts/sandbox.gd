@@ -81,6 +81,7 @@ var cover: Cover
 var camera: ChaseCamera
 var hud: Hud
 var menu: MainMenu
+var clubhouse: Clubhouse
 ## Shows the scores in place of the plain table, once something is put here. Needs
 ## show_hole(record), show_final(record) and close(). The game still handles A.
 var score_screen: Node
@@ -173,6 +174,9 @@ func _ready() -> void:
 	menu.round_picked.connect(start_round)
 	menu.restart_pressed.connect(restart)
 	menu.quit_pressed.connect(func() -> void: get_tree().quit())
+	clubhouse = Clubhouse.new()
+	add_child(clubhouse)
+	clubhouse.begin(self)
 	Tuning.changed.connect(_apply_gravity)
 	_apply_gravity()
 	go_to_spot(0)
