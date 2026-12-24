@@ -256,9 +256,12 @@ func _sleeper() -> void:
 	var body := _model(self, "graveyard-sleeper.glb", "scales")
 	if body:
 		_hide(rump.id)
+		# dragon_ride.gd looks for these by name, to wake it up.
+		body.name = "Sleeper"
 		body.position = Vector3(rump.position.x, piece.position.y, rump.position.z)
 		var head := _model(body, "graveyard-dragon-asleep-head.glb", "painted")
 		if head:
+			head.name = "SleeperHead"
 			head.position = Vector3(-9.6, -4.3, -28.8)
 			head.rotation_degrees.y = -62.0
 	var moving := piece.get_child(0)

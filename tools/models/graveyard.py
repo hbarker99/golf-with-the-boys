@@ -456,8 +456,50 @@ def hand():
     m.save('hand', 3.0)
 
 
+def flyer():
+    """The dragon in the air, flying towards -z, without its head and wings."""
+    m = Model()
+    skin = lambda at, n: CREAM if n.y < -.6 and at.z < 6 else (DEEP if n.y < -.25 else GREEN)
+    spine = curve([(0, -1.6, 17, .16), (0, -.8, 12, .6), (0, 0, 7.5, 1.1), (0, .1, 3.2, 2.2), (0, .3, -1, 2.7), (0, .9, -4.6, 1.9), (0, 1.8, -7.6, 1.25), (0, 2.0, -10.4, 1.15)], 3)
+    m.tube(spine, 10, skin, spin=.25)
+    for i in range(1, len(spine) - 1):
+        at = Vector(spine[i][:3]) + Vector((0, spine[i][3] * .85, 0))
+        m.spike(at, at + Vector((0, .6 + spine[i][3] * .35, .9)), .18 + spine[i][3] * .1, RED)
+    tip = Vector((0, -1.6, 17))
+    for s in (1, -1): m.face([tip + Vector((0, 0, -.6)), tip + Vector((s * 1.6, 0, .6)), tip + Vector((0, 0, 3.0))], RED)
+    def side(s):
+        # Arms and legs hang down, and each foot has a ball in it.
+        for z, x, y in ((-2.6, 1.5, -3.0), (2.6, 1.9, -3.3)):
+            m.tube(curve([(s * x * .8, -.6, z - .6, 1.0), (s * x * 1.35, -1.9, z + .8, .75), (s * x, y, z, .45)], 2), 7, GREEN)
+            for a in range(4):
+                turn = math.tau * a / 4 + .5
+                out = Vector((math.cos(turn), 0, math.sin(turn)))
+                foot = Vector((s * x, y, z))
+                m.tube([(*foot, .3), (*(foot + out * .85 + Vector((0, -.5, 0))), .22), (*(foot + out * .75 + Vector((0, -1.35, 0))), .04)], 5, CLAW)
+    m.mirror(side)
+    m.save('flyer', 4.0)
+
+
+def wing():
+    """The flying dragon's right wing, joined on at 0, 0, 0."""
+    m = Model()
+    root, elbow = Vector((0, 0, 0)), Vector((6.2, .9, -2.2))
+    tips = [Vector((16, .3, -1.2)), Vector((14.6, 0, 4.6)), Vector((10, 0, 7.6)), Vector((4.4, 0, 7.0))]
+    m.tube([(*root, .9), (*elbow, .5)], 6, DEEP)
+    m.spike(elbow, elbow + Vector((.3, .3, -1.8)), .4, CLAW)
+    for t in tips: m.tube([(*elbow, .42), (*(elbow.lerp(t, .5) + Vector((0, .5, 0))), .3), (*t, .08)], 5, DEEP)
+    for i, (a, b) in enumerate(zip(tips, tips[1:] + [Vector((0, 0, 3.4))])):
+        scoop = ((a + b) / 2).lerp(elbow, .25)
+        ma = elbow.lerp(a, .5) + Vector((0, .5, 0)); mb = elbow.lerp(b, .5) + Vector((0, .5 if i < 3 else 0, 0))
+        dark = tuple(c * .78 for c in RED)
+        m.face([elbow, ma, mb], RED); m.face([ma, a, scoop], RED); m.face([ma, scoop, mb], dark); m.face([mb, scoop, b], RED)
+    m.face([elbow, Vector((0, 0, 3.4)), root], RED)
+    m.save('wing', 4.0)
+
+
 ALL = {'dragon': dragon, 'dragon-head': dragon_head, 'skull': skull, 'vertebra': vertebra, 'bones': bones,
        'dragon-perched': lambda: dragon(True), 'dragon-asleep-head': lambda: dragon_head(True), 'sleeper': sleeper,
-       'tail': tail, 'face': face, 'road-skull': road_skull, 'rib': rib, 'fang': fang, 'hand': hand}
+       'tail': tail, 'face': face, 'road-skull': road_skull, 'rib': rib, 'fang': fang, 'hand': hand,
+       'flyer': flyer, 'wing': wing}
 for each in list(bpy.data.objects): bpy.data.objects.remove(each)
 for name in sys.argv[2:] or ALL: ALL[name]()
