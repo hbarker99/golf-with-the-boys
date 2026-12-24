@@ -16,7 +16,8 @@ func setup(piece: Piece) -> void:
 	_period = maxf(1.0, piece.number("period", 5.0))
 	_time = piece.number("offset", 0.0) * _period
 	var length := piece.number("length", 5.0)
-	Build.collision(self, Build.box_shape(Vector3(length + 0.6, 0.9, THICK)), Vector3(length / 2.0 - 0.3, 0, 0))
+	# There is room to roll under his shoulder, so that nobody gets pinned against the wall.
+	Build.collision(self, Build.box_shape(Vector3(length - 1.1, 0.9, THICK)), Vector3(length / 2.0 + 0.55, 0, 0))
 	var bones: RefCounted = piece.course.gadget("bones.gd").new()
 	var elbow := Vector3(length * 0.48, 0.35, 0)
 	var wrist := Vector3(length * 0.84, -0.1, 0)

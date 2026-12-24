@@ -2,7 +2,8 @@ extends StaticBody3D
 ## A sloping floor of old planks, with some of them missing. `at` is the middle of its
 ## near edge, it runs along its own -z for `size`'s length and drops by `size`'s height.
 ## `missing` lists the holes: [from, to, left, right], in metres along it and across it
-## from the middle.
+## from the middle. `wonky` lists boards that have come loose and stick up at the far
+## end, to take off from: [from, across, width, length, rise, tilt], the tilt in degrees.
 
 const THICK := 0.4
 const PLANK := 1.5
@@ -45,3 +46,17 @@ func setup(piece: Piece) -> void:
 	for side: float in [-0.92, 0.92]:
 		var beam := bones.box(self, Vector3.ZERO, Vector3(0.8, 0.9, size.z * 1.01), Color("5a4230"), "wood") as MeshInstance3D
 		beam.transform = Transform3D(tilt, Vector3(side * size.x / 2.0, -drop * size.z / 2.0 - THICK - 0.5, -size.z / 2.0))
+	for each: Array in piece.data.get("wonky", []):
+		var wide := float(each[2])
+		var long := float(each[3])
+		var lean := deg_to_rad(float(each[5]))
+		# The near end is sunk just far enough for no corner of it to stick up.
+		var foot := Vector3(float(each[1]), -drop * float(each[0]) - absf(sin(lean)) * wide / 2.0, -float(each[0]))
+		var place := Transform3D(tilt * Basis(Vector3.RIGHT, asin(float(each[4]) / long)) * Basis(Vector3.BACK, lean), foot)
+		place = place.translated_local(Vector3(0, -0.15, -long / 2.0))
+		var shape := Build.collision(self, Build.box_shape(Vector3(wide, 0.3, long)))
+		shape.transform = place
+		var planks := maxi(1, roundi(wide / 0.8))
+		for n in planks:
+			var plank := bones.box(self, Vector3.ZERO, Vector3(wide / planks - 0.05, 0.3, long), Color("c49a66"), "wood") as MeshInstance3D
+			plank.transform = place.translated_local(Vector3(wide * ((n + 0.5) / planks - 0.5), 0, 0))
