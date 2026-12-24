@@ -16,10 +16,10 @@
   "top": "0b1a33",
   "horizon": "23476b",
   "bottom": "2a1f4a",
-  "sun": "fff0d8",
-  "ambient": "a9b8e8",
+  "sun": "ffecd0",
+  "ambient": "b4b8e6",
   "sun_energy": 1.0,
-  "ambient_energy": 0.55,
+  "ambient_energy": 0.75,
   "sun_turn": [
    -40,
    -50,
@@ -364,6 +364,167 @@
     24.2
    ],
    "wobble": 4
+  },
+  {
+   "id": "clay",
+   "type": "script",
+   "file": "clay_look.gd",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "middle": [
+    0,
+    60,
+    -70
+   ],
+   "stars": 80,
+   "planets": {
+    "tee-moon": "moon",
+    "giant": "giant",
+    "halfway-moon": "ice",
+    "flag-moon": "grass"
+   },
+   "far": [
+    {
+     "at": [
+      -210,
+      190,
+      -330
+     ],
+     "radius": 34,
+     "color": "6f6bd0",
+     "ring": "d9b8e8"
+    },
+    {
+     "at": [
+      260,
+      60,
+      -300
+     ],
+     "radius": 17,
+     "color": "d0708a"
+    },
+    {
+     "at": [
+      -250,
+      -60,
+      60
+     ],
+     "radius": 22,
+     "color": "4fa8a0"
+    }
+   ],
+   "props": [
+    {
+     "on": "tee-moon",
+     "model": "buggy",
+     "way": [
+      -0.64,
+      0.94,
+      -0.342
+     ],
+     "face": [
+      -0.5,
+      0,
+      -1
+     ],
+     "size": 0.85
+    },
+    {
+     "on": "tee-moon",
+     "model": "astronaut",
+     "way": [
+      0.64,
+      0.899,
+      -0.438
+     ],
+     "face": [
+      -0.7,
+      0.2,
+      -0.6
+     ],
+     "size": 0.95
+    },
+    {
+     "on": "tee-moon",
+     "model": "lander",
+     "way": [
+      0.8,
+      0.5,
+      0.866
+     ],
+     "face": [
+      0,
+      0,
+      1
+     ],
+     "size": 0.8
+    },
+    {
+     "on": "flag-moon",
+     "model": "clubhouse",
+     "way": [
+      -0.6,
+      0.8,
+      0.02
+     ],
+     "face": [
+      0.35,
+      0,
+      1
+     ],
+     "size": 1.15
+    }
+   ],
+   "scatter": [
+    {
+     "on": "flag-moon",
+     "models": [
+      "pine",
+      "bush"
+     ],
+     "count": 52,
+     "size": [
+      0.7,
+      1.3
+     ],
+     "lane": 2.6,
+     "clear": [
+      [
+       0.35,
+       0.9,
+       -0.3,
+       0.42
+      ],
+      [
+       -0.6,
+       0.8,
+       0.02,
+       0.36
+      ],
+      [
+       -0.35,
+       0.8,
+       0.5,
+       0.3
+      ]
+     ]
+    },
+    {
+     "on": "halfway-moon",
+     "models": [
+      "ice"
+     ],
+     "count": 34,
+     "size": [
+      0.6,
+      1.4
+     ],
+     "lane": 5.2
+    }
+   ]
   }
  ]
 }
