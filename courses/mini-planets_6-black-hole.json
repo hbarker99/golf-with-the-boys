@@ -224,6 +224,16 @@
      "color": "6fbf57"
     }
    ]
+  },
+  {
+   "id": "ride",
+   "type": "script",
+   "file": "black_hole_ride.gd",
+   "at": [
+    0,
+    60,
+    0
+   ]
   }
  ]
 }

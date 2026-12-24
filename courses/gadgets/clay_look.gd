@@ -259,7 +259,8 @@ func _paint(what: Variant) -> void:
 		return
 	var shape: GeometryInstance3D = what
 	var piece := Piece.owner_of(shape)
-	if piece == null:
+	# A ride builds the next course inside this one, and that has a clay look of its own.
+	if piece == null or piece.course != _course:
 		return
 	var old: Material = shape.get("material") if shape is CSGPrimitive3D else shape.material_override
 	var color := Color.WHITE
