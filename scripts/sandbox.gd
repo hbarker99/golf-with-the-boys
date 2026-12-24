@@ -346,7 +346,7 @@ func _pick_course(course_name: String) -> void:
 ## Flies round the course before handing over. Nothing else happens until it ends.
 ## After a ride there is no need, since it ends at the tee.
 func start_tour(small := "") -> void:
-	if not tour.on:
+	if not tour.on and not ride.active:
 		_end_tour()
 		return
 	_arrow.visible = false
