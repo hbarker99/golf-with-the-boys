@@ -222,7 +222,6 @@
 {"id": "h3-lane-post-11", "type": "box", "at": [10.5, -2.175, -66.0], "size": [0.5, 3.65, 0.5], "color": "b78d5f", "scenery": true, "locked": true},
 {"id": "h3-lane-post-20", "type": "box", "at": [6.0, -2.175, -66.0], "size": [0.5, 3.65, 0.5], "color": "b78d5f", "scenery": true, "locked": true},
 {"id": "h3-lane-post-29", "type": "box", "at": [1.5, -2.175, -66.0], "size": [0.5, 3.65, 0.5], "color": "b78d5f", "scenery": true, "locked": true},
-{"id": "h3-lane-post-38", "type": "box", "at": [-3.0, -2.175, -66.0], "size": [0.5, 3.65, 0.5], "color": "b78d5f", "scenery": true, "locked": true},
 {"id": "h3-tee-rail", "type": "box", "at": [16.17, 0.1, -66.0], "size": [0.35, 0.8, 4.1], "color": "3f8fc4", "locked": true, "scenery": true},
 {"id": "h3-green-cup", "type": "disc", "at": [-9.5, 0.01, -64.4], "radius": 0.7, "color": "2b2f36", "locked": true},
 {"id": "h3-green-pole", "type": "cylinder", "at": [-9.5, 0.9, -64.4], "radius": 0.05, "height": 4, "color": "f4f4f0", "locked": true, "scenery": true},
