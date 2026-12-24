@@ -185,10 +185,13 @@ for s in (-1, 1):
     for i in range(43): z = START - .1 - i * 1.995; walk.rod((x, TOP, z), (x, TOP + 1.0, z), .04, WHITE, "gloss", 5); walk.ball((x, TOP + 1.05, z), .08, WHITE, "gloss", (6, 4))
     for h in (.45, .95): walk.rod((x, TOP + h, START), (x, TOP + h, END), .03, WHITE, "gloss", 5)
 lamps = [(X + (1 if i % 2 else -1) * 3.3, 6.5 - i * 9.1) for i in range(10)]
+clear = lambda z: not -53 < z < -40      # the camera on the fourth tee sits here
 for x, z in lamps:
+    if not clear(z): continue
     walk.rod((x, .4, z), (x, 4.25, z), .07, "2f5d6e", "gloss", 8); walk.rod((x, TOP, z), (x, .4, z), .13, "2f5d6e", "gloss", 8); walk.rod((x, 4.2, z), (x, 4.32, z), .16, "2f5d6e", "gloss", 8)
     walk.ball((x, 4.55, z), .27, "fff0cc", "bulb", (12, 8))
-for a, b in zip(lamps, lamps[1:]): walk.festoon((a[0], 4.2, a[1]), (b[0], 4.2, b[1]), .9)
+for a, b in zip(lamps, lamps[1:]):
+    if clear(a[1]) and clear(b[1]): walk.festoon((a[0], 4.2, a[1]), (b[0], 4.2, b[1]), .9)
 for i, (z, c) in enumerate([(-5.5, RED), (-14.5, BLUE), (-30, YELLOW), (-52, GREEN), (-73, RED)]):
     deckchair(walk, X + 2.4 * (1 if i % 2 == 0 else -1), TOP, z, 90 if i % 2 == 0 else -90, c)
 for i in range(7):      # what the huts were missing
@@ -443,11 +446,13 @@ chop = Model("chopper"); n = 18
 spine = [(-1.95, 1.55, .1), (-1.75, 1.62, .55), (-1.2, 1.75, 1.0), (-.4, 1.85, 1.24), (.5, 1.9, 1.24), (1.3, 2.0, .95), (2.0, 2.12, .5), (3.2, 2.2, .3), (5.0, 2.35, .18)]
 def hull(z0, z1, c, kind, grow=1.0, arc=(0, n)):
     ring_ = [(z, y, r) for z, y, r in spine if z0 <= z <= z1]
-    pts = [(math.cos(TAU * k / n) * r * grow, y + math.sin(TAU * k / n) * r * (1.05 if r > .6 else 1) * grow, z) for z, y, r in ring_ for k in range(n)]
+    pts = [(math.cos(TAU * k / n) * r * grow, y + math.sin(TAU * k / n) * r * (1.05 if r > .6 else 1) * grow, z - (grow - 1) * 1.6) for z, y, r in ring_ for k in range(n)]
     chop.mesh(pts, [(i * n + k % n, i * n + (k + 1) % n, i * n + n + (k + 1) % n, i * n + n + k % n) for i in range(len(ring_) - 1) for k in range(*arc)], c, kind, True)
-hull(-2, 5.1, RED, "gloss"); hull(-1.95, -.4, "bfe6f0", "glass", 1.015, (-1, 10)); hull(-.4, 2.1, WHITE, "gloss", 1.012, (-2, 0)); hull(-.4, 2.1, WHITE, "gloss", 1.012, (9, 11))
+hull(-2, -1.2, RED, "gloss"); hull(-1.2, 3.2, RED, "gloss", 1, (-1, 10)); hull(-1.2, 3.2, WHITE, "gloss", 1, (10, 17)); hull(3.2, 5.1, RED, "gloss"); hull(-1.95, -.4, "8cc6dc", "glass", 1.015, (-1, 10));
+for arc in ((0, 3), (6, 9)): hull(.5, 1.3, "8cc6dc", "glass", 1.015, arc)
+chop.ball((0, 2.35, 5.0), .2, RED, "gloss", (12, 8))
 for s in (-1, 1):
-    chop.box((s * 1.22, 2.05, .15), (.06, .75, .8), "bfe6f0", "glass"); chop.rod((s * .95, .1, -1.9), (s * .95, .1, 1.7), .07, "5c6470", "gloss", 8); chop.rod((s * .95, .1, -1.9), (s * .95, .32, -2.2), .07, "5c6470", "gloss", 8)
+    chop.rod((s * .95, .1, -1.9), (s * .95, .1, 1.7), .07, "5c6470", "gloss", 8); chop.rod((s * .95, .1, -1.9), (s * .95, .32, -2.2), .07, "5c6470", "gloss", 8)
     for z in (-.8, .9): chop.rod((s * .95, .1, z), (s * .6, 1.1, z), .05, "5c6470", "gloss", 6)
 chop.rod((0, 2.9, 0), (0, 3.5, 0), .16, "5c6470", "gloss", 10); chop.box((0, 3.05, .35), (.8, .5, 1.5), RED, "gloss")
 chop.mesh([(s * .05, y, z) for s in (1, -1) for y, z in ((2.3, 4.3), (2.3, 5.1), (3.6, 5.45), (3.6, 4.95))], [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], WHITE, "gloss")

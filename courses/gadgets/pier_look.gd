@@ -34,7 +34,7 @@ const SAILS := [Vector3(60, 1, -60), Vector3(85, 1.3, -120), Vector3(-95, 1, -40
 const BUOYS := [Vector3(-2, 1, -40), Vector3(28, 1, -30), Vector3(-38, 1, -72), Vector3(-70, 1, -80), Vector3(2, 1, -112), Vector3(-4, 1, -128), Vector3(-36, 1, -126)]
 const WATER := -3.5
 const GULLS := 11
-const BURSTS := ["ffd35a", "ff7a5a", "ff86c8", "8fd6ff", "a8f0a0", "fff1cc"]
+const BURSTS := ["ffc02e", "ff5238", "ff4fae", "3fa9ff", "5fe06a", "ffe9b0"]
 
 ## The parts of the light that every paint needs.
 const LIGHT := """
@@ -152,8 +152,8 @@ void fragment() {
 		// Brass, which is mostly what it reflects.
 		vec3 back = reflect(eye, out_way);
 		float up = back.y + 0.06 * (noise(p * 3.0) - 0.5);
-		vec3 seen = mix(vec3(0.5, 0.36, 0.2), mix(vec3(1.0, 0.9, 0.68), sky_low, 0.25), smoothstep(-0.3, 0.2, up));
-		color = color * vec3(1.0, 0.86, 0.72) * (seen * (0.82 + 0.3 * smoothstep(0.35, 0.75, up) * (1.0 - smoothstep(0.75, 1.0, up))));
+		vec3 seen = mix(vec3(0.66, 0.5, 0.34), mix(vec3(1.0, 0.95, 0.8), sky_low, 0.25), smoothstep(-0.3, 0.2, up));
+		color = color * vec3(1.04, 0.97, 0.84) * (seen * (0.9 + 0.3 * smoothstep(0.35, 0.75, up) * (1.0 - smoothstep(0.75, 1.0, up))));
 		ROUGHNESS = 0.3;
 		SPECULAR = 0.7;
 	} else if (kind == 8 || kind == 14) {
@@ -311,7 +311,7 @@ void vertex() {
 	left = (1.0 - UV.y) * (1.0 - smoothstep(1.1, 2.4, age + 0.5 * fract(VERTEX.x * 91.0))) * step(0.0, age);
 }
 void fragment() {
-	ALBEDO = mix(color.rgb, vec3(1.0, 0.95, 0.85), left * left * 0.6) * left;
+	ALBEDO = mix(color.rgb, vec3(1.0, 0.95, 0.85), pow(left, 6.0) * 0.6) * left;
 }
 """
 
@@ -337,6 +337,7 @@ var _ride: Node3D
 var _bursts: Array[Dictionary] = []
 var _next_burst := 0.0
 var _show := 0.0
+var _shine := 1.0
 var _dice := RandomNumberGenerator.new()
 
 
@@ -358,6 +359,8 @@ func _exit_tree() -> void:
 	if _air:
 		for key: String in _before:
 			_air.set(key, _before[key])
+	if is_instance_valid(_sun):
+		_sun.light_specular = _shine
 
 
 # ---- Light -----------------------------------------------------------------------
@@ -382,6 +385,10 @@ func _weather() -> void:
 	for each in get_tree().root.find_children("*", "DirectionalLight3D", true, false):
 		if each.get_world_3d() == get_world_3d():
 			_sun = each
+	if _sun:
+		# A sun this low would glare off every flat board. The sea makes its own glints.
+		_shine = _sun.light_specular
+		_sun.light_specular = 0.12
 
 
 static func _way_to_sun(place: Array) -> Vector3:
@@ -432,9 +439,9 @@ func _set_day(day: float) -> void:
 		look.set_shader_parameter("sky_top", bands[1])
 		look.set_shader_parameter("sky_low", bands[3])
 	_air.glow_enabled = lit > 0.05
-	_air.glow_intensity = 1.1 * lit
+	_air.glow_intensity = 2.5 * lit
 	_air.glow_bloom = 0.0
-	_air.glow_hdr_threshold = 0.82
+	_air.glow_hdr_threshold = 0.6
 	_air.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 
 
@@ -451,7 +458,8 @@ func _look(kind: String, color := Color.WHITE, painted := false, local := false)
 	var key := [kind, color, painted, local]
 	if not _looks.has(key):
 		var made := ShaderMaterial.new()
-		made.shader = _shader(SURFACE)
+		# The lanes draw both of their sides themselves.
+		made.shader = _shader(SURFACE if painted else SURFACE.replace("cull_disabled", "cull_back"))
 		made.set_shader_parameter("base", color)
 		made.set_shader_parameter("kind", maxi(0, KINDS.find(kind)))
 		made.set_shader_parameter("painted", 1.0 if painted else 0.0)
@@ -663,7 +671,7 @@ func _dress(piece: Piece) -> void:
 			_swap(gadget, "swing", [])
 		"ferry.gd":
 			_swap(gadget.get("_boat"), "ferry", [])
-			if piece.id.begins_with("h%d-" % (int(_day) + 1)):
+			if gadget.is_in_group("ride"):
 				_ride = gadget
 		"chopper.gd":
 			_swap(gadget.get("_body"), "chopper", [gadget.get("_rope")])
@@ -780,7 +788,7 @@ func _fireworks(delta: float) -> void:
 			burst.age = 0.0
 			burst.size = _dice.randf_range(10.0, 19.0)
 			burst.color = Color(BURSTS[_dice.randi() % BURSTS.size()])
-			burst.node.position = Vector3(_dice.randf_range(-95, 55), _dice.randf_range(34, 58), _dice.randf_range(20, 62))
+			burst.node.position = Vector3(_dice.randf_range(-95, 55), _dice.randf_range(27, 45), _dice.randf_range(20, 62))
 			burst.look.set_shader_parameter("color", burst.color)
 			burst.look.set_shader_parameter("size", burst.size)
 			return
