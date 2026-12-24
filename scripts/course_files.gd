@@ -39,8 +39,8 @@ func setup() -> void:
 	if open in names():
 		current = open
 	_gadget_times = _look_at_gadgets()
-	if not OS.has_feature("editor"):
-		_pack = OS.get_executable_path().get_basename() + ".pck"
+	_pack = OwnCopy.path()
+	if not _pack.is_empty():
 		_pack_time = FileAccess.get_modified_time(_pack)
 
 
