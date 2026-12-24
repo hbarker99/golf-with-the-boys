@@ -37,5 +37,6 @@
 {"id": "cup-side1", "type": "box", "at": [-3.712, 1.28, -54.4], "size": [0.32, 2.56, 4.48], "color": "ffffff", "turn": [0, -4, 0]},
 {"id": "cup-end", "type": "box", "at": [-1.92, 1.44, -56.832], "size": [3.68, 2.88, 0.384], "color": "ffffff"},
 {"id": "floor", "type": "box", "at": [0.0, -1.425, -35.0], "size": [240, 0.35, 310], "color": "d9806a", "locked": true, "scenery": true},
-{"id": "look", "type": "script", "at": [0, 0, 0], "file": "office_look.gd", "locked": true, "paint": {"carpet-out": ["cloth", "d9806a", 1], "green": ["cloth", "d9806a", 1], "hump-*": ["vinyl", "24384f", 0.6], "report": ["paper", "ffb958", 0.7]}, "hide": ["floor", "cup-side*", "crumbs-1", "trunk-floor", "trunk-back"], "model": "office-under", "window": [75, 17, 63, -60, 42]}
+{"id": "look", "type": "script", "at": [0, 0, 0], "file": "office_look.gd", "locked": true, "paint": {"carpet-out": ["cloth", "d9806a", 1], "green": ["cloth", "d9806a", 1], "hump-*": ["vinyl", "24384f", 0.6], "report": ["paper", "ffb958", 0.7]}, "hide": ["floor", "cup-side*", "crumbs-1", "trunk-floor", "trunk-back"], "model": "office-under", "window": [75, 17, 63, -60, 42]},
+{"id": "ride", "type": "script", "at": [0, 0, 0], "file": "office_ride.gd", "locked": true, "to": "office_3-print", "kind": "cart", "cup": [-1.92, 0, -53.12], "look": [2.5, 5, 11], "seconds": 6, "eye": [9, 3.6], "come": [[-15, 0, -55], [-10, 0, -49.6], [-4, 0, -48.8], [1.6, 0, -49]], "route": [[1.6, 0, -49], [4, 0, -49], [7, 2.4, -49], [10.4, 0, -48.6], [18, 0, -46.4], [30, 0, -43.5], [42, 0, -41]], "tee": [-1.28, 7.7, 44.8]}
 ]}
