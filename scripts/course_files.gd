@@ -81,6 +81,14 @@ func titles() -> Array[Dictionary]:
 	return found
 
 
+## What one course calls itself. Empty if there is no such course.
+func title(course_name: String) -> String:
+	for each in titles():
+		if each.file == course_name:
+			return each.title
+	return ""
+
+
 func path() -> String:
 	return folder.path_join(current + ".json")
 

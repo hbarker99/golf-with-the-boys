@@ -252,7 +252,11 @@ func out_of_time() -> void:
 func _finish(player: Player) -> void:
 	player.done = true
 	player.scores.append(player.shots)
+	var from := player.ball.global_position
 	player.ball.leave_play()
+	var ride := _ride()
+	if ride:
+		ride.call("board", player.color, from)
 	player.tag.visible = false
 
 
@@ -392,9 +396,24 @@ func _scoreboard() -> void:
 	game.state = Sandbox.State.BOARD
 	_last_page = false
 	if hole == holes.size() - 1:
-		_results()
+		var ride := _ride()
+		if ride:
+			game.set_off(ride, "", "", _off_home)
+		else:
+			_results()
 		return
 	game.hud.show_board("Hole %d of %d" % [hole + 1, holes.size()], _table(), _board_colors(), "")
+
+
+## What takes everyone on from here, if the course has anything that goes there.
+func _ride() -> Node:
+	return Ride.find(game.course, holes[hole + 1] if hole + 1 < holes.size() else "")
+
+
+func _off_home() -> void:
+	game.ride.stop(game.camera)
+	game.hud.visible = true
+	_results()
 
 
 func _results() -> void:
@@ -407,6 +426,11 @@ func _results() -> void:
 func carry_on() -> void:
 	if _last_page:
 		game.end_round()
+		return
+	var ride := _ride()
+	if ride:
+		var next := "Hole %d of %d" % [hole + 2, holes.size()]
+		game.set_off(ride, game.files.title(holes[hole + 1]), next, next_hole)
 	else:
 		next_hole()
 
