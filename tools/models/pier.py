@@ -6,7 +6,7 @@ Places are the game's: x, y up, z. Every part has a colour and a kind, which pic
 gadgets/pier_look.gd paints it. A fourth number goes with the colour: for "cloth" and
 "wing" how much it moves, for "bulb" and "window" a number that sets each one apart."""
 import json, math, os, random, sys
-import bpy
+import bpy, bmesh
 from mathutils import Matrix, Vector
 
 courses = sys.argv[1]
@@ -73,7 +73,7 @@ class Model:
         self.mesh(points, faces, colour, kind, True, extra)
 
     def sheet(self, points, faces, colour, kind="cloth", extra=0.0):
-        """Something thin. The game draws both sides of everything."""
+        """Something thin. save() gives it its other side."""
         self.mesh(points, faces, colour, kind, False, extra)
 
     def bulbs(self, line, gap, r=.075, colours=WARM):
@@ -119,6 +119,7 @@ class Model:
         for poly, (kind, colour, smooth) in zip(me.polygons, self.looks):
             poly.material_index, poly.use_smooth = kinds.index(kind), smooth
             for i, v in zip(poly.loop_indices, poly.vertices): paint.data[i].color = (*colour[:3], moves.get(v, colour[3]))
+        _both_sides(me); paint = me.color_attributes["Color"]
         me.color_attributes.active_color = paint; me.color_attributes.render_color_index = 0
         o = bpy.data.objects.new(self.name, me); bpy.context.scene.collection.objects.link(o)
         bpy.ops.object.select_all(action="DESELECT"); o.select_set(True)
@@ -126,6 +127,27 @@ class Model:
         bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True, export_texcoords=False, export_yup=True)
         print(f"{self.name}: {sum(len(f) - 2 for f in self.faces)} triangles, {os.path.getsize(path) // 1024} KB, {kinds}")
         bpy.data.objects.remove(o)
+
+
+def _both_sides(me):
+    """The game only draws the fronts. Closed parts face outwards, and open ones get a copy facing the other way."""
+    bm = bmesh.new(); bm.from_mesh(me)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    seen, open_ones = set(), []
+    for first in list(bm.faces):
+        if first in seen: continue
+        part, todo = [], [first]; seen.add(first)
+        while todo:
+            f = todo.pop(); part.append(f)
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g not in seen: seen.add(g); todo.append(g)
+        if any(len(e.link_faces) == 1 for f in part for e in f.edges): open_ones += part
+    if open_ones:
+        corners = list({v for f in open_ones for v in f.verts}); lines = list({e for f in open_ones for e in f.edges})
+        made = bmesh.ops.duplicate(bm, geom=corners + lines + open_ones)["geom"]
+        bmesh.ops.reverse_faces(bm, faces=[g for g in made if isinstance(g, bmesh.types.BMFace)])
+    bm.to_mesh(me); bm.free()
 
 
 class _At:
