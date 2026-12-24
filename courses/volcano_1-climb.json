@@ -4536,6 +4536,28 @@
    "file": "volcano_dress.gd"
   },
   {
+   "id": "ride",
+   "type": "script",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "locked": true,
+   "file": "dragon_claw.gd",
+   "to": "volcano_2-lair",
+   "above": [
+    -14,
+    13,
+    12
+   ],
+   "tee": [
+    -32.061,
+    0.9,
+    25.49
+   ]
+  },
+  {
    "id": "green",
    "type": "green",
    "at": [
