@@ -47,11 +47,11 @@ uniform vec3 flash = vec3(0.0);
 const vec3 WARM = vec3(1.0, 0.68, 0.34);
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// Soft blotches. A picture of random dots is far less for a graphics card to get ready than working them out.
+uniform sampler2D dots : repeat_enable, filter_linear;
 float noise(vec2 p) {
-	vec2 i = floor(p);
 	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+	return textureLod(dots, (floor(p) + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0, 0.0).r;
 }
 vec3 lamplight(vec3 at, vec3 n) {
 	vec3 sum = vec3(0.0);
@@ -70,7 +70,6 @@ vec3 lamplight(vec3 at, vec3 n) {
 
 const SURFACE := """
 shader_type spatial;
-render_mode cull_disabled;
 uniform vec4 base : source_color = vec4(1.0);
 uniform int kind = 0;
 // 1 for models, whose colours are painted on.
@@ -82,9 +81,9 @@ varying vec3 facing;
 varying vec3 world;
 LIGHT
 // A line every `size` metres, that fades out before it gets thinner than a pixel.
-float seam(float at, float size, float width) {
+float seam(float at, float size, float width, float pixel) {
 	float cell = at / size;
-	float blur = fwidth(cell);
+	float blur = pixel / size;
 	float d = abs(fract(cell - 0.5) - 0.5);
 	return (1.0 - smoothstep(width / size, width / size + blur * 1.5, d)) * (1.0 - clamp(blur * 3.0, 0.0, 1.0));
 }
@@ -97,7 +96,8 @@ void vertex() {
 		VERTEX += vec3(0.11, 0.03, 0.09) * wind * loose;
 	} else if (kind == 10) {
 		// Gulls flap for a while, then glide.
-		float own = float(INSTANCE_ID) * 1.7;
+		// Each is a slightly different size.
+		float own = length(MODEL_MATRIX[0].xyz) * 85.0;
 		float flap = smoothstep(-0.2, 0.5, sin(TIME * 0.7 + own * 2.0));
 		VERTEX.y += loose * (0.08 + 0.34 * flap * sin(TIME * 9.0 + own));
 	}
@@ -127,7 +127,7 @@ void fragment() {
 		if (kind == 2) {
 			float board = top ? (n.x > n.z ? p.x : p.y) : p.y;
 			color *= 0.95 + 0.08 * hash(vec2(floor(board / 0.27 + 0.5), 3.0));
-			color *= 1.0 - 0.42 * seam(board, 0.27, 0.008);
+			color *= 1.0 - 0.42 * seam(board, 0.27, 0.008, pixel);
 			float chip = noise(p * vec2(5.0, 16.0)) * 0.6 + noise(p * vec2(17.0, 41.0)) * 0.4;
 			color = mix(color, vec3(0.42, 0.33, 0.24), smoothstep(0.83, 0.87, chip) * 0.55 * fine);
 		}
@@ -146,7 +146,7 @@ void fragment() {
 		color *= 0.74 + 0.4 * mix(0.5, grain, fine);
 		if (kind == 5) {
 			color *= 0.8 + 0.34 * hash(vec2(floor(place.z / 0.46 + 0.5), 1.0));
-			color *= 1.0 - 0.75 * seam(place.z, 0.46, 0.018);
+			color *= 1.0 - 0.75 * seam(place.z, 0.46, 0.018, pixel);
 		}
 	} else if (kind == 7) {
 		// Brass, which is mostly what it reflects.
@@ -264,11 +264,11 @@ uniform vec3 sun_way = vec3(0.0, 1.0, 0.0);
 uniform vec3 sun_color = vec3(1.0);
 uniform float stars = 0.0;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// Soft blotches. A picture of random dots is far less for a graphics card to get ready than working them out.
+uniform sampler2D dots : repeat_enable, filter_linear;
 float noise(vec2 p) {
-	vec2 i = floor(p);
 	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+	return textureLod(dots, (floor(p) + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0, 0.0).r;
 }
 void sky() {
 	float up = max(0.0, EYEDIR.y);
@@ -317,6 +317,7 @@ void fragment() {
 
 static var _shaders := {}
 static var _ripples: ImageTexture
+static var _dots: ImageTexture
 
 var _course: Course
 var _settings := {}
@@ -330,9 +331,9 @@ var _sun: DirectionalLight3D
 var _sky: ShaderMaterial
 var _sea: ShaderMaterial
 var _ship: Node3D
-var _gulls: MultiMesh
-var _sails: MultiMesh
-var _buoys: MultiMesh
+var _gulls: Array[Node3D] = []
+var _sails: Array[Node3D] = []
+var _buoys: Array[Node3D] = []
 var _ride: Node3D
 var _bursts: Array[Dictionary] = []
 var _next_burst := 0.0
@@ -374,6 +375,7 @@ func _weather() -> void:
 		_before[key] = _air.get(key)
 	_sky = ShaderMaterial.new()
 	_sky.shader = _shader(SKY)
+	_sky.set_shader_parameter("dots", _speckle())
 	_air.sky = Sky.new()
 	_air.sky.sky_material = _sky
 	_air.sky.radiance_size = Sky.RADIANCE_SIZE_32
@@ -458,13 +460,13 @@ func _look(kind: String, color := Color.WHITE, painted := false, local := false)
 	var key := [kind, color, painted, local]
 	if not _looks.has(key):
 		var made := ShaderMaterial.new()
-		# The lanes draw both of their sides themselves.
-		made.shader = _shader(SURFACE if painted else SURFACE.replace("cull_disabled", "cull_back"))
+		made.shader = _shader(SURFACE)
 		made.set_shader_parameter("base", color)
 		made.set_shader_parameter("kind", maxi(0, KINDS.find(kind)))
 		made.set_shader_parameter("painted", 1.0 if painted else 0.0)
 		made.set_shader_parameter("local", 1.0 if local else 0.0)
 		made.set_shader_parameter("lamps", _lamps())
+		made.set_shader_parameter("dots", _speckle())
 		_looks[key] = made
 		if _shown >= 0.0:
 			_shown = -1.0
@@ -582,27 +584,28 @@ func _model(file: String) -> Mesh:
 
 ## A lot of one model. The game never makes these see-through, so it is for anything that
 ## can't get between the camera and the ball, even if there's only one of it.
-func _many(file: String, places: Array[Transform3D], shadow := false) -> MultiMesh:
+## They aren't MultiMeshes, because a graphics card has to get its paint ready once more for those.
+func _many(file: String, places: Array[Transform3D], shadow := false) -> Array[Node3D]:
+	var made: Array[Node3D] = []
 	var mesh := _model(file)
 	if mesh == null:
-		return null
-	var many := MultiMesh.new()
-	many.transform_format = MultiMesh.TRANSFORM_3D
-	many.mesh = mesh
-	many.instance_count = places.size()
-	for i in places.size():
-		many.set_instance_transform(i, places[i])
-	var shown := MultiMeshInstance3D.new()
-	shown.multimesh = many
-	shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(shown)
-	return many
+		return made
+	for place in places:
+		var shown := VisualInstance3D.new()
+		shown.set_base(mesh.get_rid())
+		var how := RenderingServer.SHADOW_CASTING_SETTING_ON if shadow else RenderingServer.SHADOW_CASTING_SETTING_OFF
+		RenderingServer.instance_geometry_set_cast_shadows_setting(shown.get_instance(), how)
+		shown.transform = place
+		add_child(shown)
+		made.append(shown)
+	return made
 
 
 func _scene() -> void:
 	_sea = ShaderMaterial.new()
 	_sea.shader = _shader(SEA)
 	_sea.set_shader_parameter("lamps", _lamps())
+	_sea.set_shader_parameter("dots", _speckle())
 	if _ripples == null:
 		_ripples = _make_ripples()
 	_sea.set_shader_parameter("ripples", _ripples)
@@ -643,6 +646,17 @@ func _spread(places: Array) -> Array[Transform3D]:
 	for each: Vector3 in places:
 		made.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * each.y), Vector3(each.x, WATER, each.z)))
 	return made
+
+
+static func _speckle() -> ImageTexture:
+	if _dots == null:
+		var dice := RandomNumberGenerator.new()
+		dice.seed = 5
+		var bytes := PackedByteArray()
+		for i in 256 * 256:
+			bytes.append(dice.randi() % 256)
+		_dots = ImageTexture.create_from_image(Image.create_from_data(256, 256, false, Image.FORMAT_R8, bytes))
+	return _dots
 
 
 ## The slopes of some small waves, that fit together at the edges.
@@ -738,11 +752,11 @@ func _live() -> void:
 			var tack := now * 0.02 + i * 1.9
 			var at := Vector3(each.x + 14.0 * sin(tack), WATER + 0.12 * sin(now * 1.1 + i), each.z + 5.0 * cos(tack))
 			var turn := 0.35 * sin(tack) + (PI if i % 2 else 0.0)
-			_sails.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(0.07 * sin(now * 0.8 + i), turn, 0.03 * sin(now * 1.3 + i))).scaled(Vector3.ONE * each.y), at))
+			_sails[i].transform = Transform3D(Basis.from_euler(Vector3(0.07 * sin(now * 0.8 + i), turn, 0.03 * sin(now * 1.3 + i))).scaled(Vector3.ONE * each.y), at)
 	if _buoys:
 		for i in BUOYS.size():
 			var each: Vector3 = BUOYS[i]
-			_buoys.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(0.16 * sin(now * 1.2 + i), 0, 0.14 * cos(now * 1.0 + i * 2))), Vector3(each.x, WATER + 0.1 * sin(now * 1.4 + i), each.z)))
+			_buoys[i].transform = Transform3D(Basis.from_euler(Vector3(0.16 * sin(now * 1.2 + i), 0, 0.14 * cos(now * 1.0 + i * 2))), Vector3(each.x, WATER + 0.1 * sin(now * 1.4 + i), each.z))
 	if _gulls:
 		for i in GULLS:
 			var wide := 11.0 + 5.0 * (i % 4)
@@ -752,7 +766,7 @@ func _live() -> void:
 			var at := middle + Vector3(cos(turn), 0, sin(turn)) * wide
 			var ahead := Vector3(-sin(turn), 0, cos(turn)) * signf(pace)
 			var lean := Basis(Vector3.BACK, -0.32 * signf(pace))
-			_gulls.set_instance_transform(i, Transform3D((Basis.looking_at(ahead) * lean).scaled(Vector3.ONE * 1.5), at))
+			_gulls[i].transform = Transform3D((Basis.looking_at(ahead) * lean).scaled(Vector3.ONE * (1.4 + 0.02 * i)), at)
 
 
 ## How far the ride to the next hole has got, from 0 to 1. The gadgets' own states.
