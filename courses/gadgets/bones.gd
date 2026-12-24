@@ -119,3 +119,11 @@ func many(parent: Node, shape: Mesh, places: Array, color: Color, kind: String) 
 	made.material_override = Build.material(color)
 	made.set_meta("ps1", kind)
 	parent.add_child(made)
+
+
+## Few enough corners to have a thousand of them.
+static func coin(radius: float, thick: float) -> CylinderMesh:
+	var shape := Build.cylinder_mesh(radius, thick)
+	shape.radial_segments = 8
+	shape.rings = 0
+	return shape

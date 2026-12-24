@@ -40,7 +40,7 @@ func setup(piece: Piece) -> void:
 		var angle := _angle(i)
 		# The scorch mark stays, so you can always see where it comes down.
 		bones.mesh(self, Build.box_mesh(Vector3(long, 0.04, _wide)), _on_bank(angle, 0.09), Color("2a141c"), "rock")
-		var part: MeshInstance3D = bones.mesh(self, Build.box_mesh(Vector3(long, 0.3, _wide * (0.9 if i % 2 else 1.0))), _on_bank(angle, 0.14), Color.WHITE, "flow")
+		var part: MeshInstance3D = bones.mesh(self, Build.box_mesh(Vector3(long, 0.3, _wide * (0.9 if i % 2 else 1.0))), _on_bank(angle, 0.14), Color.WHITE, "streaks")
 		_parts.append(part)
 	bones.mesh(self, Build.box_mesh(Vector3(0.5, 0.1, _wide + 0.4)), _on_bank(deg_to_rad(_low - 3.0), 0.03), Color("ff9a30"), "glow")
 	bones.mesh(self, Build.box_mesh(Vector3(1.4, 1.6, _wide + 1.2)), _on_bank(deg_to_rad(HIGH + 5.0), -0.2), Color("5d4152"), "rock")
