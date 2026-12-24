@@ -6,8 +6,12 @@ extends Node3D
 
 ## Its own gravity, a good deal more than the other balls get, so it charges down the slope.
 const PULL := 45.0
+## And this much more down the slope, on top. The table has to stay flat enough for golf.
+const RUSH := 6.0
 ## Any faster and it would be a cannonball.
-const FASTEST := 32.0
+const FASTEST := 42.0
+## Two of these always part at this speed or more.
+const CLACK := 12.0
 ## The least speed a ball it hits is flung off with.
 const FLING := 15.0
 const HARDEST_FLING := 34.0
@@ -22,8 +26,10 @@ class Roller extends RigidBody3D:
 	var start := Vector3.ZERO
 	var slow := 0.0
 	var floor_y := -9.0
+	var radius := 1.0
 	var course: Course
 	var flung := {}
+	var downhill := Vector3.ZERO
 	var stayed := 0.0
 	var last := Vector3.ZERO
 
@@ -46,14 +52,21 @@ class Roller extends RigidBody3D:
 
 	func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var velocity := state.linear_velocity + Vector3.DOWN * PULL * state.step
+		velocity += downhill * RUSH * state.step
 		for i in state.get_contact_count():
 			var thing := state.get_contact_collider_object(i) as Node
 			var normal := state.get_contact_local_normal(i)
 			if thing is Ball:
 				_fling.call_deferred(thing)
+			elif thing is Roller:
+				var away := normal.slide(Vector3.UP).normalized()
+				velocity += away * maxf(0.0, CLACK - velocity.dot(away))
 			if thing and thing.is_in_group("bumpers") and thing.has_method("bump"):
 				thing.call("bump")
-				velocity += normal.slide(Vector3.UP).normalized() * 6.0
+				var kick := normal.slide(Vector3.UP).normalized()
+				# Not straight back up the slope, or it would dance above a wall for ever.
+				if kick.dot(downhill) > -0.8:
+					velocity += kick * 6.0
 		var flat := velocity.slide(Vector3.UP).limit_length(FASTEST)
 		velocity = Vector3(flat.x, clampf(velocity.y, -20.0, 1.5), flat.z)
 		slow = slow + state.step if velocity.length() < 1.2 else 0.0
@@ -69,6 +82,7 @@ class Roller extends RigidBody3D:
 			state.transform.origin = start
 			velocity = Vector3.ZERO
 		state.linear_velocity = velocity
+		state.angular_velocity = Vector3.UP.cross(velocity) / radius
 
 
 func _ready() -> void:
@@ -80,8 +94,10 @@ func setup(piece: Piece) -> void:
 	var radius := piece.number("radius", 2.2)
 	_ball = Roller.new()
 	_ball.course = piece.course
+	_ball.radius = radius
 	_ball.mass = piece.number("weight", 60.0)
 	_ball.floor_y = piece.number("floor_y", -9.0)
+	_ball.downhill = Vector3.DOWN.slide(piece.global_basis.y).normalized()
 	_ball.gravity_scale = 0.0
 	_ball.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	_ball.angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
@@ -94,7 +110,8 @@ func setup(piece: Piece) -> void:
 	_ball.top_level = true
 	var feel := PhysicsMaterial.new()
 	feel.bounce = 0.55
-	feel.friction = 0.2
+	# No grip, or it climbs to a halt along a wall. Its spin is only for show.
+	feel.friction = 0.0
 	_ball.physics_material_override = feel
 	add_child(_ball)
 	_ball.position = piece.global_transform * Vector3(0, radius + 0.05, 0)

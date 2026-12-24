@@ -26,6 +26,7 @@ func setup(piece: Piece) -> void:
 	if _course.happens(piece.id + "-tilt", piece.number("tilt", 0.12)):
 		_tilt_at = _course.dice.randf_range(30.0, 150.0)
 		_way = 1.0 if _course.dice.randf() < 0.5 else -1.0
+	var back := piece.number("back", 0.0)
 	var skin := Build.material(SKIN)
 	var sleeve := Build.material(Color("3a6cff"))
 	for side: float in [-1.0, 1.0]:
@@ -34,7 +35,7 @@ func setup(piece: Piece) -> void:
 		add_child(hand)
 		var palm := Build.mesh(hand, Build.sphere_mesh(4.0, 20), Vector3(side * 3.6, -1.6, 0), skin)
 		palm.scale = Vector3(0.8, 0.7, 1.15)
-		var arm := Build.mesh(hand, Build.cylinder_mesh(2.6, 26.0), Vector3(side * 5.0, -5.0, 16.0), sleeve)
+		var arm := Build.mesh(hand, Build.cylinder_mesh(2.6, 26.0 + back), Vector3(side * 5.0, -5.0 - back * 0.15, 16.0 + back / 2.0), sleeve)
 		arm.rotation_degrees = Vector3(72, side * 6.0, 0)
 		var fingers := Node3D.new()
 		hand.add_child(fingers)
@@ -46,12 +47,12 @@ func setup(piece: Piece) -> void:
 			made.rotation_degrees.z = side * -62.0
 		_hands.append(fingers)
 	_head = Node3D.new()
-	_head.position = Vector3(0, 15, 40)
+	_head.position = Vector3(0, 15, 40 + back)
 	add_child(_head)
 	Build.mesh(_head, Build.sphere_mesh(9.0, 28), Vector3.ZERO, skin)
 	var hair := Build.mesh(_head, Build.sphere_mesh(9.3, 28), Vector3(0, 1.6, 1.6), Build.material(Color("5a2f1c")))
 	hair.scale = Vector3(1.0, 0.95, 0.95)
-	var chest := Build.mesh(self, Build.sphere_mesh(17.0, 24), Vector3(0, -8, 46), sleeve)
+	var chest := Build.mesh(self, Build.sphere_mesh(17.0, 24), Vector3(0, -8, 46 + back), sleeve)
 	chest.scale = Vector3(1.1, 0.9, 0.6)
 	for side: float in [-1.0, 1.0]:
 		Build.mesh(_head, Build.sphere_mesh(1.7, 16), Vector3(side * 3.2, 0.2, -7.9), Build.material(Color.WHITE))

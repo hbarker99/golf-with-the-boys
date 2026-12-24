@@ -2,6 +2,7 @@ extends Node3D
 ## A wall that follows `points`, each [x, z] or [x, z, height], on the floor of whatever it
 ## stands on. `wide` is how thick it is and `high` how tall, and `smooth` bends it into a
 ## curve through the points. `foot` lifts its underside off the floor. It glows a bit.
+## With `pane` it has a sheet of see-through glass on top, that high, so nothing hops over.
 ## With `clear` it is glass: you can't see it, and nothing can stand on it.
 ## With `bumper` it kicks like one. With `gate` it sinks into the floor, for good, when
 ## something triggers it.
@@ -43,6 +44,7 @@ func setup(piece: Piece) -> void:
 		if i == points.size() - 2:
 			for corner: Vector3 in [far[0], far[1], far[2], far[0], far[2], far[3]]:
 				tool.add_vertex(corner)
+	_pane(points, wide, piece.number("pane", 0.0), piece.color("d0509a"))
 	if piece.data.get("clear", false):
 		_body.collision_layer = Build.LOOSE
 		return
@@ -56,6 +58,27 @@ func setup(piece: Piece) -> void:
 ## Not in setup: Godot switches it back on when the piece joins the course.
 func _ready() -> void:
 	set_physics_process(_down)
+
+
+func _pane(points: Array[Vector3], wide: float, top: float, color: Color) -> void:
+	if top <= 0.0:
+		return
+	_high = maxf(_high, top)
+	var look := Build.material(color, 0.25)
+	look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	look.albedo_color.a = 0.16
+	# Plain glass: only the wall under it kicks.
+	var glass := StaticBody3D.new()
+	glass.collision_layer = Build.LOOSE
+	_body.add_child(glass)
+	for i in points.size() - 1:
+		var a := points[i]
+		var b := points[i + 1]
+		var size := Vector3(wide * 1.2, top - a.y, Vector2(b.x - a.x, b.z - a.z).length())
+		var middle := Vector3((a.x + b.x) / 2.0, (a.y + top) / 2.0, (a.z + b.z) / 2.0)
+		var turn := Basis(Vector3.UP, atan2(b.x - a.x, b.z - a.z))
+		Build.collision(glass, Build.box_shape(size), middle).basis = turn
+		Build.mesh(glass, Build.box_mesh(size), middle, look).basis = turn
 
 
 func trigger() -> void:
