@@ -31,5 +31,6 @@
 {"id": "flap-right", "type": "box", "at": [8.576, 1.6, -67.424], "size": [0.512, 3.2, 10.24], "color": "c89b62", "turn": [0, 45, 0]},
 {"id": "return", "type": "script", "at": [-0.96, 2.368, -89.6], "file": "auto_return.gd", "size": [12.16, 1.6, 1.0], "spit": 10.5},
 {"id": "floor", "type": "box", "at": [0.0, -1.78, -25.0], "size": [180, 1.0, 230], "color": "d9806a", "locked": true, "scenery": true},
-{"id": "look", "type": "script", "at": [0, 0, 0], "file": "office_look.gd", "locked": true, "paint": {"green": ["cloth", "3fa35c", 1], "machine-ramp": ["cloth", "3fa35c", 1]}, "hide": ["floor", "rug-deep", "mat-fast"], "model": "office-boss", "window": [-59, 17, 63, -64, 42]}
+{"id": "look", "type": "script", "at": [0, 0, 0], "file": "office_look.gd", "locked": true, "paint": {"green": ["cloth", "3fa35c", 1], "machine-ramp": ["cloth", "3fa35c", 1]}, "hide": ["floor", "rug-deep", "mat-fast"], "model": "office-boss", "window": [-59, 17, 63, -64, 42]},
+{"id": "ride", "type": "script", "at": [0, 0, 0], "file": "office_ride.gd", "locked": true, "to": "", "kind": "cart", "cup": [-0.96, 2.37, -83.84], "seconds": 6.5, "eye": [14, 6], "look": [-1.5, 5.5, 9.5], "come": [[-36, -1.28, -70], [-26, -1.2, -78], [-18, 0, -83], [-12, 0, -88]], "route": [[-12, 0, -88], [-11, 0, -94], [-6, -1.28, -101], [-1, -1.28, -107], [-1, -1.28, -117]], "doors": [-1, -1.28, -112, 34, 66], "tee": [0, 23.1, 59.2]}
 ]}

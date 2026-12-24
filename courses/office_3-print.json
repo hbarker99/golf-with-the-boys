@@ -30,5 +30,6 @@
 {"id": "pencil", "type": "box", "at": [10.56, 0.256, -49.92], "size": [0.512, 0.512, 12.8], "color": "ffb958"},
 {"id": "tube", "type": "script", "at": [-1.92, 0.0, -69.12], "file": "air_tube.gd", "radius": 2.8, "pull": 3.5},
 {"id": "floor", "type": "box", "at": [0.0, -24.18, -10.0], "size": [180, 1.0, 200], "color": "d9806a", "locked": true, "scenery": true},
-{"id": "look", "type": "script", "at": [0, 0, 0], "file": "office_look.gd", "locked": true, "paint": {"folder": ["paper", "ffb958", 0.7], "chute": ["vinyl", "ffe9c4", 0.35], "green": ["vinyl", "8fd0cf", 0.32]}, "hide": ["ream-side", "glass", "table-left", "floor"], "model": "office-print", "window": [79, 17, 63, -58, 42]}
+{"id": "look", "type": "script", "at": [0, 0, 0], "file": "office_look.gd", "locked": true, "paint": {"folder": ["paper", "ffb958", 0.7], "chute": ["vinyl", "ffe9c4", 0.35], "green": ["vinyl", "8fd0cf", 0.32]}, "hide": ["ream-side", "glass", "table-left", "floor"], "model": "office-print", "window": [79, 17, 63, -58, 42]},
+{"id": "ride", "type": "script", "at": [0, 0, 0], "file": "office_ride.gd", "locked": true, "to": "office_4-kitchen", "kind": "beads", "cup": [-1.92, 0, -69.12], "seconds": 3.4, "eye": [4.5, 1.2, 8.5], "route": [[-1.92, 0.2, -69.12], [-1.92, 3, -69.12], [-1.92, 12, -69.12], [-1.92, 28, -69.12]], "tee": [1.28, 0, 55.68]}
 ]}

@@ -3,6 +3,7 @@ Usage: python tools/models/office_under.py courses   (needs bpy, see courses/REA
 import sys
 from office_kit import *
 from office_shoe import shoe
+from office_carts import trolley
 from office_room import CREAM, NAVY, chair, clock, lamp, plant, shell
 
 P = start(sys.argv[1], "office_2-under")
@@ -184,4 +185,5 @@ with part("room", "still"):
     for y in (-30, 24): cyl(34, y, 67, .3, 8, vinyl(NAVY), 0, n=8)
     clock(36, END - .2, 44, 10, 30, r=11)
 
+trolley()
 save("under")

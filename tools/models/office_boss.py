@@ -2,6 +2,7 @@
 Usage: python tools/models/office_boss.py courses   (needs bpy, see courses/README.md)"""
 import sys
 from office_kit import *
+from office_carts import golf_cart
 from office_room import NAVY, chair, clock, lamp, plant, poster, shell
 
 P = start(sys.argv[1], "office_6-boss")
@@ -136,7 +137,7 @@ with part():
             for y in (-7, 9): cyl(x, y, 0, 1, 2.4, GOLD, .1)
         place(box(0, 0, 0, 10, 3, 10, vinyl("8fd0cf", .7), 1.3, seg=4), 16, 1.5, 14, (-18, 8, 0))
     group(sofa, (-44, 52, FLOOR), (0, 0, 90))
-    plant(-46, 100, 0, 1.35, FLOOR); plant(38, 104, 40, 1.1, FLOOR)
+    plant(-46, 92, 0, 1.35, FLOOR); plant(36, 94, 40, 1.1, FLOOR)
     chair(-29, -44, -90, "7a3d22", FLOOR)
     # A sideboard with a globe on it, and a bag of clubs.
     box(39, 4, FLOOR, 12, 46, 24, OAK, .6, step=4); box(39, 4, FLOOR + 24, 13, 47, 1, vinyl("5c2216", .3), .3)
@@ -148,16 +149,29 @@ with part():
         cyl(0, 0, 0, 4.4, 26, vinyl("e2412f", .5), .8, n=36); ring(0, 0, 25.5, 4.4, .6, vinyl("fff6e0")); ring(0, 0, 8, 4.4, .5, vinyl("fff6e0")); box(0, -4, 6, 5.5, 3, 11, vinyl("b8301f", .5), 1)
         for x, y, h in ((-2, 1, 9), (1, 2, 12), (2, -1, 8), (-1, -1.6, 10.5)): cyl(x, y, 25, .25, h, steel(), 0, n=10); ball(x, y, 25 + h, 1.5, vinyl(("ffb958", "3a7fd0", "4fb286", "ff9dbb")[int(h) % 4], .5), (1, 1.4, .9), 18, 10)
     group(bag, (36, 44, FLOOR), (6, -8, 30))
-    # The way home.
-    for s in (-1, 1): box(s * 8.7 - 1, 120.6, FLOOR, 17.2, 1.2, 66, steel("d8d2c8", .35), .15, step=5)
-    for x in (-19.6, 17.6): box(x, 120, FLOOR, 3.4, 3, 69, GOLD, .4)
-    box(-1, 120, FLOOR + 66, 40.6, 3, 3.6, GOLD, .4); box(-1, 119.6, FLOOR + 71, 26, 2, 6, BLACK, .5); text("GOING HOME", -1, 118.5, FLOOR + 74, 3.3, glow("ff6a45", 1.3), (90, 0, 0))
-    cyl(23.5, 121, FLOOR + 32, 1.3, 1, GOLD, .2, (90, 0, 0)); cyl(23.5, 120, FLOOR + 32, .8, .3, glow("ffd84a", 1.1), .05, (90, 0, 0))
+    # The way home. The doors are the ride's own, so that they open.
+    d = P["ride"]["doors"]; x, z, wide, high = d[0], -d[2], d[3], d[4]; near = z - 1.6
+    for a, b in ((-60, x - wide / 2 - 1), (x + wide / 2 + 1, 46)):
+        m = (a + b) / 2; box(m, near + .5, FLOOR, b - a, 1, 91, vinyl("4c8068", .85), 0, step=7); box(m, near - .3, FLOOR, b - a, .8, 30, vinyl("6e2f1f", .8), .2, step=7); box(m, near - .7, FLOOR + 29.5, b - a, 1.6, 1.6, vinyl("fff1d0", .6), .4)
+    box(x, near + .5, FLOOR + high, wide + 2.1, 1, 91 - high, vinyl("4c8068", .85), 0, step=7)
+    for s in (-1, 1): box(x + s * (wide / 2 + 1.4), near - .6, FLOOR, 3.4, 2.4, high + 2, GOLD, .4)
+    box(x, near - .6, FLOOR + high - .6, wide + 6.2, 2.4, 3.4, GOLD, .4)
+    box(x, near - 1, FLOOR + high + 4.4, 26, 2, 6, BLACK, .5); text("GOING HOME", x, near - 2.1, FLOOR + high + 7.4, 3.3, glow("ff6a45", 1.3), (90, 0, 0))
+    cyl(x + wide / 2 + 6.5, near - .1, FLOOR + 34, 1.3, 1, GOLD, .2, (90, 0, 0)); cyl(x + wide / 2 + 6.5, near - 1.1, FLOOR + 34, .8, .3, glow("ffd84a", 1.1), .05, (90, 0, 0))
+    # Inside it: a mirror, a rail and a warm light.
+    box(x, 121.4, FLOOR, wide + 1, .8, high, mat("b98a5a", .5), .1, step=5); box(x, 120.9, FLOOR + 34, wide - 6, .3, 28, steel("dfe8ee", .08), .1); box(x, 120.6, FLOOR + 30, wide - 4, .8, .9, GOLD, .3); box(x, 120.9, FLOOR + 1, wide - 3, .2, 1.2, glow("ffe2a0", 1.1), .05)
+    # The mat in front of it.
+    box(x, near - 7.5, FLOOR, 17, 6, .14, mat("24384f", 1, "cloth"), .05); text("HOME TIME", x, near - 7.5, FLOOR + .16, 2.3, PAGE)
     for i, (y, c, w) in enumerate(((-30, "8fd0cf", "EMPLOYEE\nOF THE MONTH"), (4, "ffb958", "EMPLOYEE\nOF THE MONTH"), (38, "ff9dbb", "EMPLOYEE\nOF THE MONTH"))):
         poster(45.4, y, 42, c); text(w, 44.3, y, 47, 2.2, PAGE, (90, 0, -90)); text(("(me)", "(me again)", "(guess)")[i], 44.3, y, 64.5, 1.8, INK, (90, 0, -90))
     for y in (-46, 8, 62): lamp(-8, y, 70)
 with part("room", "still"):
     for y in (-46, 8, 62): cyl(-8, y, 79, .3, 12, INK, 0, n=8)
-    clock(31, 121.2, 66, 17, 30, r=8)
+    clock(31, -P["ride"]["doors"][2] - 2.4, 66, 17, 30, r=8)
     # The city, late in the day.
+for i, s in enumerate((-1, 1)):
+    with part("ride", f"doors-{i}", HERE, shade=0):
+        w, h = P["ride"]["doors"][3] / 2, P["ride"]["doors"][4]; box(0, 0, 0, w, .6, h, steel("d8d2c8", .35), .12)
+        for k in range(3): box(s * (k - 1) * w * .28, -.31, 2, .16, .06, h - 4, steel("b9b2a6", .4), .02)
+golf_cart()
 save("boss")
