@@ -1,0 +1,329 @@
+{
+ "name": "Mini planets: Slingshot",
+ "area": [
+  -120,
+  -260,
+  240,
+  380
+ ],
+ "lost_below": -60,
+ "lost_above": 190,
+ "clubs": [
+  "putter"
+ ],
+ "sky": {
+  "top": "0b1a33",
+  "horizon": "23476b",
+  "bottom": "2a1f4a",
+  "sun": "fff0d8",
+  "ambient": "a9b8e8",
+  "sun_energy": 1.0,
+  "ambient_energy": 0.55,
+  "sun_turn": [
+   -40,
+   -50,
+   0
+  ],
+  "shadows": 160
+ },
+ "spots": [
+  [
+   "Tee",
+   [
+    0,
+    68.2,
+    0
+   ],
+   0
+  ],
+  [
+   "Halfway moon",
+   [
+    0,
+    24.999,
+    -91.708
+   ],
+   0
+  ],
+  [
+   "Giant",
+   [
+    0,
+    77.494,
+    -64.9
+   ],
+   0
+  ],
+  [
+   "Flag moon",
+   [
+    0,
+    88.507,
+    -117.795
+   ],
+   0
+  ]
+ ],
+ "tour": [
+  {
+   "path": [
+    [
+     150,
+     95,
+     30
+    ],
+    [
+     125,
+     75,
+     -70
+    ],
+    [
+     95,
+     60,
+     -120
+    ]
+   ],
+   "look": [
+    [
+     0,
+     60,
+     -40
+    ],
+    [
+     0,
+     55,
+     -70
+    ],
+    [
+     0,
+     55,
+     -85
+    ]
+   ],
+   "seconds": 5
+  },
+  {
+   "path": [
+    [
+     -22,
+     72,
+     -8
+    ],
+    [
+     -20,
+     95,
+     -60
+    ],
+    [
+     -18,
+     102,
+     -95
+    ]
+   ],
+   "look": [
+    [
+     0,
+     64,
+     -40
+    ],
+    [
+     0,
+     70,
+     -90
+    ],
+    [
+     0,
+     76,
+     -120
+    ]
+   ],
+   "seconds": 4
+  },
+  {
+   "path": [
+    [
+     26,
+     98,
+     -128
+    ],
+    [
+     8,
+     96,
+     -134
+    ]
+   ],
+   "look": [
+    0,
+    86,
+    -120
+   ],
+   "seconds": 2.5
+  }
+ ],
+ "pieces": [
+  {
+   "id": "tee-moon",
+   "type": "planet",
+   "at": [
+    0,
+    60,
+    0
+   ],
+   "radius": 8,
+   "color": "c9cfcf",
+   "sway": [
+    1,
+    0,
+    0
+   ],
+   "degrees": 94,
+   "period": 34
+  },
+  {
+   "id": "giant",
+   "type": "planet",
+   "at": [
+    0,
+    60,
+    -75
+   ],
+   "radius": 20,
+   "color": "f0a878",
+   "spin": [
+    -3,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "halfway-moon",
+   "type": "planet",
+   "at": [
+    0,
+    12,
+    -94
+   ],
+   "radius": 13,
+   "color": "4bb8a9",
+   "spin": [
+    15,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "flag-moon",
+   "type": "planet",
+   "at": [
+    0,
+    76,
+    -120
+   ],
+   "radius": 12.5,
+   "color": "6f87d8",
+   "cup": [
+    0.35,
+    0.9,
+    -0.3
+   ]
+  },
+  {
+   "id": "tee-kerb",
+   "type": "script",
+   "file": "kerb.gd",
+   "at": [
+    0,
+    60,
+    0
+   ],
+   "radius": 8,
+   "side": 3
+  },
+  {
+   "id": "beacon-safe",
+   "type": "script",
+   "file": "beacon.gd",
+   "at": [
+    0,
+    50.981,
+    -25.76
+   ],
+   "turn": [
+    233,
+    0,
+    0
+   ],
+   "planet": "tee-moon",
+   "window": [
+    49,
+    57
+   ],
+   "color": "ffd23f"
+  },
+  {
+   "id": "beacon-slingshot",
+   "type": "script",
+   "file": "beacon.gd",
+   "at": [
+    0,
+    80.822,
+    -14.538
+   ],
+   "turn": [
+    306,
+    0,
+    0
+   ],
+   "planet": "tee-moon",
+   "window": [
+    118,
+    136
+   ],
+   "color": "ff5a4e"
+  },
+  {
+   "id": "beacon-hop",
+   "type": "script",
+   "file": "beacon.gd",
+   "at": [
+    0,
+    35.82,
+    -97.084
+   ],
+   "turn": [
+    319,
+    0,
+    0
+   ],
+   "planet": "halfway-moon",
+   "window": [
+    130,
+    147
+   ],
+   "color": "ffd23f",
+   "side": 9
+  },
+  {
+   "id": "storm",
+   "type": "script",
+   "file": "storm.gd",
+   "at": [
+    0,
+    42.679,
+    -65.0
+   ],
+   "turn": [
+    150,
+    0,
+    0
+   ],
+   "radius": 5,
+   "throw": [
+    0,
+    -3.3,
+    18.7
+   ],
+   "wobble": 4
+  }
+ ]
+}
