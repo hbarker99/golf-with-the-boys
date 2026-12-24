@@ -1,0 +1,766 @@
+{
+ "name": "Mini planets: Cannon Moons",
+ "area": [
+  -150,
+  -260,
+  300,
+  420
+ ],
+ "lost_below": -60,
+ "lost_above": 190,
+ "lost_after": 40,
+ "clubs": [
+  "putter"
+ ],
+ "sky": {
+  "top": "0b1a33",
+  "horizon": "23476b",
+  "bottom": "2a1f4a",
+  "sun": "ffecd0",
+  "ambient": "b4b8e6",
+  "sun_energy": 1.0,
+  "ambient_energy": 0.75,
+  "sun_turn": [
+   -40,
+   -50,
+   0
+  ],
+  "shadows": 160
+ },
+ "spots": [
+  [
+   "Tee",
+   [
+    0.0,
+    72.042,
+    7.525
+   ],
+   0
+  ],
+  [
+   "Ice moon",
+   [
+    0.0,
+    81.1,
+    -49.167
+   ],
+   0
+  ],
+  [
+   "Flag moon",
+   [
+    0.0,
+    64.452,
+    -95.281
+   ],
+   0
+  ]
+ ],
+ "tour": [
+  {
+   "path": [
+    [
+     110,
+     95,
+     20
+    ],
+    [
+     95,
+     80,
+     -55
+    ],
+    [
+     70,
+     70,
+     -90
+    ]
+   ],
+   "look": [
+    [
+     0,
+     62,
+     -30
+    ],
+    [
+     0,
+     64,
+     -55
+    ],
+    [
+     0,
+     55,
+     -95
+    ]
+   ],
+   "seconds": 5
+  },
+  {
+   "path": [
+    [
+     -14,
+     86,
+     16
+    ],
+    [
+     -12,
+     92,
+     -20
+    ],
+    [
+     -14,
+     90,
+     -50
+    ]
+   ],
+   "look": [
+    [
+     0,
+     72,
+     -4
+    ],
+    [
+     0,
+     74,
+     -40
+    ],
+    [
+     0,
+     72,
+     -60
+    ]
+   ],
+   "seconds": 4
+  },
+  {
+   "path": [
+    [
+     26,
+     74,
+     -84
+    ],
+    [
+     12,
+     76,
+     -86
+    ]
+   ],
+   "look": [
+    0,
+    68,
+    -108
+   ],
+   "seconds": 2.5
+  }
+ ],
+ "pieces": [
+  {
+   "id": "tee-moon",
+   "type": "planet",
+   "at": [
+    0,
+    60,
+    0
+   ],
+   "radius": 14,
+   "color": "d8b27a",
+   "pull": 26,
+   "grab": 10,
+   "air": 0.15
+  },
+  {
+   "id": "ice-moon",
+   "type": "planet",
+   "at": [
+    0,
+    76,
+    -58
+   ],
+   "radius": 10,
+   "color": "8fdcd6",
+   "pull": 26,
+   "grab": 10,
+   "air": 0.6
+  },
+  {
+   "id": "flag-moon",
+   "type": "planet",
+   "at": [
+    0,
+    52,
+    -104
+   ],
+   "radius": 15,
+   "color": "c75a94",
+   "pull": 26,
+   "grab": 14,
+   "air": 0.6,
+   "cup": [
+    0.0,
+    0.9848,
+    -0.1736
+   ]
+  },
+  {
+   "id": "ice",
+   "type": "script",
+   "file": "planet_surface.gd",
+   "at": [
+    0,
+    76,
+    -58
+   ],
+   "on": "ice-moon",
+   "surface": "ice"
+  },
+  {
+   "id": "cannon-1",
+   "type": "script",
+   "file": "planet_cannon.gd",
+   "at": [
+    0.0,
+    73.523,
+    -3.623
+   ],
+   "turn": [
+    -14.999,
+    0,
+    -0.0
+   ],
+   "color": "c23b3b",
+   "aims": [
+    {
+     "throw": [
+      0,
+      7.524,
+      -20.673
+     ],
+     "seconds": 4,
+     "color": "9fd8ff"
+    },
+    {
+     "throw": [
+      0,
+      17.619,
+      -14.784
+     ],
+     "seconds": 1.6,
+     "color": "ffd23f"
+    },
+    {
+     "throw": [
+      0,
+      15.004,
+      -16.09
+     ],
+     "seconds": 1.4,
+     "color": "ff5a4e"
+    }
+   ]
+  },
+  {
+   "id": "cannon-2",
+   "type": "script",
+   "file": "planet_cannon.gd",
+   "at": [
+    0.0,
+    84.66,
+    -63.0
+   ],
+   "turn": [
+    -30.001,
+    0,
+    -0.0
+   ],
+   "color": "2f7fb8",
+   "aims": [
+    {
+     "throw": [
+      0,
+      -5.562,
+      -17.119
+     ],
+     "seconds": 3,
+     "color": "ffd23f"
+    },
+    {
+     "throw": [
+      0,
+      -2.505,
+      -17.825
+     ],
+     "seconds": 1.6,
+     "color": "ff5a4e"
+    }
+   ]
+  },
+  {
+   "id": "buggy",
+   "type": "script",
+   "file": "planet_rider.gd",
+   "at": [
+    0,
+    60,
+    0
+   ],
+   "on": "tee-moon",
+   "model": "buggy",
+   "seconds": 7,
+   "through": [
+    [
+     -0.5,
+     0.8596,
+     0.1055
+    ],
+    [
+     0.5,
+     0.8596,
+     0.1055
+    ]
+   ]
+  },
+  {
+   "id": "snowman",
+   "type": "script",
+   "file": "planet_rider.gd",
+   "at": [
+    0,
+    76,
+    -58
+   ],
+   "on": "ice-moon",
+   "model": "snowman",
+   "seconds": 5,
+   "through": [
+    [
+     -0.4384,
+     0.8982,
+     0.0314
+    ],
+    [
+     0.4384,
+     0.8982,
+     0.0314
+    ]
+   ]
+  },
+  {
+   "id": "cannonball",
+   "type": "script",
+   "file": "human_cannonball.gd",
+   "at": [
+    0,
+    52,
+    -104
+   ],
+   "on": "flag-moon",
+   "from": [
+    -0.5878,
+    0.803,
+    0.0986
+   ],
+   "net": [
+    0.6157,
+    0.7821,
+    0.096
+   ],
+   "high": 13
+  },
+  {
+   "id": "mushroom-1",
+   "type": "mushroom",
+   "at": [
+    3.426,
+    65.098,
+    -97.036
+   ],
+   "turn": [
+    27.998,
+    0,
+    -13.003
+   ],
+   "radius": 1.5,
+   "color": "e0504a"
+  },
+  {
+   "id": "mushroom-2",
+   "type": "mushroom",
+   "at": [
+    -3.932,
+    65.793,
+    -98.98
+   ],
+   "turn": [
+    20.001,
+    0,
+    14.999
+   ],
+   "radius": 1.3,
+   "color": "e8b04a"
+  },
+  {
+   "id": "mushroom-3",
+   "type": "mushroom",
+   "at": [
+    -2.374,
+    63.815,
+    -94.769
+   ],
+   "turn": [
+    38.001,
+    0,
+    8.998
+   ],
+   "radius": 1.2,
+   "color": "4fb8a8"
+  },
+  {
+   "id": "mushroom-4",
+   "type": "mushroom",
+   "at": [
+    5.186,
+    65.885,
+    -100.794
+   ],
+   "turn": [
+    13.001,
+    0,
+    -19.999
+   ],
+   "radius": 1.1,
+   "color": "e0504a"
+  },
+  {
+   "id": "mushroom-5",
+   "type": "mushroom",
+   "at": [
+    2.908,
+    61.616,
+    -92.54
+   ],
+   "turn": [
+    50.0,
+    0,
+    -10.999
+   ],
+   "radius": 1.6,
+   "color": "e8b04a"
+  },
+  {
+   "id": "mushroom-6",
+   "type": "mushroom",
+   "at": [
+    -2.123,
+    59.553,
+    -90.917
+   ],
+   "turn": [
+    60.002,
+    0,
+    8.002
+   ],
+   "radius": 1.7,
+   "color": "4fb8a8"
+  },
+  {
+   "id": "mushroom-7",
+   "type": "mushroom",
+   "at": [
+    2.115,
+    57.147,
+    -89.861
+   ],
+   "turn": [
+    69.999,
+    0,
+    -8.002
+   ],
+   "radius": 1.3,
+   "color": "e0504a"
+  },
+  {
+   "id": "mushroom-8",
+   "type": "mushroom",
+   "at": [
+    -6.174,
+    65.859,
+    -104.484
+   ],
+   "turn": [
+    -2.001,
+    0,
+    23.998
+   ],
+   "radius": 1.2,
+   "color": "e8b04a"
+  },
+  {
+   "id": "mushroom-9",
+   "type": "mushroom",
+   "at": [
+    4.192,
+    64.909,
+    -110.864
+   ],
+   "turn": [
+    -28.002,
+    0,
+    -15.998
+   ],
+   "radius": 1.4,
+   "color": "4fb8a8"
+  },
+  {
+   "id": "mushroom-10",
+   "type": "mushroom",
+   "at": [
+    -3.426,
+    64.299,
+    -112.296
+   ],
+   "turn": [
+    -34.002,
+    0,
+    13.003
+   ],
+   "radius": 1.5,
+   "color": "e0504a"
+  },
+  {
+   "id": "mushroom-11",
+   "type": "mushroom",
+   "at": [
+    0.799,
+    62.97,
+    -114.593
+   ],
+   "turn": [
+    -43.998,
+    0,
+    -2.998
+   ],
+   "radius": 1.8,
+   "color": "e8b04a"
+  },
+  {
+   "id": "mushroom-12",
+   "type": "mushroom",
+   "at": [
+    -4.705,
+    60.511,
+    -115.714
+   ],
+   "turn": [
+    -54.0,
+    0,
+    17.999
+   ],
+   "radius": 1.5,
+   "color": "4fb8a8"
+  },
+  {
+   "id": "mushroom-13",
+   "type": "mushroom",
+   "at": [
+    4.2,
+    59.324,
+    -116.687
+   ],
+   "turn": [
+    -60.002,
+    0,
+    -15.998
+   ],
+   "radius": 1.6,
+   "color": "e0504a"
+  },
+  {
+   "id": "mushroom-14",
+   "type": "mushroom",
+   "at": [
+    0.0,
+    55.948,
+    -118.735
+   ],
+   "turn": [
+    -75.001,
+    0,
+    -0.0
+   ],
+   "radius": 1.7,
+   "color": "e8b04a"
+  },
+  {
+   "id": "rock-1",
+   "type": "mushroom",
+   "at": [
+    -3.67,
+    73.027,
+    4.233
+   ],
+   "turn": [
+    18.0,
+    0,
+    14.999
+   ],
+   "radius": 1.2,
+   "color": "e0504a"
+  },
+  {
+   "id": "rock-2",
+   "type": "mushroom",
+   "at": [
+    4.151,
+    73.049,
+    3.742
+   ],
+   "turn": [
+    16.0,
+    0,
+    -17.002
+   ],
+   "radius": 1.3,
+   "color": "e8b04a"
+  },
+  {
+   "id": "rock-3",
+   "type": "mushroom",
+   "at": [
+    5.534,
+    71.176,
+    6.716
+   ],
+   "turn": [
+    31.001,
+    0,
+    -22.998
+   ],
+   "radius": 1.1,
+   "color": "4fb8a8"
+  },
+  {
+   "id": "rock-4",
+   "type": "mushroom",
+   "at": [
+    -3.437,
+    71.941,
+    -6.893
+   ],
+   "turn": [
+    -29.998,
+    0,
+    13.999
+   ],
+   "radius": 1.4,
+   "color": "e0504a"
+  },
+  {
+   "id": "rock-5",
+   "type": "mushroom",
+   "at": [
+    3.194,
+    71.729,
+    -7.329
+   ],
+   "turn": [
+    -31.999,
+    0,
+    -13.003
+   ],
+   "radius": 1.3,
+   "color": "e8b04a"
+  },
+  {
+   "id": "clay",
+   "type": "script",
+   "file": "clay_look.gd",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "middle": [
+    0,
+    60,
+    -55
+   ],
+   "stars": 80,
+   "planets": {
+    "tee-moon": "moon",
+    "ice-moon": "ice",
+    "flag-moon": "plain"
+   },
+   "far": [
+    {
+     "at": [
+      -210,
+      190,
+      -330
+     ],
+     "radius": 34,
+     "color": "4fa8a0",
+     "ring": "f0d8b8"
+    },
+    {
+     "at": [
+      260,
+      60,
+      -300
+     ],
+     "radius": 17,
+     "color": "e0a050"
+    },
+    {
+     "at": [
+      -250,
+      -60,
+      60
+     ],
+     "radius": 22,
+     "color": "6f6bd0"
+    }
+   ]
+  },
+  {
+   "id": "ride",
+   "type": "script",
+   "file": "planet_ride.gd",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "kind": "cannon",
+   "to": "mini-planets_3-slingshot",
+   "away": [
+    0.328,
+    -0.113,
+    -0.938
+   ],
+   "cup": [
+    0.0,
+    66.772,
+    -106.604
+   ],
+   "up": [
+    0.0,
+    0.985,
+    -0.174
+   ],
+   "tee": [
+    0.0,
+    68.2,
+    0.0
+   ],
+   "tee_up": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "tee_ahead": [
+    0.0,
+    0.0,
+    -1.0
+   ]
+  }
+ ]
+}

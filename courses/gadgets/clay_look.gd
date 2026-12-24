@@ -255,11 +255,12 @@ func _look(kind: String, color: Color, size: float, radius := 1.0, glow := 0.0) 
 func _paint(what: Variant) -> void:
 	if not is_instance_valid(what) or not what.is_inside_tree() or what.has_meta("clay_done") or is_ancestor_of(what):
 		return
-	if not (what is MeshInstance3D or what is CSGPrimitive3D):
+	if not (what is MeshInstance3D or what is CSGPrimitive3D or what is MultiMeshInstance3D):
 		return
 	var shape: GeometryInstance3D = what
 	var piece := Piece.owner_of(shape)
-	if piece == null:
+	# A ride builds the next course inside this one, and that has a clay look of its own.
+	if piece == null or piece.course != _course:
 		return
 	var old: Material = shape.get("material") if shape is CSGPrimitive3D else shape.material_override
 	var color := Color.WHITE

@@ -354,9 +354,9 @@ func _no_speed_lost() -> void:
 					print("      %s at %.0f, %.2f off the middle: came at %.1f, left at %.1f" % [type, speed, off, came, game.ball.linear_velocity.length()])
 		game.course.remove_piece("kick")
 	_check("bumpers never slow the ball down", worst > 0.97, worst)
-	# Boxed in by four of them, it still has to come to rest.
+	# Boxed in by four of them, too tall to be thrown over, it still has to come to rest.
 	for each: Array in [["n", 80, -108], ["s", 80, -102], ["e", 83, -105], ["w", 77, -105]]:
-		game.course.add_piece({"id": "trap-" + each[0], "type": "bumper", "radius": 2.0, "height": 30.0, "at": [each[1], 15.0, each[2]]})
+		game.course.add_piece({"id": "trap-" + each[0], "type": "bumper", "radius": 2.0, "height": 90.0, "at": [each[1], 45.0, each[2]]})
 	game.ball.place(Vector3(80, 0.2, -105))
 	await _ticks(30)
 	game.ball.launch(Vector3(3, 0, -30), 30.0)
@@ -380,6 +380,8 @@ func _cannon() -> void:
 
 
 func _platform() -> void:
+	# Only just arrived, so that there is time for the ball to land before it leaves.
+	await _until(func() -> bool: return get_tree().get_nodes_in_group("shuttles")[0].global_position.z < -20.0, 16.0)
 	await _until(func() -> bool: return get_tree().get_nodes_in_group("shuttles")[0].global_position.z > -17.3, 16.0)
 	game._drop_ball(Vector3(42, 3.3, -17.1))
 	await _ticks(840)

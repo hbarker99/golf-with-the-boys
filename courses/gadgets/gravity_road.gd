@@ -1,0 +1,277 @@
+extends Planet
+## A road that holds balls down on it, wherever it goes: up walls, upside down, round a
+## wheel. Everywhere near it, up is the way the closest bit of road faces.
+##
+## `path` is a list of `[x, y, z, up x, up y, up z]` along the middle, under a metre or so
+## apart. `width` is the floor and `wall` how high the sides are. `gaps` are openings in a
+## side: `[from, to, side]`, in metres along, with side 1 for the right and -1 for the left.
+## `lip` is how far the tops of the sides reach in over the road, to keep balls in.
+## `closed` joins the end to the start. `cup` is `[along, across]` in metres. With `middle`,
+## `[x, y, z]`, it is a spinning wheel round the x axis instead, that pulls everything
+## outwards, and less the nearer it is to the middle. `holes` are `[from, to, left, right]`:
+## no floor there.
+
+const THICK := 0.7
+const FLOOR := 0.5
+
+var _path: Array[Transform3D] = []
+var _along: Array[float] = []
+var _closed := false
+var _wide := 8.0
+var _wall := 1.2
+var _lip := 0.0
+var _middle := Vector3.INF
+var _ring := 1.0
+var _cup_at := Transform3D()
+var _has_cup := false
+var _holes: Array = []
+var _gaps: Array = []
+var _asked := Vector3.INF
+var _found := Transform3D()
+
+
+func setup(piece: Piece) -> void:
+	course = piece.course
+	top_level = true
+	pull = piece.number("pull", 12.0)
+	_wide = piece.number("width", 8.0)
+	_wall = piece.number("wall", 1.2)
+	_lip = piece.number("lip", 0.0)
+	_closed = bool(piece.data.get("closed", false))
+	_gaps = piece.data.get("gaps", [])
+	_holes = piece.data.get("holes", [])
+	_read(piece.data.get("path", []))
+	if piece.data.has("middle"):
+		_middle = Piece.to_vector(piece.data.middle, Vector3.ZERO)
+		_ring = _path[0].origin.distance_to(_middle)
+	if _path.size() < 2:
+		return
+	var look := Build.grid_material(piece.color("b98f68"), true)
+	var sides := Build.material(Color(str(piece.data.get("side_color", "6d5a72"))))
+	_floor(look)
+	for side: float in [-1.0, 1.0]:
+		_side(side, sides)
+	if piece.data.has("cup"):
+		_dig(float(piece.data.cup[0]), float(piece.data.cup[1]))
+
+
+func _read(points: Array) -> void:
+	var places: Array[Vector3] = []
+	for point: Array in points:
+		places.append(Vector3(point[0], point[1], point[2]))
+	var far := 0.0
+	for i in places.size():
+		var before := places[i - 1] if i > 0 or _closed else places[i]
+		var after := places[(i + 1) % places.size()] if i < places.size() - 1 or _closed else places[i]
+		var above := Vector3(points[i][3], points[i][4], points[i][5]).normalized()
+		_path.append(Transform3D(Basis.looking_at(after - before, above), places[i]))
+		if i > 0:
+			far += places[i].distance_to(places[i - 1])
+		_along.append(far)
+
+
+# --- Building it ----------------------------------------------------------
+
+func _count() -> int:
+	return _path.size() if _closed else _path.size() - 1
+
+
+## A box that follows the road, from `left` to `right` and `low` to `high`, for some of it.
+func _strip(from: int, to: int, left: float, right: float, low: float, high: float, look: Material) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	var corners := [Vector2(left, high), Vector2(right, high), Vector2(right, low), Vector2(left, low)]
+	for i in range(from, to):
+		var here := _path[i % _path.size()]
+		var next := _path[(i + 1) % _path.size()]
+		for c in 4:
+			var a: Vector2 = corners[c]
+			var b: Vector2 = corners[(c + 1) % 4]
+			var one := here * Vector3(a.x, a.y, 0)
+			var two := here * Vector3(b.x, b.y, 0)
+			var three := next * Vector3(b.x, b.y, 0)
+			var four := next * Vector3(a.x, a.y, 0)
+			for corner: Vector3 in [one, four, three, one, three, two]:
+				tool.add_vertex(corner)
+	for end: int in [from, to]:
+		var at := _path[end % _path.size()]
+		var face: Array[Vector3] = []
+		for corner: Vector2 in corners:
+			face.append(at * Vector3(corner.x, corner.y, 0))
+		var order := [0, 1, 2, 0, 2, 3] if end == from else [0, 2, 1, 0, 3, 2]
+		for n: int in order:
+			tool.add_vertex(face[n])
+	tool.generate_normals()
+	var mesh := tool.commit()
+	if high <= 0.0:
+		_show_floor(mesh, look)
+	else:
+		Build.mesh(self, mesh, Vector3.ZERO, look)
+	var shape := mesh.create_trimesh_shape()
+	shape.backface_collision = true
+	Build.collision(self, shape)
+
+
+## The floor must never turn see-through, as what hides the ball from the camera does.
+## Only ordinary meshes do that.
+func _show_floor(mesh: Mesh, look: Material) -> void:
+	var one := MultiMesh.new()
+	one.transform_format = MultiMesh.TRANSFORM_3D
+	one.mesh = mesh
+	one.instance_count = 1
+	one.set_instance_transform(0, Transform3D.IDENTITY)
+	var shown := MultiMeshInstance3D.new()
+	shown.multimesh = one
+	shown.material_override = look
+	add_child(shown)
+
+
+func _floor(look: Material) -> void:
+	var full := _wide / 2.0
+	var start := 0
+	# In lengths, so that the holes can be left out.
+	var ends: Array[int] = []
+	for hole: Array in _holes:
+		ends.append(_index(hole[0]))
+		ends.append(_index(hole[1]))
+	ends.append(_count())
+	ends.sort()
+	for end in ends:
+		if end <= start:
+			continue
+		var middle := (_length(start) + _length(end)) / 2.0
+		var spans := [[-full, full]]
+		for hole: Array in _holes:
+			if middle > hole[0] and middle < hole[1]:
+				var left: Array = []
+				for span: Array in spans:
+					if hole[2] > span[0]:
+						left.append([span[0], minf(hole[2], span[1])])
+					if hole[3] < span[1]:
+						left.append([maxf(hole[3], span[0]), span[1]])
+				spans = left
+		for span: Array in spans:
+			if span[1] - span[0] > 0.05:
+				_strip(start, end, span[0], span[1], -FLOOR, 0.0, look)
+		start = end
+
+
+func _length(i: int) -> float:
+	return _along[mini(i, _along.size() - 1)]
+
+
+func _side(side: float, look: Material) -> void:
+	var near := side * _wide / 2.0
+	var start := 0
+	var open: Array = _gaps.filter(func(gap: Array) -> bool: return float(gap[2]) == side)
+	open.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	open.append([INF, INF, side])
+	for gap: Array in open:
+		var end := _index(gap[0])
+		if end > start:
+			var far := near + side * THICK
+			_strip(start, end, minf(near, far), maxf(near, far), -FLOOR, _wall, look)
+			if _lip > 0.0:
+				var tip := near - side * _lip
+				_strip(start, end, minf(far, tip), maxf(far, tip), _wall, _wall + 0.35, look)
+		start = _index(gap[1])
+
+
+func _index(along: float) -> int:
+	for i in _along.size():
+		if _along[i] >= along:
+			return i
+	return _count()
+
+
+## The ground at a place on the road, with -z ahead and y up.
+func place_at(along: float, across := 0.0) -> Transform3D:
+	var i := clampi(_index(along), 1, _path.size() - 1)
+	var part := clampf((along - _along[i - 1]) / maxf(0.001, _along[i] - _along[i - 1]), 0.0, 1.0)
+	var here := _path[i - 1].interpolate_with(_path[i], part)
+	return here.translated_local(Vector3(across, 0, 0))
+
+
+## The ball stops touching the road over the cup, and falls into this.
+func _dig(along: float, across: float) -> void:
+	_has_cup = true
+	_cup_at = place_at(along, across)
+	var lining := AnimatableBody3D.new()
+	lining.sync_to_physics = false
+	add_child(lining)
+	lining.transform = _cup_at
+	for i in 24:
+		var wall := Build.collision(lining, Build.box_shape(Vector3(0.2, CUP_DEPTH, 0.15)))
+		wall.position = Vector3(0, -CUP_DEPTH / 2.0 - 0.02, CUP_RADIUS + 0.075).rotated(Vector3.UP, TAU * i / 24.0)
+		wall.rotation.y = TAU * i / 24.0
+	Build.collision(lining, Build.box_shape(Vector3(2, 0.4, 2)), Vector3(0, -CUP_DEPTH - 0.2, 0))
+	var green := Build.mesh(lining, Build.cylinder_mesh(3.0, 0.02), Vector3.UP * 0.015, Build.material(Color("63bb4c")))
+	green.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	Build.mesh(lining, Build.cylinder_mesh(CUP_RADIUS, 0.02), Vector3.UP * 0.035, Build.material(Color("17181d")))
+	Build.mesh(lining, Build.cylinder_mesh(0.05, 4.0), Vector3(0, 2.0, 0), Build.material(Color("f4f4f0")))
+	Build.mesh(lining, Build.box_mesh(Vector3(1.3, 0.8, 0.05)), Vector3(0.7, 3.6, 0), Build.material(Color("e0503f"), 0.3))
+	var bottom := CylinderShape3D.new()
+	bottom.radius = 0.6
+	bottom.height = 0.3
+	var area := Build.area(lining, Vector3(0, -0.95, 0), bottom)
+	area.body_entered.connect(func(body: Node3D) -> void:
+		if body is Ball:
+			course.ball_holed.emit(body))
+
+
+# --- Which way is down ----------------------------------------------------
+
+func _physics_process(_delta: float) -> void:
+	pass
+
+
+## The closest place on the road's middle line, turned the way the road is there.
+func _closest(at: Vector3) -> Transform3D:
+	if at == _asked:
+		return _found
+	var best := 0
+	var least := INF
+	for i in _path.size():
+		var far := at.distance_squared_to(_path[i].origin)
+		if far < least:
+			least = far
+			best = i
+	var here := _path[best]
+	var ahead := (at - here.origin).dot(-here.basis.z)
+	var other := best + (1 if ahead > 0.0 else -1)
+	if _closed:
+		other = posmod(other, _path.size())
+	if other >= 0 and other < _path.size():
+		var step := here.origin.distance_to(_path[other].origin)
+		here = here.interpolate_with(_path[other], clampf(absf(ahead) / maxf(step, 0.01), 0.0, 1.0))
+	_asked = at
+	_found = here
+	return here
+
+
+func up_from(at: Vector3) -> Vector3:
+	if _middle != Vector3.INF:
+		var inward := _middle - at
+		inward.x = 0.0
+		return inward.normalized() if inward.length() > 0.01 else Vector3.UP
+	return _closest(at).basis.y
+
+
+func pull_at(at: Vector3) -> Vector3:
+	if _middle != Vector3.INF:
+		var out := at - _middle
+		out.x = 0.0
+		return out / _ring * pull
+	return -up_from(at) * pull
+
+
+func air_at(_at: Vector3) -> float:
+	return air
+
+
+func over_cup(at: Vector3) -> bool:
+	if not _has_cup:
+		return false
+	var from := _cup_at.affine_inverse() * at
+	return from.y > -CUP_DEPTH - 0.5 and from.y < 2.0 and Vector2(from.x, from.z).length() < CUP_RADIUS
