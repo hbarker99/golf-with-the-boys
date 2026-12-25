@@ -22,6 +22,13 @@ const PLANK := 0.25
 ## A ball lower than this over the floor turns with the road, and from there up to twice as
 ## high less and less. A ball that was really knocked into the air flies as usual.
 const HOLD := 1.5
+## A ball this close to the floor counts as rolling.
+const SKIM := 0.1
+## The part of its speed that a rolling ball loses every second, besides roll resistance. It
+## is what the fading of its spin comes to on a flat course.
+const FADE := 0.086
+## The joins never change its speed by more than this in one step.
+const PUSH := 1.0
 
 var _path: Array[Transform3D] = []
 var _along: Array[float] = []
@@ -39,6 +46,8 @@ var _floor_kind := ""
 var _side_kind := ""
 var _asked := Vector3.INF
 var _found := Transform3D()
+## How fast each ball was going when this road last let go of it.
+var _sent := {}
 
 
 func setup(piece: Piece) -> void:
@@ -276,8 +285,11 @@ func _physics_process(delta: float) -> void:
 	if _middle != Vector3.INF or _path.size() < 2:
 		return
 	for ball: Ball in get_tree().get_nodes_in_group("balls"):
-		if not ball.held and not ball.settled and ball.planet == self:
-			_turn_along(ball, delta)
+		if ball.held or ball.settled or ball.planet != self:
+			_sent.erase(ball)
+			continue
+		_turn_along(ball, delta)
+		_sent[ball] = ball.linear_velocity
 
 
 ## Turns the way a ball is going as much as the floor turns before the next step.
@@ -287,17 +299,48 @@ func _turn_along(ball: Ball, delta: float) -> void:
 	var from := ground.affine_inverse() * at
 	if from.y < 0.0 or absf(from.x) > _wide / 2.0 + THICK:
 		return
+	_even_out(ball, ground.basis.y, from.y - Ball.RADIUS, delta)
 	var hold := 1.0 - smoothstep(HOLD, HOLD * 2.0, from.y)
 	var one := ground.basis.y
 	var two := _ground(at + ball.linear_velocity * delta).basis.y
-	if hold == 0.0 or one.is_equal_approx(two):
-		return
-	var turn := Quaternion.IDENTITY.slerp(Quaternion(one, two), hold)
-	ball.linear_velocity = turn * ball.linear_velocity
-	ball.angular_velocity = turn * ball.angular_velocity
+	if hold > 0.0 and not one.is_equal_approx(two):
+		var turn := Quaternion.IDENTITY.slerp(Quaternion(one, two), hold)
+		ball.linear_velocity = turn * ball.linear_velocity
+		ball.angular_velocity = turn * ball.angular_velocity
 	# The ball compares these with what the physics makes of it, to tell when it hit something.
-	ball._last_velocity = turn * ball._last_velocity
-	ball._last_spin = turn * ball._last_spin
+	ball._last_velocity = ball.linear_velocity
+	ball._last_spin = ball.angular_velocity
+
+
+## Makes a rolling ball slow down evenly. The floor and the sides are really lots of flat
+## pieces, and at every join the physics takes some speed or lets the ball slip, and gives it
+## back later on. So whatever only the road itself did along the floor in the last step is
+## undone, except that a side still stops and bounces what went straight into it.
+func _even_out(ball: Ball, up: Vector3, height: float, delta: float) -> void:
+	if height > SKIM or not _sent.has(ball) or over_cup(ball.global_position):
+		return
+	var state := PhysicsServer3D.body_get_direct_state(ball.get_rid())
+	var side := Vector3.ZERO
+	for i in state.get_contact_count():
+		if state.get_contact_collider_object(i) != self:
+			return
+		var normal := state.get_contact_local_normal(i)
+		if absf(normal.dot(up)) < 0.5:
+			side = normal.slide(up).normalized()
+		elif normal.dot(up) < 0.9:
+			return
+	var now := ball.linear_velocity
+	var along := (_sent[ball] as Vector3).slide(up)
+	var into := Vector3.ZERO
+	if side != Vector3.ZERO:
+		along = along.slide(side)
+		into = side * now.dot(side)
+	elif (now.slide(up) - along).length() > PUSH:
+		# Something else moved it, such as the putter.
+		return
+	along = along.move_toward(Vector3.ZERO, (Tuning.value("roll") + FADE * along.length()) * delta)
+	ball.linear_velocity = along + into + up * now.dot(up)
+	ball.angular_velocity = up.cross(along + into) / Ball.RADIUS
 
 
 ## The middle of the road next to a place, facing as the floor does straight under it: where
