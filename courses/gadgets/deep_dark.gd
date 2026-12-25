@@ -34,9 +34,10 @@ func _process(delta: float) -> void:
 		if not _lamps.has(ball):
 			var light := OmniLight3D.new()
 			light.light_color = Color("fff0c8")
-			light.light_energy = 2.6
+			light.light_energy = 3.4
 			light.omni_range = _lamp
-			light.omni_attenuation = 1.1
+			# Water eats it up quickly.
+			light.omni_attenuation = 1.7
 			add_child(light)
 			_lamps[ball] = light
 	for ball: Variant in _lamps.keys():
