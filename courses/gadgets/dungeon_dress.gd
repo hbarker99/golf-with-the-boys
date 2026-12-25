@@ -102,12 +102,38 @@ func _light_from_above(at: Vector3, tall: float) -> void:
 		shine.set_meta("ps1", "keep")
 		add_child(shine)
 	_lamp(at + Vector3.UP * 7.0, Color("ff86c4"), 5.0, 17.0)
-	_bones.mesh(self, Build.cylinder_mesh(3.0, 0.03, 2.8), Transform3D(Basis(), at + Vector3.UP * 0.015), Color("c79a3c"), "tuft")
-	for i in 46:
-		var turn := i * 2.4
-		var spot := at + Vector3(sin(turn), 0, cos(turn)) * (0.5 + 2.9 * fposmod(i * 0.618, 1.0))
-		var straw := _bones.box(self, spot + Vector3.UP * 0.04, Vector3(0.06, 0.05, 0.9), Color("e8c868"), "plain") as Node3D
-		straw.rotation.y = i * 1.3
+	_straw(at)
+
+
+## Trodden flat where the ball starts and on the way out, and heaped up round the sides
+## and the back. The balls go straight through it.
+func _straw(at: Vector3) -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 5
+	var heaps := []
+	for heap: Array in [[-2.5, 0.2, 1.0, 0.42], [-2.0, 1.9, 1.15, 0.55], [-0.3, 2.9, 1.2, 0.4], [1.7, 2.2, 1.1, 0.5], [2.6, 0.5, 0.95, 0.36]]:
+		heaps.append(heap)
+		_bones.ball(self, at + Vector3(heap[0], 0, heap[1]), heap[2], Color("a87c30"), "plain", Vector3(1, heap[3] / heap[2], 1))
+	var colors: Array[Color] = [Color("f0d070"), Color("d8ac48"), Color("b88a34")]
+	var straws := [[], [], []]
+	for i in 900:
+		var spot := Vector3.ZERO
+		if i % 3 == 0:
+			spot = Vector3(sin(i * 2.4), 0, cos(i * 2.4)) * 3.4 * sqrt(dice.randf())
+		else:
+			var heap: Array = heaps[i % 5]
+			var turn := dice.randf_range(0, TAU)
+			spot = Vector3(heap[0], 0, heap[1]) + Vector3(sin(turn), 0, cos(turn)) * heap[2] * 1.15 * sqrt(dice.randf())
+		var high := 0.02
+		for heap: Array in heaps:
+			var far := Vector2(spot.x - heap[0], spot.z - heap[1]).length() / float(heap[2])
+			high = maxf(high, heap[3] * sqrt(maxf(0.0, 1.0 - far * far)))
+		var lean := dice.randf_range(-0.35, 0.35) if high > 0.1 else dice.randf_range(-0.04, 0.04)
+		var way := Basis(Vector3.UP, dice.randf_range(0, TAU)) * Basis(Vector3.RIGHT, lean)
+		straws[i % 3].append(Transform3D(way.scaled_local(Vector3(1, 1, dice.randf_range(0.6, 1.3))), at + spot + Vector3.UP * (high + dice.randf_range(0.0, 0.03))))
+	var stalk := Build.box_mesh(Vector3(0.05, 0.035, 0.8))
+	for i in 3:
+		_bones.many(self, stalk, straws[i], colors[i], "plain")
 
 
 func _prisoner(at: Vector3) -> void:
