@@ -316,6 +316,9 @@ func _build_aim_line() -> Node3D:
 		look.shader = Shader.new()
 		look.shader.code = AIM_LINE.replace("MODES", "depth_test_disabled" if faint else "depth_draw_never")
 		look.set_shader_parameter("strength", 0.3 if faint else 1.0)
+		# After everything else that is see-through. A wall that fades can be one piece with the
+		# floor, which would cover the line.
+		look.render_priority = Material.RENDER_PRIORITY_MAX
 		var shown := Build.mesh(line, strip, Vector3(0, 0, -(LINE_START + LINE_END) / 2.0), look)
 		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return line
