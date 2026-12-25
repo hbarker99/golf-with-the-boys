@@ -17,7 +17,7 @@ for i in range(5):
     x = 11.75 - 7.25 + .35 + i * 3.45
     box(x, .8, 28, .7, 1.6, 3, plain("4a44a0", .25, .1, .8), .12); box(x, 1.63, 28, .5, .06, 2.7, neon(CYAN, 5), .02)
     if i < 4: box(x + .02, 1.1, 29.52, .4, .4, .05, neon(LIME, 5), .03); box(x, .5, 29.52, .4, .3, .04, plain("0a0a18"), .02)
-for k in (6, 17.5): line([(k, 0, 29.6), (k, 5.2, 29.6)], .1, STEEL)
+for k in (4.85, 18.65): line([(k, 1.6, 29.3), (k, 5.2, 29.3)], .1, STEEL)      # on top of the outer gate posts, out of the way of the ball
 box(11.75, 5.4, 29.6, 14.4, 1.3, .3, plain("08070f", .25, 0, .8), .08); text("TICKETS PLEASE. YES, YOU", 11.75, 5.4, 29.78, .62, neon("ffb020", 5), PRESS, deep=.01)
 # The screen along the edge.
 box(4.8, .85, 17.85, .3, 1.7, 23.3, plain("1a3a6a", .15, 0, 1), .05); line([(4.8, 1.75, 29.5), (4.8, 1.75, 6.2)], .07, neon(CYAN, 7)); [text("STAND BEHIND THE BALL", 4.97, .9, z, .72, neon(YEL, 4), deep=.01, turn=90) for z in (24, 11.8)]

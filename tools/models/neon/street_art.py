@@ -10,7 +10,8 @@ for s in (-1, 1):
     GAPS = s > 0 and SHOT == "game"     # the hole in the road and the green
     for a, b in ((115, 13), (-37, -72), (-86, -115)) if GAPS else ((115, -115),): box(s * 16.4, -.7, (a + b) / 2, 9.4, 1.4, a - b, SLABS)
     for a, b in ((110, 29), (15, 13), (-37, -39), (-53, -72), (-86, -110)) if GAPS else ((110, 29), (15, -39), (-53, -110)): box(s * 10.4, -.68, (a + b) / 2, 2.6, 1.4, a - b, plain("7a70b8", .35), .08); box(s * 9.08, -.12, (a + b) / 2, .1, .3, a - b, neon(VIO, 1.6), .03)
-    for z in (22, -46): prism([(-7, 0), (-7, -1.3), (7, -1.3), (7, 0)], 1.4, plain("4a4478", .4), 0, s * 11.0, 0, z); sheet([(s * 11.7, .01, z + 7), (s * 11.7, .01, z - 7), (s * 9, ROAD + .02, z - 7), (s * 9, ROAD + .02, z + 7)], plain("6a5ab0", .3))
+    # Where the kerb drops the pavement slopes down to the road, and nothing sticks out above the slope.
+    for z in (22, -46): box(s * 10.4, -.87, z, 2.6, 1.0, 14, plain("4a4478", .4)); sheet([(s * 11.72, .004, z + s * 7), (s * 11.72, .004, z - s * 7), (s * 11.6, .004, z - s * 7), (s * 11.6, .004, z + s * 7)], plain("6a5ab0", .3)); sheet([(s * 11.6, .004, z + s * 7), (s * 11.6, .004, z - s * 7), (s * 9, ROAD + .01, z - s * 7), (s * 9, ROAD + .01, z + s * 7)], plain("6a5ab0", .3))
 for z in (22, -46):
     for i in range(6): box(-7.5 + i * 3, ROAD + .01, z, 1.5, .03, 11, plain("e8e4ff", .3), 0)
     for k in (7, -7): box(0, ROAD + .01, z + k, 17.6, .025, .35, plain("e8e4ff", .35))

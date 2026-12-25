@@ -14,6 +14,7 @@ extends Node3D
 
 const HIGH := 3.6
 const HALF := 4.35
+const SILL := 4.49
 const FAR := 105.0
 
 var _course: Course
@@ -80,7 +81,8 @@ func setup(piece: Piece) -> void:
 func _make_car(z: float, edge: Color) -> void:
 	var paint := Build.material(Color("2c3a78"), 0.2)
 	var trim := Build.material(edge, 0.9)
-	_block(Vector3(0, -0.25, z), Vector3(HALF * 2.0, 0.5, _long), Build.material(Color("4a4488"), 0.1))
+	# The floor reaches almost to the platforms, or balls would catch in the gap.
+	_block(Vector3(0, -0.25, z), Vector3(SILL * 2.0, 0.5, _long), Build.material(Color("4a4488"), 0.1))
 	# The roof only stops balls. It can be seen through, so that you can watch yours inside.
 	Build.collision(_train, Build.box_shape(Vector3(HALF * 2.0, 0.3, _long)), Vector3(0, HIGH, z))
 	for side: float in [-1.0, 1.0]:
@@ -102,6 +104,11 @@ func _make_car(z: float, edge: Color) -> void:
 			for half: float in [-1.0, 1.0]:
 				var leaf := _look(Vector3(x, HIGH / 2.0, at + half * _door / 4.0), Vector3(0.12, HIGH, _door / 2.0), trim)
 				_leaves.append({"node": leaf, "z": at, "half": half})
+		# Poles to hold on to, just outside the way from door to door.
+		for along: float in [-6.0, -2.0, 2.0, 6.0]:
+			var pole := Vector3(side * 2.6, HIGH / 2.0, z + along)
+			Build.collision(_train, Build.cone_shape(0.05, HIGH, 0.05), pole)
+			Build.mesh(_train, Build.cylinder_mesh(0.05, HIGH), pole, Build.material(Color("ffd21f"), 0.6))
 	for end: float in [-1.0, 1.0]:
 		_look(Vector3(0, HIGH / 2.0, z + end * 1.1), Vector3(0.12, HIGH, 0.12), Build.material(Color("ffd21f"), 0.6))
 
@@ -172,7 +179,7 @@ func _physics_process(_delta: float) -> void:
 func _shut_in() -> void:
 	for ball: Ball in get_tree().get_nodes_in_group("balls"):
 		var at := _train.to_local(ball.global_position)
-		if ball.held or absf(at.x) > HALF + 0.1 or at.y < -0.2 or at.y > HIGH or at.z > _long / 2.0 or at.z < -_cars * (_long + 1.0) + _long / 2.0 + 1.0:
+		if ball.held or absf(at.x) > SILL or at.y < -0.2 or at.y > HIGH or at.z > _long / 2.0 or at.z < -_cars * (_long + 1.0) + _long / 2.0 + 1.0:
 			continue
 		ball.hold()
 		_riders.append({"ball": ball, "at": Vector3(clampf(at.x, -2.6, 2.6), 0.2, at.z)})

@@ -22,7 +22,17 @@ func setup(piece: Piece) -> void:
 		rail.rotation.x = tilt
 		add_child(rail)
 		var size := Vector3(0.4, 1.7, along + 0.6)
-		Build.collision(rail, Build.box_shape(size))
+		# Upright at both ends, so that nothing sticks out in front of what you see.
+		var solid := ConvexPolygonShape3D.new()
+		var corners := PackedVector3Array()
+		for x: float in [-0.2, 0.2]:
+			for end: Vector2 in [Vector2(0.0, 0.0), Vector2(-_size.z, _size.y)]:
+				for high: float in [-0.3, 1.6]:
+					corners.append(Vector3(side * (_size.x / 2.0 + 0.2) + x, end.y + high, end.x))
+		solid.points = corners
+		var wall := StaticBody3D.new()
+		add_child(wall)
+		Build.collision(wall, solid)
 		Build.mesh(rail, Build.box_mesh(size), Vector3.ZERO, Build.material(Color("4c4590"), 0.15))
 		Build.mesh(rail, Build.box_mesh(Vector3(0.6, 0.25, along + 0.6)), Vector3.UP * 0.9, Build.material(piece.color("5dff6a"), 0.8))
 	for i in 14:
