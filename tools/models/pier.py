@@ -198,8 +198,8 @@ def sitting_gull(m, x, y, z, turn):
 walk = Model("walk")
 walk.box((X, TOP - .06, (START + END) / 2), (2 * WIDE, .12, START - END), WOOD, "deck")
 for s in (-1, 1): walk.box((X + s * (WIDE - .5), TOP - .32, (START + END) / 2), (.3, .4, START - END - .1), WOOD, "timber")
-for i in range(14):
-    z = 6 - i * 6
+# The boat goes under between these rows, so check its routes before moving any.
+for z in (6, 0, -11.5, -17.5, -24, -37, -43, -48, -65, -69, -73):
     for s in (-1, 1): walk.rod((X + s * 3, -6, z), (X + s * 3, TOP - .13, z), .24, WOOD, "timber", 8)
     walk.rod((X - 3, -3.2, z), (X + 3, -.7, z), .09, WOOD, "timber", 5); walk.rod((X + 3, -3.2, z), (X - 3, -.7, z), .09, WOOD, "timber", 5)
 for s in (-1, 1):
@@ -447,7 +447,8 @@ for lo, hi, c in ((0, .35, NAVY), (.35, .8, WHITE), (.8, 1.0, RED)):
     for s in (1, -1):
         pts = [(L * u * (.9 + .1 * t) + .12 * t, -.45 + (1.27 + .28 * max(0, u) ** 2) * t, s * plan(u) * (.72 + .28 * t ** .6)) for u in us for t in (lo, (lo + hi) / 2, hi)]
         ferry.mesh(pts, [(i * 3 + k, i * 3 + 3 + k, i * 3 + 4 + k, i * 3 + 1 + k)[::s] for i in range(n) for k in range(2)], c, "gloss", True)
-ferry.sheet([(-L * .9, -.45, -.7), (-L * .9, -.45, .7), (-L + .12, .82, 1.0), (-L + .12, .82, -1.0)], [(0, 1, 2, 3)], WHITE, "gloss")
+for lo, hi, c in ((0, .35, NAVY), (.35, .8, WHITE), (.8, 1.0, RED)):      # the back, which meets the sides all the way up
+    ferry.sheet([(-L * (.9 + .1 * t) + .12 * t, -.45 + 1.27 * t, s * plan(-1) * (.72 + .28 * t ** .6)) for t in (lo, (lo + hi) / 2, hi) for s in (-1, 1)], [(0, 1, 3, 2), (2, 3, 5, 4)], c, "gloss")
 ferry.mesh([(L * u * .97 + .1, .8, s * (plan(u) - .05)) for u in us for s in (1, -1)], [(2 * i + 1, 2 * i, 2 * i + 2, 2 * i + 3) for i in range(n)], WOOD, "deck")
 for s in (1, -1):
     line = [(L * u + .12, .84 + .28 * max(0, u) ** 2, s * plan(u)) for u in us]
