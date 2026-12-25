@@ -4,8 +4,11 @@ extends RefCounted
 ## KINDS it is painted with. Keep the same one for a whole look, so that everything of the
 ## same kind is drawn with the same material.
 
+## Where the boards of a wall start counting, in skin_deck().
+const WALL := 38.0
 const KINDS := ["plain", "gloss", "paint", "turf", "planks", "wood", "oldwood", "brass", "glass", "cloth",
-	"stripe", "glow", "stack", "cloud", "wing", "tile"]
+	"stripe", "glow", "stack", "cloud", "wing", "tile", "coral", "kelp", "sand", "hull", "fairway", "iron",
+	"skin", "clay"]
 
 ## `base` is the colour of what has none of its own, and of the odd stripes of `stripe`.
 const SURFACE := """
@@ -34,6 +37,11 @@ void vertex() {
 		// Gulls flap for a while, then glide.
 		float own = length(MODEL_MATRIX[0].xyz) * 85.0;
 		VERTEX.y += loose * (0.08 + 0.34 * smoothstep(-0.2, 0.5, sin(TIME * 0.7 + own * 2.0)) * sin(TIME * 9.0 + own));
+	}
+	if (kind == 17) {
+		float high = VERTEX.y * VERTEX.y * 0.012;
+		VERTEX.x += sin(TIME * 0.8 + MODEL_MATRIX[3].x + VERTEX.y * 0.35) * high;
+		VERTEX.z += cos(TIME * 0.63 + MODEL_MATRIX[3].z + VERTEX.y * 0.3) * high;
 	}
 	// In metres, but moving along with whatever it is.
 	place = VERTEX * vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
@@ -138,6 +146,55 @@ void fragment() {
 		color *= 0.9 + 0.8 * min(texture(sea, at + TIME * 0.018).r, texture(sea, at.yx * 0.8 - TIME * 0.014).r);
 		ROUGHNESS = 0.25;
 	}
+	if (kind == 16 || kind == 17) {
+		color *= 0.80 + 0.40 * texture(sea, p * 0.23).g;
+		ROUGHNESS = 0.7;
+	} else if (kind == 18) {
+		float ripple = sin(place.x * 1.1 + place.z * 2.0 + texture(sea, place.xz * 0.02).g * 26.0);
+		color = mix(vec3(0.62, 0.52, 0.32), vec3(0.86, 0.76, 0.54), smoothstep(0.3, 0.7, texture(sea, place.xz * 0.013).g)) * (0.86 + 0.2 * texture(sea, place.xz * 0.31).b) * (0.94 + 0.08 * ripple * smoothstep(0.6, 0.9, n.y));
+		// Bare rock where it is steep, and the dark further down.
+		vec3 cliff = mix(vec3(0.20, 0.27, 0.33), vec3(0.47, 0.52, 0.53), texture(sea, vec2((place.x + place.z) * 0.05, place.y * 0.022)).g * 0.7 + 0.3 * mid);
+		color = mix(cliff, color, smoothstep(0.55, 0.85, n.y));
+		color = mix(color, vec3(0.01, 0.05, 0.10), smoothstep(-7.0, -24.0, place.y));
+		ROUGHNESS = 1.0;
+		SPECULAR = 0.0;
+	} else if (kind == 19 || kind == 20) {
+		// The old boards of a wreck, which follow the road by their UV: across, and along.
+		float board = floor(UV.x / 0.38);
+		float own = hash(vec2(board, 5.0));
+		float end = floor((UV.y + own * 9.0) / 4.5);
+		float each = hash(vec2(board, end));
+		float grain = texture(sea, vec2(UV.x * 0.8, UV.y * 0.04 + each)).b * 0.5 + texture(sea, vec2(UV.x * 0.3, UV.y * 0.02 + each * 7.0)).g * 0.5;
+		vec3 old = base.rgb * (0.62 + 0.38 * each) * (0.70 + 0.55 * mix(0.5, grain, fine));
+		float gap = max(seam(UV.x, 0.38, 0.018, pixel), seam(UV.y + own * 9.0, 4.5, 0.02, pixel));
+		old *= 1.0 - 0.8 * gap;
+		float slime = smoothstep(0.52, 0.72, texture(sea, place.xz * 0.045 + place.y * 0.05).g * 0.7 + 0.3 * texture(sea, p * 0.21).g);
+		old = mix(old, vec3(0.30, 0.50, 0.22) * (0.75 + 0.5 * grain), slime * 0.5 * (1.0 - 0.5 * gap));
+		ROUGHNESS = 0.8;
+		if (kind == 20) {
+			float blades = mix(0.5, texture(sea, place.xz * 0.55).b, 0.75 * exp(-length(VERTEX) * 0.06));
+			float stripe = smoothstep(-0.05, 0.05, sin(UV.y * 1.5708)) * (1.0 - clamp(pixel * 1.6, 0.0, 1.0));
+			vec3 grass = mix(vec3(0.115, 0.37, 0.12), vec3(0.22, 0.57, 0.19), smoothstep(0.2, 0.8, blades)) * (0.95 + 0.09 * stripe);
+			old = mix(old, grass, smoothstep(0.62, 0.80, n.y + 0.12 * (mid - 0.5)) * step(abs(UV.x), 50.0));
+		}
+		color = old;
+	} else if (kind == 21) {
+		float rust = smoothstep(0.35, 0.65, texture(sea, p * 0.37).g * 0.6 + 0.4 * mid);
+		color = mix(color * (0.8 + 0.3 * grit), mix(vec3(0.42, 0.20, 0.11), vec3(0.66, 0.38, 0.20), grit), rust * 0.75);
+		ROUGHNESS = 0.7;
+		shine = 0.06;
+	} else if (kind == 22) {
+		// Wet skin with darker freckles. The suckers are painted on by how see-through it is.
+		float spot = smoothstep(0.60, 0.76, texture(sea, p * 0.7 + 0.1).g);
+		color *= 0.86 + 0.24 * mid;
+		color = mix(color, color * vec3(0.72, 0.42, 0.55), spot * 0.7 * (1.0 - COLOR.a));
+		ROUGHNESS = 0.3;
+		shine = 0.12;
+	} else if (kind == 23) {
+		color *= (0.78 + 0.34 * mid) * (0.95 + 0.05 * sin(place.y * 55.0) * fine);
+		color = mix(color, vec3(0.45, 0.58, 0.46), smoothstep(0.66, 0.76, texture(sea, p * 0.29).g) * 0.6);
+		ROUGHNESS = 0.6;
+	}
 	if (shine > 0.0) glow += mix(sky_low, sky_top, clamp(back.y, 0.0, 1.0)) * shine * smoothstep(-0.1, 0.3, back.y) * (0.2 + 2.4 * rim);
 	ALBEDO = color;
 	EMISSION = glow;
@@ -210,7 +267,9 @@ func model(file: String, color := Color.WHITE, prefix := _prefix) -> Mesh:
 	for each: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		var mesh: ArrayMesh = each.mesh
 		for i in mesh.get_surface_count():
-			var kind := str(mesh.surface_get_material(i).resource_name)
+			var was := mesh.surface_get_material(i)
+			# The models of the glass tube don't say, so they are all coral.
+			var kind := str(was.resource_name) if was else "coral"
 			mesh.surface_set_material(i, look(kind, color if kind == "stripe" else Color.WHITE, true))
 		_models[key] = mesh
 	scene.free()
@@ -248,6 +307,64 @@ func many(under: Node3D, mesh: Mesh, places: Array[Transform3D], paint: Material
 		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	under.add_child(shown)
 	return shown
+
+
+## A mesh for a stretch of a road made by ship_deck.gd, just like the one it is solid with
+## but smooth, and with UVs: metres across and metres along. It hides the plain one.
+func skin_deck(deck: Node, first: int, last: int) -> ArrayMesh:
+	for each in deck.get_children():
+		if each is MeshInstance3D:
+			each.visible = false
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(first, last):
+		for strip: Array in deck._strips(i):
+			var near: Array = deck._across(i, strip[0], strip[1])
+			var far: Array = deck._across(i + 1, strip[0], strip[1])
+			var from := -float(deck._road[i][3]) if strip[0] == null else float(strip[0])
+			var to := float(deck._road[i][4]) if strip[1] == null else float(strip[1])
+			var from_next := -float(deck._road[i + 1][3]) if strip[0] == null else float(strip[0])
+			var to_next := float(deck._road[i + 1][4]) if strip[1] == null else float(strip[1])
+			# In strips, or the light on a wide floor that turns would show its triangles.
+			for k in 4:
+				var a := lerpf(from, to, k / 4.0)
+				var b := lerpf(from, to, (k + 1) / 4.0)
+				_both(tool, deck.THICK, [near[0].lerp(near[1], k / 4.0), near[0].lerp(near[1], (k + 1) / 4.0), far[0].lerp(far[1], k / 4.0), far[0].lerp(far[1], (k + 1) / 4.0)],
+					[Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP], [Vector2(a, i), Vector2(b, i), Vector2(lerpf(from_next, to_next, k / 4.0), i + 1), Vector2(lerpf(from_next, to_next, (k + 1) / 4.0), i + 1)], strip[0] != null and k == 0, strip[1] != null and k == 3)
+		for side: int in [-1, 1]:
+			var here: Array = deck._side(i, side)
+			var next: Array = deck._side(i + 1, side)
+			var count := mini(here.size(), next.size())
+			# The boards of a wall are counted from its foot, and from WALL on, so that they
+			# stay in line where the road gets wider.
+			var gone := [WALL, WALL]
+			for k in count - 1:
+				var on := [gone[0] + here[k][0].distance_to(here[k + 1][0]), gone[1] + next[k][0].distance_to(next[k + 1][0])]
+				_both(tool, deck.THICK, [here[k][0], here[k + 1][0], next[k][0], next[k + 1][0]], [here[k][1], here[k + 1][1], next[k][1], next[k + 1][1]],
+					[Vector2(side * gone[0], i), Vector2(side * on[0], i), Vector2(side * gone[1], i + 1), Vector2(side * on[1], i + 1)], false, k == count - 2)
+				gone = on
+	return tool.commit()
+
+
+## A piece of board: its face, its back and any edges that show. The corners are two
+## across and then the same two further along.
+func _both(tool: SurfaceTool, thick: float, at: Array, ups: Array, uvs: Array, before: bool, after: bool) -> void:
+	var turned: bool = (at[1] - at[0]).cross(at[2] - at[0]).dot(ups[0]) > 0.0
+	var backs := []
+	for k in 4:
+		backs.append(at[k] - ups[k] * thick)
+	var faces := [[at, ups, turned], [backs, ups.map(func(up: Vector3) -> Vector3: return -up), not turned]]
+	for k: int in ([0] if before else []) + ([1] if after else []):
+		var out: Vector3 = (at[k] - at[1 - k]).normalized()
+		var edge := [at[k], backs[k], at[k + 2], backs[k + 2]]
+		faces.append([edge, [out, out, out, out], (edge[1] - edge[0]).cross(edge[2] - edge[0]).dot(out) > 0.0])
+	for face: Array in faces:
+		# Rims are bare wood, also where the floor is grass.
+		var rim := 0.0 if face in faces.slice(0, 2) else WALL * 2.0
+		for corner: int in ([0, 2, 1, 1, 2, 3] if face[2] else [0, 1, 2, 2, 1, 3]):
+			tool.set_uv(uvs[corner] + Vector2(rim * signf(uvs[corner].x), 0))
+			tool.set_normal(face[1][corner])
+			tool.add_vertex(face[0][corner])
 
 
 ## Gives everything you can see of a piece the same paint.
