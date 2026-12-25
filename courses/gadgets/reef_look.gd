@@ -251,7 +251,6 @@ var _settings := {}
 var _tube: Node
 var _sea: Texture2D
 var _looks := {}
-var _models := {}
 var _dice := RandomNumberGenerator.new()
 var _air: Environment
 var _before := {}
@@ -403,13 +402,9 @@ func _middle() -> Vector3:
 
 
 func _load_sea() -> void:
-	var path := _course.gadget_folder.path_join("../textures/sea.png").simplify_path()
-	var picture := Image.load_from_file(path) if FileAccess.file_exists(path) else null
-	if picture == null:
+	_sea = _course.gadget("sea_paint.gd").water_picture(_course.gadget_folder)
+	if _sea == null:
 		_course.problem.emit("The texture sea.png is missing, so the tube stays plain")
-		return
-	picture.generate_mipmaps()
-	_sea = ImageTexture.create_from_image(picture)
 
 
 static func _shader(code: String) -> Shader:
@@ -446,19 +441,12 @@ func _special(code: String, settings := {}) -> ShaderMaterial:
 
 
 func _model(file: String) -> Mesh:
-	if not _models.has(file):
-		_models[file] = null
-		var path := _course.gadget_folder.path_join("../models/reef-%s.glb" % file).simplify_path()
-		var document := GLTFDocument.new()
-		var state := GLTFState.new()
-		if FileAccess.file_exists(path) and document.append_from_file(path, state) == OK:
-			var scene := document.generate_scene(state)
-			for each: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-				_models[file] = each.mesh
-			scene.free()
-		else:
-			_course.problem.emit("The model reef-%s.glb doesn't work" % file)
-	return _models[file]
+	var store := _course.gadget("sea_paint.gd")
+	var found: Array = store.read_model(store.model_path(_course.gadget_folder, "reef", file))
+	if found.is_empty():
+		_course.problem.emit("The model reef-%s.glb doesn't work" % file)
+		return null
+	return found[0]
 
 
 ## Many of the same mesh. These never fade when they are in front of the ball, so
