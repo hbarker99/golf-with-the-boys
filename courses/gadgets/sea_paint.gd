@@ -246,29 +246,49 @@ void fragment() {
 """
 
 static var _shaders := {}
+## What every underwater hole shares, so that it is only read once. None of it belongs to
+## one game: the picture of water, the paint of each kind, and the models with their paint.
+static var _sea: Texture2D
+static var _looks := {}
+static var _models := {}
+## Models that have been read ahead, by file: [the mesh, what each surface is made of].
+static var _read := {}
+static var _lock := Mutex.new()
+static var _decks := {}
 
 var sea: Texture2D
 ## How strong the sunlight is that comes down through the water. Set it before anything else.
-var ripples := 0.0
+## The paint is shared, so this counts for everything in the hole.
+var ripples := 0.0:
+	set(value):
+		ripples = value
+		for each: ShaderMaterial in _looks.values():
+			each.set_shader_parameter("ripples", value)
 
 var _course: Course
 var _prefix := ""
-var _looks := {}
-var _models := {}
 
 
 ## `prefix` is what the names of this look's models start with. False if the paint is missing.
 func start(course: Course, prefix: String) -> bool:
 	_course = course
 	_prefix = prefix
-	var path := course.gadget_folder.path_join("../textures/sea.png").simplify_path()
-	var picture := Image.load_from_file(path) if FileAccess.file_exists(path) else null
-	if picture == null:
+	sea = water_picture(course.gadget_folder)
+	if sea == null:
 		course.problem.emit("The texture sea.png is missing, so this course stays plain")
 		return false
-	picture.generate_mipmaps()
-	sea = ImageTexture.create_from_image(picture)
 	return true
+
+
+static func water_picture(folder: String) -> Texture2D:
+	if _sea == null:
+		var path := folder.path_join("../textures/sea.png").simplify_path()
+		var picture := Image.load_from_file(path) if FileAccess.file_exists(path) else null
+		if picture == null:
+			return null
+		picture.generate_mipmaps()
+		_sea = ImageTexture.create_from_image(picture)
+	return _sea
 
 
 static func shader(code: String) -> Shader:
@@ -299,27 +319,59 @@ func special(code: String, settings := {}) -> ShaderMaterial:
 
 ## The mesh of a model, painted. `color` is for its stripes. Null if it doesn't work.
 func model(file: String, color := Color.WHITE, prefix := _prefix) -> Mesh:
-	var key := [prefix, file, color]
+	var path := model_path(_course.gadget_folder, prefix, file)
+	var key := [path, color]
 	if _models.has(key):
 		return _models[key]
-	_models[key] = null
-	var path := _course.gadget_folder.path_join("../models/%s-%s.glb" % [prefix, file]).simplify_path()
+	var found := read_model(path)
+	if found.is_empty():
+		_course.problem.emit("The model %s-%s.glb doesn't work" % [prefix, file])
+		return null
+	var mesh: ArrayMesh = found[0]
+	var kinds: Array = found[1]
+	if "stripe" in kinds:
+		# This one is ours: another colour of stripes needs a mesh of its own.
+		_lock.lock()
+		_read.erase(path)
+		_lock.unlock()
+	for i in kinds.size():
+		mesh.surface_set_material(i, look(kinds[i], color if kinds[i] == "stripe" else Color.WHITE, true))
+	_models[key] = mesh
+	return mesh
+
+
+static func model_path(folder: String, prefix: String, file: String) -> String:
+	return folder.path_join("../models/%s-%s.glb" % [prefix, file]).simplify_path()
+
+
+## A model as it is in its file, or nothing. This can run in the background too.
+static func read_model(path: String) -> Array:
+	_lock.lock()
+	var found: Array = _read.get(path, [])
+	_lock.unlock()
+	if found:
+		return found
 	var document := GLTFDocument.new()
 	var state := GLTFState.new()
 	if not FileAccess.file_exists(path) or document.append_from_file(path, state) != OK:
-		_course.problem.emit("The model %s-%s.glb doesn't work" % [prefix, file])
-		return null
+		return []
 	var scene := document.generate_scene(state)
 	for each: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-		var mesh: ArrayMesh = each.mesh
-		for i in mesh.get_surface_count():
-			var was := mesh.surface_get_material(i)
+		var kinds := []
+		for i in each.mesh.get_surface_count():
+			var was: Material = each.mesh.surface_get_material(i)
 			# The models of the glass tube don't say, so they are all coral.
-			var kind := str(was.resource_name) if was else "coral"
-			mesh.surface_set_material(i, look(kind, color if kind == "stripe" else Color.WHITE, true))
-		_models[key] = mesh
+			kinds.append(str(was.resource_name) if was else "coral")
+		found = [each.mesh, kinds]
 	scene.free()
-	return _models[key]
+	_lock.lock()
+	# Whoever was first wins, so that there is only one of it.
+	if _read.has(path):
+		found = _read[path]
+	elif found:
+		_read[path] = found
+	_lock.unlock()
+	return found
 
 
 ## Puts a model somewhere, and gives it back. Null if it doesn't work.
@@ -391,6 +443,17 @@ func skin_deck(deck: Node, first: int, last: int) -> ArrayMesh:
 	for each in deck.get_children():
 		if each is MeshInstance3D:
 			each.visible = false
+	return deck_skin(deck, first, last)
+
+
+## The same without a course around it, so that it can be made in the background too.
+static func deck_skin(deck: Node, first: int, last: int) -> ArrayMesh:
+	var key := hash([deck._road, deck._holes, first, last])
+	_lock.lock()
+	var done: ArrayMesh = _decks.get(key)
+	_lock.unlock()
+	if done:
+		return done
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(first, last):
@@ -419,12 +482,16 @@ func skin_deck(deck: Node, first: int, last: int) -> ArrayMesh:
 				_both(tool, deck.THICK, [here[k][0], here[k + 1][0], next[k][0], next[k + 1][0]], [here[k][1], here[k + 1][1], next[k][1], next[k + 1][1]],
 					[Vector2(side * gone[0], i), Vector2(side * on[0], i), Vector2(side * gone[1], i + 1), Vector2(side * on[1], i + 1)], false, k == count - 2)
 				gone = on
-	return tool.commit()
+	done = tool.commit()
+	_lock.lock()
+	_decks[key] = done
+	_lock.unlock()
+	return done
 
 
 ## A piece of board: its face, its back and any edges that show. The corners are two
 ## across and then the same two further along.
-func _both(tool: SurfaceTool, thick: float, at: Array, ups: Array, uvs: Array, before: bool, after: bool) -> void:
+static func _both(tool: SurfaceTool, thick: float, at: Array, ups: Array, uvs: Array, before: bool, after: bool) -> void:
 	var turned: bool = (at[1] - at[0]).cross(at[2] - at[0]).dot(ups[0]) > 0.0
 	var backs := []
 	for k in 4:

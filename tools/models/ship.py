@@ -70,7 +70,7 @@ rail(m, [(-1.4, 7.95, -42.2), (-1.4, 7.95, -21.8), (8.9, 7.95, -21.8), (8.9, 7.9
 cowl(m, (.6, 7.9, -31.5), 200, .9); cowl(m, (6.9, 7.9, -31), 160, .9); save(m)
 
 m = Model("funnel")      # about its own middle, 6 tall, standing on -3
-m.lathe([(2.15, -3.0), (2.15, -2.75), (1.86, -2.5), (1.82, 1.0)], RED, "gloss", 36); m.lathe([(1.83, -.1), (1.835, 1.0)], WHITE, "gloss", 36)
+m.lathe([(2.15, -3.0), (2.15, -2.75), (1.86, -2.5), (1.833, -.1)], RED, "gloss", 36); m.lathe([(1.833, -.1), (1.82, 1.0)], WHITE, "gloss", 36)      # on top of each other, never one in the other
 m.lathe([(1.82, 1.0), (1.93, 1.02), (1.93, 1.2), (1.82, 1.22)], RED, "gloss", 36); m.lathe([(1.82, 1.2), (1.82, 3.9)], BLACK, "gloss", 36)
 m.lathe([(1.82, 3.9), (2.0, 3.94), (2.0, 4.14), (1.6, 4.14), (1.55, 3.2), (0, 3.2)], BLACK, "gloss", 36)
 for k in range(4): m.rod((1.95 * math.cos(k * 1.57 + .8), 3.3, 1.95 * math.sin(k * 1.57 + .8)), (4.2 * math.cos(k * 1.57 + .8), -2.9, 4.2 * math.sin(k * 1.57 + .8)), .025, ROPE, "plain", 4)

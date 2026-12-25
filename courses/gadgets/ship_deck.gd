@@ -23,20 +23,34 @@ var _holes: Array = []
 ## Every deck made so far, by its settings: its shapes, and its meshes with their colors.
 ## It takes a while to work out, so coming back to a hole uses the same ones again.
 static var _made := {}
+static var _lock := Mutex.new()
 
 
 func setup(piece: Piece) -> void:
-	_road = piece.data.get("road", [])
-	_holes = piece.data.get("holes", [])
-	var key := hash([_road, _holes, piece.data.get("sections", [])])
-	if not _made.has(key):
-		_made[key] = _work_out(piece.data.get("sections", []))
+	var made := work_out(piece.data)
 	var body := StaticBody3D.new()
 	add_child(body)
-	for shape: Shape3D in _made[key].shapes:
+	for shape: Shape3D in made.shapes:
 		Build.collision(body, shape)
-	for shown: Array in _made[key].meshes:
+	for shown: Array in made.meshes:
 		Build.mesh(self, shown[0], Vector3.ZERO, Build.grid_material(shown[1]))
+
+
+## Everything about the deck in these settings. A ride does this in the background for the
+## hole it goes to.
+func work_out(data: Dictionary) -> Dictionary:
+	_road = data.get("road", [])
+	_holes = data.get("holes", [])
+	var key := hash([_road, _holes, data.get("sections", [])])
+	_lock.lock()
+	var made: Dictionary = _made.get(key, {})
+	_lock.unlock()
+	if made.is_empty():
+		made = _work_out(data.get("sections", []))
+		_lock.lock()
+		_made[key] = made
+		_lock.unlock()
+	return made
 
 
 func _work_out(sections: Array) -> Dictionary:

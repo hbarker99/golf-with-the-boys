@@ -88,6 +88,12 @@ void fragment() {
 }
 """
 
+## What the names of the models start with that the next hole and its ride are made of.
+const NEEDS := {"rock": ["reef", "ride"], "torpedo": ["reef", "wreck", "ride"], "manta": ["reef", "jelly", "ride"],
+	"taxi": ["reef", "station", "ride"], "pod": ["reef", "trench", "jelly", "ship", "ride"]}
+## Where the look of the next hole cuts its deck: the wreck's hull, the jellyfish field's stretches.
+const CUTS := {"torpedo": [48, 152], "manta": [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160]}
+
 var to := ""
 
 var _course: Course
@@ -123,6 +129,9 @@ var _sun: DirectionalLight3D
 ## How things were before the ride: [what, the name of it, its value].
 var _before: Array[Array] = []
 var _water_was := []
+## The background reading: its number, and something in here when it has to stop.
+var _reading := -1
+var _enough := []
 
 
 func setup(piece: Piece) -> void:
@@ -148,6 +157,63 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_put_back()
+	if _reading >= 0:
+		_enough.append(true)
+		WorkerThreadPool.wait_for_task_completion(_reading)
+		_reading = -1
+
+
+## Gets the next hole ready while this one is played, in the background, so that nobody
+## waits for it when they arrive: its gadgets, its decks and its models.
+func _read_ahead() -> void:
+	if to == "" or _reading >= 0:
+		return
+	var gadgets := _course.gadget_folder
+	var models := gadgets.path_join("../models").simplify_path()
+	var next := gadgets.path_join("../%s.json" % to).simplify_path()
+	var paths := PackedStringArray()
+	for file in DirAccess.get_files_at(models):
+		if file.ends_with(".glb") and file.get_slice("-", 0) in NEEDS.get(_kind, []):
+			paths.append(models.path_join(file))
+	var store := _course.gadget("sea_paint.gd")
+	var decks := _course.gadget("ship_deck.gd")
+	var kept := Course._kept
+	var known := kept.keys()
+	var cuts: Array = CUTS.get(_kind, [])
+	var enough := _enough
+	_reading = WorkerThreadPool.add_task(func() -> void:
+		for path in paths:
+			if enough:
+				return
+			store.read_model(path)
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(next))
+		if not data is Dictionary:
+			return
+		var seen := {}
+		for piece: Dictionary in data.get("pieces", []):
+			var file := str(piece.get("file", ""))
+			var path := gadgets.path_join(file)
+			if enough:
+				return
+			if file == "ship_deck.gd":
+				var deck: Node3D = decks.new()
+				deck.work_out(piece)
+				var last: int = deck._road.size() - 1
+				var from := 0
+				for cut: int in cuts.filter(func(at: int) -> bool: return at < last) + [last]:
+					if not enough:
+						store.deck_skin(deck, from, cut)
+					from = cut
+				deck.free()
+			elif file.is_valid_filename() and not path in known and not seen.has(path) and FileAccess.file_exists(path):
+				seen[path] = true
+				var made := GDScript.new()
+				made.source_code = FileAccess.get_file_as_string(path)
+				if made.reload() == OK:
+					# Handed over between two frames. Whoever was first wins.
+					(func() -> void:
+						if not kept.has(path):
+							kept[path] = [made.source_code, made]).call_deferred())
 
 
 func _prepare() -> void:
@@ -158,6 +224,9 @@ func _prepare() -> void:
 	if not _paint.start(_course, "ride"):
 		_paint = null
 		return
+	if _kind == "torpedo":
+		_paint.ripples = 0.0
+	_read_ahead()
 	_air = get_world_3d().environment
 	for each: DirectionalLight3D in _course.get_parent().find_children("*", "DirectionalLight3D", true, false):
 		_sun = each
