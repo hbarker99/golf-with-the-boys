@@ -141,6 +141,19 @@ def table(h, seed):
     for r, z in ((.17, -.1), (.12, .4), (.32, .62), (1.0, .74), (1.35, .8), (1.3, .88), (.6, .85), (.03, .81)):
         for j in range(m): w = V((math.cos(j * math.tau / m), math.sin(j * math.tau / m), 0)); vs.append(w * r * (1 + (.3 if r > .5 else 0) * noise.noise(w * 2 + o)) + V((0, 0, z)))
     c = lin(h); return Model().add(raw(vs, [(i * m + j, i * m + (j + 1) % m, i * m + m + (j + 1) % m, i * m + m + j) for i in range(7) for j in range(m)]), color=lambda p, n: (c * .35).lerp(c.lerp(V((1, 1, 1)), .25 * max(0, p.xy.length - .7)), max(0, min(1, n.z + .35))), rough=.85)
+def big_table(h, seed):
+    """The same up close: a wavy plate, with rings that it has grown in and little cups all over."""
+    q = random.Random(seed); vs = []; o = V((seed, 0, 0)); m = 56; c = lin(h); white = V((1, 1, 1))
+    prof = [(.20, -.1), (.13, .2), (.15, .45), (.34, .63), (.7, .71), (1.05, .76), (1.33, .82), (1.36, .86), (1.30, .89)] + [(1.24 - .11 * k, .865 + (.018 if k % 2 else -.012) - .004 * k) for k in range(11)] + [(.02, .83)]
+    for r, z in prof:
+        for j in range(m): a = j * math.tau / m; w = V((math.cos(a), math.sin(a), 0)); rim = max(0, r - .4); vs.append(w * r * (1 + (.34 * noise.noise(w * 1.6 + o) + .07 * noise.noise(w * 6 + o)) * min(1, rim * 1.6)) + V((0, 0, z + rim * .22 * noise.noise(w * 2.6 - o))))
+    n = len(prof); fs = [(i * m + j, i * m + (j + 1) % m, i * m + m + (j + 1) % m, i * m + m + j) for i in range(n - 1) for j in range(m)]
+    def paint(p, nn):
+        r = p.xy.length; ring = .5 + .5 * math.cos(r * math.tau / .22); top = max(0, min(1, nn.z * 1.6 + .2)); under = c * (.30 + .10 * math.sin(math.atan2(p.y, p.x) * 24))
+        return under.lerp((c * (.62 + .30 * ring)).lerp(white, .5 * max(0, min(1, (r - 1.08) * 4)) + .10 * noise.noise(p * 9)), top)
+    made = Model().add(raw(vs, fs), color=paint, rough=.85)
+    for _ in range(46): a, r = q.uniform(0, 6.3), 1.12 * math.sqrt(q.random()); at = V((r * math.cos(a), r * math.sin(a), .85)); made.add(pipe([at, at + V((0, 0, q.uniform(.05, .13)))], [.045, .035], 6), color=lambda p, nn: c.lerp(white, .45), rough=.8)
+    return made
 def brain(h, seed):
     c = lin(h); m = shape("icosphere", subdivisions=3, radius=.6)
     for v in m.vertices: v.co *= 1 + .1 * noise.noise(v.co * 2 + V((seed, 0, 0)))
@@ -161,7 +174,7 @@ for k, (r, tall, many) in enumerate([(1.8, 1.0, 11), (2.4, 1.5, 15), (3.2, 1.0, 
         on = max((p for p, _ in surface), key=lambda p: p.normalized().dot(way) + .0001 * p.length)
         head.join(KINDS[q.choice(favourites)], put(on * .96, q.uniform(.95, 1.75), (q.uniform(-.3, .3) + way.y * -.4, q.uniform(-.3, .3) + way.x * .4, q.uniform(0, 6))))
     head.shade(lambda p, r=r: .55 + .45 * min(1, max(0, p.z / r + .15))); head.save(f"head-{k}"); head.save(f"head-{k}-far", .16)
-for k, i in enumerate((0, 2, 4, 7, 9, 12)): KINDS[i].save(f"coral-{k}")
+for k, i in enumerate((0, 2, 4, 7, 9, 12)): (big_table("9b5cf0", 10) if i == 9 else KINDS[i]).save(f"coral-{k}")
 for k in range(3): rock(1, .8, 20 + k, 3).save(f"rock-{k}")
 for k in range(3):
     q = random.Random(k); vs, fs, H = [], [], 11.0

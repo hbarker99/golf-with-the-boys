@@ -22,7 +22,7 @@ for i in range(1, len(road), 2):
         got = line.wall(i, side, .33); (tx, ty), (fx, fy) = got[0] if got else ((road[i][4] + .4, -.1), (road[i][4] + .4, -.3)); wide = 1.0 + .8 * noise.noise((i * .11, side * 5, 1)); deep = -4.6
         half = [(tx - .05, ty - .22), (tx + wide * .5, ty - .1), (tx + wide, ty - .5), (tx + wide * 1.15, ty - 1.6), (fx + wide * 1.1, (ty + deep) * .45), (fx * .97, deep * .55), (fx * .72, deep * .82), (fx * .36, deep)]
         half = [line.spot(i, side * x, y) for x, y in half]
-        for k in range(1, 8): out = (half[k] - line.spot(i, 0, 0)).normalized(); half[k] = half[k] + out * bumps(half[k]) * (.35 if k < 3 else .9)
+        for k in range(1, 8): out = (half[k] - line.spot(i, 0, 0)).normalized(); half[k] = half[k] + out * max(-.03, bumps(half[k]) + .25) * (.35 if k < 3 else .8)      # never into the groove
         row += half if side < 0 else [line.spot(i, 0, deep * 1.04)] + half[::-1]
     rows.append(row)
 n = len(rows[0]); m.mesh([p for r in rows for p in r], [(a * n + k, a * n + k + 1, a * n + n + k + 1, a * n + n + k) for a in range(len(rows) - 1) for k in range(n - 1)], lambda p: ROCK if bumps(p, 1.7) > -.1 else ROCK2, "dusk", True)

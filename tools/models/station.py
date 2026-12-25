@@ -121,6 +121,11 @@ for name, words in (("beam-1", "AUTHORISED GOLF ONLY"), ("beam-2", "NO SQUID BEY
     for x in (-1.7, 1.7): m.rod((x, 3.45, 0), (x, 3.6, 0), .05, BR, "brass", 6)
     m.words(words, "22282c", .27, "plain", (0, 3.80, .064), (0, 0, 0), .004); save(m)
 
+m = Model("notice"); m.box((0, 0, 0), (3.5, 1.7, .1), YEL, "gloss", .04); m.box((0, 0, 0), (3.3, 1.5, .11), "f8d84a", "gloss", .02)
+for x in (-1.45, 1.45): m.rod((x, .8, 0), (x, 4.5, 0), .025, STEEL, "paint", 5)
+for y, words in ((.45, "CAUTION"), (0, "WET"), (-.45, "EVERYTHING")): m.words(words, RUB, .42, "plain", (0, y, .062), (0, 0, 0), .006)
+save(m)
+
 # ---- The squid ---------------------------------------------------------------------------
 SQ, SQ2, SUCK = "8a1f54", "b23a74", "d99a9c"; hide = lambda p: SQ2 if noise.noise(Vector(p) * .16) > .02 else SQ
 def tentacle(m, points, r0, r1, under, n=60, every=1, sides=14):

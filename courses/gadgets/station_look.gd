@@ -367,6 +367,9 @@ func _dress_rooms() -> void:
 			_see_through(each, Build.box_mesh(each.size), _deck_paint(true, _rooms[room], Vector3.ZERO, 1.0))
 	_paint.hide(_gadget("dome"))
 	_paint.put(self, "frames")
+	for place: Array in [["lower", -1], ["upper-a", 0], ["upper-a", -1], ["upper-b", 0]]:
+		_collar(_gadget(place[0]), place[1])
+	_paint.put(self, "notice", Vector3(3.6, 4.6, -15.0), -0.12)
 	var bulbs: MeshInstance3D = _paint.put(self, "bulbs")
 	var bulb: ShaderMaterial = _paint.special(BULB)
 	var glow: ShaderMaterial = _paint.special(GLOW)
@@ -390,6 +393,25 @@ func _dress_rooms() -> void:
 			_paint.put(_course.pieces["desk-%d" % i], "bench", Vector3.DOWN * 0.6)
 	for each: CSGBox3D in _course.pieces["green"].find_children("*", "CSGBox3D", true, false):
 		each.material = _paint.look("turf")
+
+
+## A brass rim round the end of a floor and its walls, where you would see how thin they are.
+func _collar(deck: Node, end: int) -> void:
+	if deck == null:
+		return
+	var i: int = deck._road.size() - 1 if end < 0 else 0
+	var line := []
+	for side: int in [-1, 1]:
+		var wall: Array = deck._side(i, side).map(func(spot: Array) -> Vector3: return spot[0] - spot[1] * deck.THICK * 0.55)
+		if side < 0:
+			wall.reverse()
+		line.append_array(wall)
+	var parts: Array[Transform3D] = []
+	for k in line.size() - 1:
+		var way: Vector3 = line[k + 1] - line[k]
+		if way.length() > 0.02:
+			parts.append(Transform3D(Basis(Quaternion(Vector3.UP, way.normalized())).scaled_local(Vector3(1, way.length() + 0.08, 1)), (line[k] + line[k + 1]) / 2.0))
+	_paint.many(self, Build.cylinder_mesh(0.19, 1.0), parts, _paint.look("brass", Color("d9a548")), false)
 
 
 func _glows(places: Array[Transform3D], quad: Mesh, look: Material) -> void:

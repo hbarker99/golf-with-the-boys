@@ -160,7 +160,7 @@ for s in (-1, 1):
     M = Matrix((al, up, n)).transposed(); m.mesh([tuple(e + M @ Vector((1.25 * math.sin(b) * math.cos(TAU * k / 20), .85 * math.sin(b) * math.sin(TAU * k / 20), .42 * math.cos(b)))) for b in (.01, .4, .8, 1.2, 1.57) for k in range(20)], [(j * 20 + k, j * 20 + (k + 1) % 20, (j + 1) * 20 + (k + 1) % 20, (j + 1) * 20 + k) for j in range(4) for k in range(20)], BLUE2, "plain", True)
     m.tube([lid(math.pi * k / 16) for k in range(17)], .07, INK, "plain", 6)
     for j in range(6): a = .35 + j * .49; m.tube([lid(a), lid(a) + n * .26 - up * .26 + al * .2 * math.cos(a)], lambda t: .045 * (1 - .8 * t), INK, "plain", 5)
-    m.tube([(lambda p, n: p + n * .02)(*skin_at(s, z, .555 - .035 * gulp(z, -14, -12.5) - .03 * gulp(z, -20, -24.5))) for z in (-12.5, -13.2, -14, -15.5, -17, -18.5, -20, -21.5, -23, -24.2, -24.9)], .06, INK, "plain", 6)
+    m.tube([(lambda p, n: p + n * .05)(*skin_at(s, z, .555 - .035 * gulp(z, -14, -12.5) - .03 * gulp(z, -20, -24.5))) for z in [-12.5 - .4 * k for k in range(32)]], .07, INK, "plain", 6)
     f, _ = skin_at(s, -8.0, .60)
     m.surface(lambda u, v: f + Vector((s * (-.6 + 6.4 * u - .8 * u * u), -5.2 * u ** 1.25 + .3 * math.sin(math.pi * v), 3.0 * (v - .5) * (1 - .62 * u) + 4.0 * u * u)), 18, 8, lambda p: BLUE, "plain")
     m.surface(lambda u, v: Vector((s * 6.6 * u, -7.4 + .7 * u + .25 * math.sin(math.pi * v), 28.6 + 4.6 * u ** .8 - .6 * u + 3.0 * v * (1 - .85 * u))), 18, 8, lambda p: BLUE2, "plain")

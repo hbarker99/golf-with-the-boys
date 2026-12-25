@@ -752,26 +752,27 @@ func _dress_doors() -> void:
 		line.append(Vector2(half + sqrt(maxf(0.0, radius * radius - (high - radius) ** 2)), high))
 		line.append(Vector2(opening, high))
 		line.append(Vector2(opening, 0.02))
-		var edge := PackedVector3Array()
-		for spot in line:
-			var along := lean * (wall - spot.x) / (wall - opening)
-			var place: Vector3 = _tube._points[i] + _tube._rights[i] * spot.x * side + _tube.ahead(i) * along
-			place.y = _tube.at(i + along).y + spot.y
-			edge.append(place)
-		_pipe(trim, edge, 0.05)
-		var foot := edge[0]
-		var across := (edge[1] - edge[0]).normalized()
-		var face := across.cross(Vector3.UP).normalized()
-		if face.dot(_tube.ahead(i)) > 0.0:
-			face = -face
-		var turned := Basis(Vector3.UP.cross(face).normalized(), Vector3.UP, face)
-		var long := edge[-3].distance_to(edge[-2])
-		wheels.append(Transform3D(turned * Basis(Vector3.RIGHT, PI / 2.0), foot + across * long * 0.42 + Vector3.UP * 1.12 + face * 0.05))
-		for k in int((long - 0.3) / 0.5):
-			rivets.append(_place(foot + across * (0.25 + k * 0.5) + Vector3.UP * (high - 0.2), Vector3.ONE * 0.05))
-		for k in 5:
-			rivets.append(_place(foot + across * 0.2 + Vector3.UP * (0.3 + k * 0.42), Vector3.ONE * 0.05))
-		_write("KEEP CLOSED", Transform3D(turned, foot + across * long * 0.45 + Vector3.UP * 2.1 + face * 0.03), 0.42, Color("f7ecd2"))
+		for front: bool in [true, false]:
+			var edge := PackedVector3Array()
+			for spot in line:
+				var along: float = lean * (wall - spot.x) / (wall - opening) if front else lean + _tube.DOOR_THICK
+				var place: Vector3 = _tube._points[i] + _tube._rights[i] * spot.x * side + _tube.ahead(i) * along
+				place.y = _tube.at(i + along).y + spot.y
+				edge.append(place)
+			_pipe(trim, edge, 0.05)
+			var foot := edge[0]
+			var across := (edge[1] - edge[0]).normalized()
+			var face := across.cross(Vector3.UP).normalized()
+			if (face.dot(_tube.ahead(i)) > 0.0) == front:
+				face = -face
+			var turned := Basis(Vector3.UP.cross(face).normalized(), Vector3.UP, face)
+			var long := edge[-3].distance_to(edge[-2])
+			wheels.append(Transform3D(turned * Basis(Vector3.RIGHT, PI / 2.0), foot + across * long * 0.42 + Vector3.UP * 1.12 + face * 0.05))
+			for k in int((long - 0.3) / 0.5):
+				rivets.append(_place(foot + across * (0.25 + k * 0.5) + Vector3.UP * (high - 0.2), Vector3.ONE * 0.05))
+			for k in 5:
+				rivets.append(_place(foot + across * 0.2 + Vector3.UP * (0.3 + k * 0.42), Vector3.ONE * 0.05))
+			_write("KEEP CLOSED", Transform3D(turned, foot + across * long * 0.45 + Vector3.UP * 2.1 + face * 0.03), 0.42, Color("f7ecd2"))
 	Build.mesh(self, trim.commit(), Vector3.ZERO, _look(4, Color("f0b429")))
 	_many(_model("wheel"), wheels, _look(0), false)
 	_many(Build.sphere_mesh(1.0, 8), rivets, _look(3), false)
