@@ -96,6 +96,9 @@ func _dress() -> void:
 	_paint = _course.gadget("sea_paint.gd").new()
 	if _gadget("deck") == null or not _paint.start(_course, "wreck"):
 		return
+	var wet := _gadget("underwater")
+	if wet:
+		_paint.ripples = wet.leave_to_fog()
 	_bed = _course.gadget("sea_bed.gd").new()
 	_bed.start(self, _paint, _course.gadget("reef_look.gd"), 5)
 	_grow_reef()
@@ -170,6 +173,7 @@ func _grow_reef() -> void:
 	_bed.room = _room
 	_bed.middle = Vector3(-6, 0, -76)
 	_bed.light(HAZE, ABOVE)
+	_bed.shadows(65.0)
 	_bed.shafts(16, 85.0, 6.0)
 	# Close together where it drops away.
 	var zs := PackedFloat32Array()

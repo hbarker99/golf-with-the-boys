@@ -30,6 +30,7 @@ var _paint: RefCounted
 var _reef: GDScript
 var _air: Environment
 var _sky_was: Sky
+var _sun_was := {}
 
 
 func start(under: Node3D, paint: RefCounted, reef: GDScript, seed_: int) -> void:
@@ -37,6 +38,35 @@ func start(under: Node3D, paint: RefCounted, reef: GDScript, seed_: int) -> void
 	_paint = paint
 	_reef = reef
 	dice.seed = seed_
+
+
+## Shadows only as far as they can still be seen in the water, and in two steps instead of
+## four, because everything in them is drawn once more for each step. Those are coarser, so
+## they need more room, or flat ground gets stripes. Gives how it was, for unshade().
+static func shade(under: Node, far: float) -> Dictionary:
+	var was := {}
+	for sun: DirectionalLight3D in under.get_tree().root.find_children("*", "DirectionalLight3D", true, false):
+		was = {"sun": sun}
+		for key: String in ["directional_shadow_mode", "directional_shadow_max_distance", "directional_shadow_split_1", "shadow_bias", "shadow_normal_bias"]:
+			was[key] = sun.get(key)
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance = far
+		sun.directional_shadow_split_1 = 0.22
+		sun.shadow_bias = 0.16
+		sun.shadow_normal_bias = 5.0
+	return was
+
+
+static func unshade(was: Dictionary) -> void:
+	var sun: Variant = was.get("sun")
+	if is_instance_valid(sun):
+		for key: String in was:
+			if key not in ["sun", "directional_shadow_max_distance"]:
+				sun.set(key, was[key])
+
+
+func shadows(far: float) -> void:
+	_sun_was = shade(_under, far)
 
 
 ## The sky as you see it from below, with the waves far above. Give it back with finish().
@@ -62,6 +92,7 @@ func light(haze: Color, above: Color, waves := 1.0) -> void:
 
 
 func finish() -> void:
+	unshade(_sun_was)
 	if _air:
 		_air.sky = _sky_was
 

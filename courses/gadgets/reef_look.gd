@@ -255,6 +255,7 @@ var _models := {}
 var _dice := RandomNumberGenerator.new()
 var _air: Environment
 var _before := {}
+var _sun_was := {}
 var _under := 0.0
 ## The gadget that makes the water, its color, and how much of its haze we do.
 var _wet: Node
@@ -288,6 +289,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _sun_was:
+		_course.gadget("sea_bed.gd").unshade(_sun_was)
 	if _air:
 		for key: String in _before:
 			_air.set(key, _before[key])
@@ -526,6 +529,7 @@ func _fill_sea() -> void:
 	_air.sky = Sky.new()
 	_air.sky.sky_material = _special(SKY, {"haze": HAZE})
 	_air.sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	_sun_was = _course.gadget("sea_bed.gd").shade(self, 80.0)
 	var dome := SphereMesh.new()
 	dome.is_hemisphere = true
 	dome.height = 1.0
@@ -563,6 +567,8 @@ func _dress_tube() -> void:
 		var called := str(each.name)
 		if called == "Floor":
 			each.material_override = _look(1)
+			# On itself, this turned into stripes.
+			each.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif called == "Glass":
 			each.material_override = glass
 			_unseen.append(each)

@@ -10,13 +10,25 @@ const KINDS := ["plain", "gloss", "paint", "turf", "planks", "wood", "oldwood", 
 	"stripe", "glow", "stack", "cloud", "wing", "tile", "coral", "kelp", "sand", "hull", "fairway", "iron",
 	"skin", "clay", "dusk", "lit", "flesh", "pearl"]
 
+## The net of light that waves throw on whatever is under them. `out_way` is the way that a
+## place faces.
+const SUNLIGHT := """
+vec3 sunlight(sampler2D net, vec3 world, vec3 out_way) {
+	vec2 at = world.xz + world.y * vec2(0.4, 0.25);
+	float light = min(texture(net, at * 0.055 + TIME * vec2(0.013, 0.008)).r, texture(net, at.yx * 0.044 - TIME * vec2(0.009, 0.014)).r);
+	return vec3(0.62, 0.95, 0.85) * light * light * 4.4 * smoothstep(0.05, 0.6, abs(out_way.y));
+}
+"""
 ## `base` is the colour of what has none of its own, and of the odd stripes of `stripe`.
 const SURFACE := """
 shader_type spatial;
+""" + SUNLIGHT + """
 uniform vec4 base : source_color = vec4(1.0);
 uniform int kind = 0;
 // 1 for models, whose colours are painted on.
 uniform float painted = 0.0;
+// Sunlight through the waves, for places under water.
+uniform float ripples = 0.0;
 uniform vec3 sky_top = vec3(0.16, 0.50, 0.80);
 uniform vec3 sky_low = vec3(0.72, 0.89, 0.95);
 uniform sampler2D sea : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -227,6 +239,7 @@ void fragment() {
 		ROUGHNESS = 0.15;
 	}
 	if (shine > 0.0) glow += mix(sky_low, sky_top, clamp(back.y, 0.0, 1.0)) * shine * smoothstep(-0.1, 0.3, back.y) * (0.2 + 2.4 * rim);
+	if (ripples > 0.0) glow += sunlight(sea, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, out_way) * ripples;
 	ALBEDO = color;
 	EMISSION = glow;
 }
@@ -235,6 +248,8 @@ void fragment() {
 static var _shaders := {}
 
 var sea: Texture2D
+## How strong the sunlight is that comes down through the water. Set it before anything else.
+var ripples := 0.0
 
 var _course: Course
 var _prefix := ""
@@ -268,7 +283,7 @@ static func shader(code: String) -> Shader:
 func look(kind: String, color := Color.WHITE, painted := false) -> ShaderMaterial:
 	var key := [kind, color, painted]
 	if not _looks.has(key):
-		_looks[key] = special(SURFACE, {"kind": maxi(0, KINDS.find(kind)), "base": color, "painted": 1.0 if painted else 0.0})
+		_looks[key] = special(SURFACE, {"kind": maxi(0, KINDS.find(kind)), "base": color, "painted": 1.0 if painted else 0.0, "ripples": ripples})
 	return _looks[key]
 
 
