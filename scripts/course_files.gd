@@ -28,6 +28,8 @@ var _gadgets_seen := {}
 var _pack := ""
 var _pack_time := 0
 var _pack_waiting := 0
+## There is a newer version of the game. Changes in the folder are meant for that one now.
+var _outdated := false
 var _wait := 0.0
 ## Looking happens on another thread, or the game would stutter each time.
 var _looking := -1
@@ -275,6 +277,9 @@ func _text_of(file: String) -> String:
 
 
 func _compare(found: Dictionary) -> void:
+	if _outdated:
+		_look_at_pins(found.pins)
+		return
 	_look_at_course(found.course)
 	if found.turn != _turn:
 		# Showing the course changed the files again. The next look has the rest.
@@ -332,5 +337,6 @@ func _look_at_pack(time: int) -> void:
 	# Give it a moment to finish copying.
 	if time == _pack_waiting:
 		_pack_time = time
+		_outdated = true
 		new_version.emit()
 	_pack_waiting = time

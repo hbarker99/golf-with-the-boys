@@ -57,6 +57,7 @@
 		{"id":"over","type":"script","at":[31,6,-17],"file":"street_sign.gd","turn":[0,0,0],"text":"GAME OVER","color":"ff3b4a","high":2,"locked":true},
 		{"id":"insert","type":"script","at":[60,12,-27],"file":"street_sign.gd","turn":[0,-60,0],"text":"INSERT BALL","color":"ffd21f","high":2.4,"locked":true},
 		{"id":"wide","type":"script","at":[60,12,11.5],"file":"street_sign.gd","turn":[0,-118,0],"text":"OPEN WIDE","color":"5dff6a","high":2.4,"locked":true},
-		{"id":"ride","type":"script","at":[0,0,0],"file":"neon_ride.gd","kind":"scores","to":"","cup":[32,0,-7.5],"from":[59.5,4,-7.5],"tee":[0,0,0],"tee_turn":0,"locked":true}
+		{"id":"ride","type":"script","at":[0,0,0],"file":"neon_ride.gd","kind":"scores","to":"","cup":[32,0,-7.5],"from":[59.5,4,-7.5],"tee":[0,0,0],"tee_turn":0,"locked":true},
+		{"id":"look","type":"script","at":[0,0,0],"file":"city_look.gd","model":"game","locked":true}
 	]
 }
