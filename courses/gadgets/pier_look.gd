@@ -318,11 +318,13 @@ void fragment() {
 static var _shaders := {}
 static var _ripples: ImageTexture
 static var _dots: ImageTexture
+## The paints and models stay from one hole to the next, so that the rides don't stop for them.
+static var _looks := {}
+static var _models := {}
+static var _sparks: Mesh
 
 var _course: Course
 var _settings := {}
-var _looks := {}
-var _models := {}
 var _day := 0.0
 var _shown := -1.0
 var _air: Environment
@@ -357,6 +359,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	for look: ShaderMaterial in _looks.values():
+		look.set_shader_parameter("flash", Vector3.ZERO)
 	if _air:
 		for key: String in _before:
 			_air.set(key, _before[key])
@@ -579,6 +583,9 @@ func _model(file: String) -> Mesh:
 				_models[file].surface_set_material(i, _look(kind, Color.WHITE, true, file in ["swing", "ferry", "carousel", "ship", "chopper"]))
 		else:
 			_course.problem.emit("The model pier-%s.glb doesn't work" % file)
+			# It may only be half copied, so the next hole tries again.
+			_models.erase(file)
+			return null
 	return _models[file]
 
 
@@ -815,7 +822,7 @@ func looks_later() -> Array[Material]:
 	return [look] as Array[Material]
 
 
-func _make_burst() -> Dictionary:
+func _make_sparks() -> Mesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 110:
@@ -824,10 +831,17 @@ func _make_burst() -> Dictionary:
 			for corner: Vector2 in [Vector2(-1, k), Vector2(1, k), Vector2(1, k + 1), Vector2(-1, k), Vector2(1, k + 1), Vector2(-1, k + 1)]:
 				tool.set_uv(Vector2(corner.x, corner.y / 4.0))
 				tool.add_vertex(way)
+	return tool.commit()
+
+
+func _make_burst() -> Dictionary:
+	if _sparks == null:
+		_sparks = _make_sparks()
 	var look := ShaderMaterial.new()
 	look.shader = _shader(BURST)
 	var node := MeshInstance3D.new()
-	node.mesh = tool.commit()
+	node.mesh = _sparks
+	node.rotation.y = _dice.randf() * TAU
 	node.material_override = look
 	node.extra_cull_margin = 40.0
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
