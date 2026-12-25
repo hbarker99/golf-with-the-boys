@@ -12,8 +12,14 @@ func setup(piece: Piece) -> void:
 	_radius = piece.number("radius", 30.0)
 	var wide := piece.number("width", 9.0)
 	var pale := Build.material(Color("d9dde2"))
-	var hub := Build.mesh(self, Build.cylinder_mesh(3.4, wide + 6.0), Vector3.ZERO, pale)
-	hub.rotation.z = PI / 2.0
+	var looks := _course.gadget("clay_look.gd")
+	var hub_model: Mesh = looks.model(_course, "hub")
+	var spoke_model: Mesh = looks.model(_course, "spoke")
+	if hub_model:
+		Build.mesh(self, hub_model, Vector3.ZERO, Build.material(Color.WHITE))
+	else:
+		var hub := Build.mesh(self, Build.cylinder_mesh(3.4, wide + 6.0), Vector3.ZERO, pale)
+		hub.rotation.z = PI / 2.0
 	var solid := StaticBody3D.new()
 	add_child(solid)
 	var core := CylinderShape3D.new()
@@ -21,11 +27,17 @@ func setup(piece: Piece) -> void:
 	core.height = wide + 6.0
 	Build.collision(solid, core).rotation.z = PI / 2.0
 	for side: float in [-1.0, 1.0]:
-		var cap := Build.mesh(self, Build.sphere_mesh(2.6, 24), Vector3(side * (wide / 2.0 + 3.0), 0, 0), Build.material(Color("ef8f48")))
-		cap.scale.x = 0.5
+		if hub_model == null:
+			var cap := Build.mesh(self, Build.sphere_mesh(2.6, 24), Vector3(side * (wide / 2.0 + 3.0), 0, 0), Build.material(Color("ef8f48")))
+			cap.scale.x = 0.5
 		for i in 4:
 			var way := Vector3.UP.rotated(Vector3.RIGHT, 0.6 + PI / 2.0 * i)
 			var spoke := Build.mesh(self, Build.cylinder_mesh(0.55, _radius), way * _radius / 2.0 + Vector3(side * (wide / 2.0 + 1.3), 0, 0), pale)
+			if spoke_model:
+				# Made 30 long, from the middle out.
+				spoke.mesh = spoke_model
+				spoke.position -= way * _radius / 2.0
+				spoke.material_override = Build.material(Color.WHITE)
 			spoke.quaternion = Quaternion(Vector3.UP, way)
 		var rim := TorusMesh.new()
 		rim.inner_radius = _radius - 0.6

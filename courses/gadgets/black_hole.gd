@@ -21,8 +21,10 @@ var _slung := {}
 const DISC := """
 shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_disabled;
+const vec3 above = vec3(0.0, 1.0, 0.0);
 uniform float radius = 45.0;
 uniform float time = 0.0;
+uniform sampler2D clay : repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 at;
 void vertex() { at = VERTEX; }
 void fragment() {
@@ -30,13 +32,26 @@ void fragment() {
 	float round_way = atan(at.z, at.x);
 	// Arms that wind up tighter towards the middle, and turn with it.
 	float arm = sin(round_way * 3.0 + 9.0 * log(max(far, 1.0)) - time * 1.3);
-	float band = smoothstep(-0.25, 0.25, arm);
+	// Thumbprints that go round with everything else, slower further out.
+	float turned = -time * 0.05;
+	vec2 floor_at = mat2(vec2(cos(turned), sin(turned)), vec2(-sin(turned), cos(turned))) * at.xz;
+	vec4 press = texture(clay, floor_at / 5.0);
+	float cloud = texture(clay, floor_at / 31.0).a - 0.5;
+	arm += cloud * 1.3;
+	float band = smoothstep(-0.12, 0.12, arm);
 	vec3 outer = mix(vec3(0.15, 0.06, 0.30), vec3(0.23, 0.09, 0.41), band);
 	vec3 inner = mix(vec3(0.70, 0.13, 0.05), vec3(0.95, 0.36, 0.09), band);
 	float heat = smoothstep(radius * 0.62, 5.0, far);
-	ALBEDO = mix(outer, inner, heat);
-	EMISSION = ALBEDO * heat * 0.45;
-	ROUGHNESS = 1.0;
+	vec3 color = mix(outer, inner, heat);
+	// Rolled out in strips and pressed together, with a crease where they meet.
+	float crease = 1.0 - smoothstep(0.0, 0.22, abs(arm));
+	color *= 1.0 - 0.3 * crease;
+	color *= (0.8 + 0.4 * press.b) * (0.9 + 0.45 * (press.a - 0.5));
+	ALBEDO = color;
+	EMISSION = color * heat * 0.3;
+	ROUGHNESS = 0.7;
+	vec2 slope = (press.rg - 0.5) * 1.5 * (1.0 - smoothstep(30.0, 90.0, length(VERTEX)));
+	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(above - vec3(slope.x, 0.0, slope.y)), 0.0)).xyz);
 }
 """
 
@@ -58,6 +73,7 @@ func setup(piece: Piece) -> void:
 	_look.shader = Shader.new()
 	_look.shader.code = DISC
 	_look.set_shader_parameter("radius", _radius)
+	_look.set_shader_parameter("clay", _clay())
 	var disc := Build.cylinder_mesh(_radius, 2.0)
 	disc.radial_segments = 96
 	Build.mesh(self, disc, Vector3.DOWN, _look)
@@ -72,6 +88,16 @@ func setup(piece: Piece) -> void:
 	ring.outer_radius = HOLE + 0.65
 	ring.rings = 64
 	Build.mesh(self, ring, Vector3.UP * 0.05, Build.material(Color("ffd9a0"), 1.2))
+
+
+func _clay() -> Texture2D:
+	var path := _course.gadget_folder.path_join("../textures/clay.png").simplify_path()
+	var picture := Image.load_from_file(path) if FileAccess.file_exists(path) else null
+	if picture == null:
+		picture = Image.create(4, 4, false, Image.FORMAT_RGBA8)
+		picture.fill(Color(0.5, 0.5, 0.5, 0.5))
+	picture.generate_mipmaps()
+	return ImageTexture.create_from_image(picture)
 
 
 func _process(_delta: float) -> void:
