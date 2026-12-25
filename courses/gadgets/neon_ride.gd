@@ -102,6 +102,11 @@ func leave(camera: Camera3D) -> void:
 	_process(0.0)
 
 
+## Most rides end in the city, and its surfaces have to be ready before it comes into view.
+func looks_later() -> Array[Material]:
+	return _course.gadget("city_look.gd").every_look()
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	# Skipped, or over: it is ready to go again, for when someone plays by themselves.
@@ -325,7 +330,7 @@ func _build_slot() -> void:
 		# In the dark it goes on ahead, so that the next hole starts from close by.
 		[[6.05, _tee + Vector3(0, 7, 14), _tee, 65.0], [6.2, _tee + Vector3(0, 7, 13.9), _tee, 65.0]]]
 	var n := _balls.size()
-	var word := _word("%d CREDIT%s" % [n, "" if n == 1 else "S"], _cup + Vector3(-0.4, 2.3, 3.4), 0.7, "5dff6a")
+	var word := _word("%d CREDIT%s" % [n, "" if n == 1 else "S"], _cup + Vector3(-0.5, 2.8, 0), 0.7, "5dff6a")
 	word.rotation.y = -PI / 2.0
 	var chute := _holder(BELOW)
 	_props.chute = chute

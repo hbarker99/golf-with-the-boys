@@ -39,6 +39,8 @@ def sheet_of_ads(path):
     for i, n in enumerate(ADS):
         x, y, w, h = ad_place(n); w, h = round(w * 2048), round(h * 2048); s.paste(Image.open(cyber.ADS + n + ".png").convert("RGB").resize((w, h), 1), (round(x * 2048), round((1 - y) * 2048) - h))
     s.save(path, quality=88)
+GRIDS = ["g1", "g2", "g3", "void"]              # floors of light, which the game draws the lines on
+PICTURES = getattr(THE, "PICTURES", {})        # {material: file}, shown as they are
 def kind_of(m):
     """(kind, alpha, keeps its own colour instead of light)"""
     n = m.name
@@ -48,6 +50,11 @@ def kind_of(m):
     if n.startswith("ad-"): return "ad", 1, True
     if re.match(r"[wr]\d$", n): return "wall" + n[1], 1, False
     if n.startswith("glass-"): return "glass", 1, True
+    if n in ("panels", "panelsb"): return "panel", 1, False
+    if n.startswith("candy-"): return "gloss", 1, False
+    if n in GRIDS: return "grid", (GRIDS.index(n) + 1) / 4, False
+    if n == "carpet": return "carpet", 1, False
+    if n in PICTURES: return "pic-" + n, 1, True
     if n in ("tiles", "tilesb", "band", "vault"): return "tile", 1, False
     if n == "floor" or n.startswith("felt-"): return "wet", 0, False
     if n in ("tarmac", "slabs"): return "wet", 1 if n == "tarmac" else 0, False
@@ -92,6 +99,7 @@ me = bpy.data.meshes.new("all"); me.from_pydata(P, [], F); FM = np.array(FM)
 for m, k in zip(mats, kinds):
     b = m.node_tree.nodes.get("Principled BSDF")
     if b and k[0] == "metal": b.inputs["Metallic"].default_value = 0
+    if k[0] in ("carpet", "grid"): [m.node_tree.links.remove(l) for l in list(b.inputs["Base Color"].links)]; b.inputs["Base Color"].default_value = (.8, .8, .8, 1)     # its pattern goes on in the game
     me.materials.append(m)
 me.polygons.foreach_set("material_index", FM); me.polygons.foreach_set("use_smooth", SM); u = me.uv_layers.new(name="UVMap"); u.data.foreach_set("uv", np.array(UV, "f4").ravel())
 paint = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER"); me.color_attributes.active_color = paint; me.update(); me.set_sharp_from_angle(angle=math.radians(40))
@@ -128,6 +136,7 @@ if SAMPLES < 0:
         v[i] = seen[k]
 elif SAMPLES: np.save(KEPT, np.concatenate([where, v], 1))
 v = v * getattr(THE, "BRIGHT", 1)
+glow = np.array([float(m.name.split("-")[2]) if m.name.startswith("candy-") else 0 for m in mats], "f4")[lm]; v = v + own * glow[:, None] * .3      # sweets shine a bit by themselves
 out = np.sqrt(np.clip(v * 2, 0, 1)); out[keeps] = np.sqrt(np.clip(own[keeps], 0, 1)); alpha = np.array([k[1] for k in kinds], "f4")[lm]
 say("light: middle", np.median(v[~keeps]).round(3), "top tenth", np.quantile(v[~keeps], .9).round(3), "top", np.quantile(v[~keeps], .999).round(3))
 # ---- Cut it into stretches and save it.
@@ -140,6 +149,8 @@ for chunk in sorted(set(CH)):
     m.normals_split_custom_set(nor[li].tolist()); ob = bpy.data.objects.new(chunk, m); scene.collection.objects.link(ob); made.append(ob)
 bpy.ops.object.select_all(action="DESELECT"); [ob.select_set(True) for ob in made]
 bpy.ops.export_scene.gltf(filepath=f"{DEST}/{NAME}.glb", use_selection=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True, export_texcoords=True, export_yup=True)
+from PIL import Image
+for k, p in PICTURES.items(): Image.open(p).convert("RGB").save(f"{DEST}/{NAME}-{k}.png")
 if not PARTS: sheet_of_ads(DEST + "/ads.jpg")
 for k in K:
     if k.startswith("wall") and any(m.name == "w" + k[4:] for m in mats):
