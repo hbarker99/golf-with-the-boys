@@ -53,5 +53,7 @@
 {"id": "rock-23", "type": "sphere", "at": [-20.88, -11, -77.27], "radius": 2.99, "color": "2a4a63", "scenery": true},
 {"id": "rock-24", "type": "sphere", "at": [34.38, -11, -0.28], "radius": 1.69, "color": "2a4a63", "scenery": true},
 {"id": "rock-25", "type": "sphere", "at": [-17.27, -11, -128.75], "radius": 5.8, "color": "2a4a63", "scenery": true},
-{"id": "look", "type": "script", "at": [0, 0, 0], "file": "station_look.gd", "locked": true}
+{"id": "look", "type": "script", "at": [0, 0, 0], "file": "station_look.gd", "locked": true},
+{"id": "underwater", "type": "script", "at": [0, 0, 0], "file": "underwater.gd", "locked": true, "color": "0d4a78", "clear": 42, "ripples": 0},
+{"id": "ride", "type": "script", "at": [0, 0, 0], "file": "underwater_ride.gd", "locked": true, "kind": "pod", "to": "underwater_6-trench", "tee": [0.0, 0.3, -3.0], "end": [0.0, 4.8, 8.0]}
 ]}
