@@ -16,6 +16,47 @@ extends Node3D
 
 signal arrived
 
+## The inside of an old waste pipe. UV is round it and metres along it.
+const PIPE := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p, float round_it) {
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	f = f * f * (3.0 - 2.0 * f);
+	vec2 a = vec2(mod(i.x, round_it), i.y);
+	vec2 b = vec2(mod(i.x + 1.0, round_it), i.y);
+	return mix(mix(hash(a), hash(b), f.x), mix(hash(a + vec2(0.0, 1.0)), hash(b + vec2(0.0, 1.0)), f.x), f.y);
+}
+void fragment() {
+	float along = UV.y;
+	float turn = UV.x;
+	float joint = abs(fract(along / 5.0) - 0.5) * 5.0;
+	float seam = 1.0 - smoothstep(0.18, 0.3, joint);
+	float lumps = noise(vec2(turn * 9.0, along * 0.7), 9.0) * 0.65 + noise(vec2(turn * 26.0, along * 2.3), 26.0) * 0.35;
+	float gunk = smoothstep(0.56, 0.66, lumps + 0.16 * (1.0 - smoothstep(0.2, 1.3, joint)));
+	// The water winds its way round on the way down.
+	float place = fract(turn + along * 0.035);
+	float edge = 0.17 + 0.03 * sin(along * 1.7 + TIME * 3.0);
+	float water = 1.0 - smoothstep(edge - 0.02, edge, abs(place - 0.5));
+	float ripple = noise(vec2(turn * 30.0, along * 1.1 - TIME * 13.0), 30.0);
+	float far = length(VERTEX);
+	float lamp = 1.25 / (1.0 + far * 0.035 + far * far * 0.0035);
+	float facing = abs(dot(normalize(NORMAL), normalize(VIEW)));
+	float bump = noise(vec2(turn * 40.0, along * 5.0), 40.0);
+	vec3 metal = mix(vec3(0.36, 0.55, 0.58), vec3(0.55, 0.74, 0.74), bump * 0.6 + 0.2);
+	metal = mix(metal, vec3(0.62, 0.42, 0.26), smoothstep(0.55, 0.8, noise(vec2(turn * 12.0, along * 1.4 + 40.0), 12.0)) * 0.6);
+	metal = mix(metal, vec3(0.86, 0.66, 0.36) * (0.8 + 0.3 * bump), seam);
+	vec3 paint = mix(metal, mix(vec3(0.26, 0.38, 0.16), vec3(0.46, 0.56, 0.2), bump), gunk);
+	paint = mix(paint, vec3(0.42, 0.78, 0.86) + 0.35 * smoothstep(0.62, 0.8, ripple), water * 0.82);
+	// A wet shine that slides along with you.
+	float shine = pow(1.0 - abs(fract(turn * 2.0 + 0.12 * sin(along * 0.9)) - 0.5) * 2.0, 14.0) * (1.0 - gunk * 0.5);
+	float groove = 1.0 - 0.45 * smoothstep(0.3, 0.36, joint) * (1.0 - smoothstep(0.36, 0.6, joint));
+	ALBEDO = mix(vec3(0.02, 0.05, 0.06), paint * (0.72 + 0.4 * facing) * groove + shine * 0.3, clamp(lamp, 0.0, 1.0));
+}
+"""
+
 const HOP := 0.55
 const OUT := 0.35
 const GO := 1.6
@@ -46,6 +87,7 @@ var _first := Transform3D.IDENTITY
 var _first_fov := 65.0
 var _time := 0.0
 var _night: MeshInstance3D
+static var _pipe: ShaderMaterial
 ## What is only there during a ride.
 var _made: Array[Node] = []
 
@@ -147,33 +189,57 @@ func leave(camera: Camera3D) -> void:
 func _draw_line() -> void:
 	var inside := _drawn == "pipe"
 	var wide := 1.7 if inside else 0.34
+	var sides := 32 if inside else 14
 	var drop := Vector3.ZERO if inside else Vector3.DOWN * (Ball.RADIUS + wide)
-	var long := _way.get_baked_length()
-	var steps := int(long / 0.8)
-	for shade in (2 if inside else 1):
-		var tool := SurfaceTool.new()
-		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in steps:
-			if inside and (i / 3) % 2 != shade:
-				continue
-			for k in 14:
-				var ring: Array[Vector3] = []
-				for each: Vector2i in [Vector2i(i, k), Vector2i(i, k + 1), Vector2i(i + 1, k), Vector2i(i + 1, k + 1)]:
-					var along := long * each.x / steps
-					var turn := _turn(_way, along)
-					ring.append(_way.sample_baked(along) + drop + turn * (Vector3(cos(TAU * each.y / 14.0), sin(TAU * each.y / 14.0), 0) * wide))
-				for corner: Vector3 in [ring[0], ring[2], ring[3], ring[0], ring[3], ring[1]]:
-					tool.add_vertex(corner)
-		tool.generate_normals()
-		var look := StandardMaterial3D.new()
-		look.cull_mode = BaseMaterial3D.CULL_DISABLED
-		look.albedo_color = Color("2b4766")
-		if inside:
-			look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			look.albedo_color = [Color("3a7885"), Color("5fa3a6")][shade]
-		var line := Build.mesh(self, tool.commit(), Vector3.ZERO, look)
-		line.add_to_group("lamp")
-		_made.append(line)
+	# The pipe starts a bit early, because the camera is behind the balls.
+	var early := 7.0 if inside else 0.0
+	var long := _way.get_baked_length() + early
+	var steps := int(long / (0.25 if inside else 0.8))
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Each ring is turned on from the one before, so that nothing twists in the bends.
+	var turn := _turn(_way, 0.0)
+	for i in steps + 1:
+		var along := long * i / steps
+		var on := along - early
+		var ahead := _turn(_way, on) * Vector3.FORWARD
+		turn = Basis(Quaternion(turn * Vector3.FORWARD, ahead)) * turn
+		# A fat ring where two lengths of pipe meet.
+		var out := wide - (0.13 * (1.0 - smoothstep(0.2, 0.36, absf(fposmod(along / 5.0, 1.0) - 0.5) * 5.0)) if inside else 0.0)
+		for k in sides + 1:
+			var way := turn * Vector3(cos(TAU * k / sides), sin(TAU * k / sides), 0)
+			tool.set_normal(way)
+			tool.set_uv(Vector2(float(k) / sides, along))
+			tool.add_vertex(_way.sample_baked(maxf(on, 0.0)) + ahead * minf(on, 0.0) + drop + way * out)
+	for i in steps:
+		for k in sides:
+			var a := i * (sides + 1) + k
+			var c := a + sides + 1
+			for corner: int in [a, c, c + 1, a, c + 1, a + 1]:
+				tool.add_index(corner)
+	var line := Build.mesh(self, tool.commit(), Vector3.ZERO, _pipe_look() if inside else _cable_look())
+	line.add_to_group("lamp")
+	_made.append(line)
+
+
+func _cable_look() -> StandardMaterial3D:
+	var look := StandardMaterial3D.new()
+	look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	look.albedo_color = Color("2b4766")
+	return look
+
+
+static func _pipe_look() -> ShaderMaterial:
+	if _pipe == null:
+		_pipe = ShaderMaterial.new()
+		_pipe.shader = Shader.new()
+		_pipe.shader.code = PIPE
+	return _pipe
+
+
+## Handed over early, so that the graphics card has met it before the ride.
+func looks_later() -> Array:
+	return [_pipe_look()] if _drawn == "pipe" else []
 
 
 ## Facing along a line, the right way up even when it goes straight down.
@@ -275,7 +341,7 @@ func _film(going: float, far: float) -> void:
 	var blend := smoothstep(0.0, 1.0, _time)
 	var now := _first.interpolate_with(at_hole, blend)
 	_camera.fov = lerpf(_first_fov, 60.0, blend)
-	var middle := maxf(0.0, going - (EVERY * (_balls.size() - 1) / 2.0 if _kind == "beads" else 0.0))
+	var middle := maxf(0.0, going - (EVERY * (_balls.size() - 1) * (1.0 if _drawn == "pipe" else 0.5) if _kind == "beads" else 0.0))
 	if going > 0.0:
 		var along := _ease(middle / _seconds) * far
 		var focus := _way.sample_baked(along)

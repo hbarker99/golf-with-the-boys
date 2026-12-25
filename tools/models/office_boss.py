@@ -8,7 +8,7 @@ from office_room import NAVY, chair, clock, lamp, plant, poster, shell
 P = start(sys.argv[1], "office_6-boss")
 S, HERE, FLOOR = .32, Matrix.Identity(4), -1.28
 OAK, GOLD, BLACK, INK, PAGE = mat("7a3220", .3, "wood"), steel("f2b83c", .2), vinyl("22252c", .35), vinyl(NAVY), mat("fff6e0", .8)
-TOP = P["desk"]["at"][1] + P["desk"]["size"][1]
+TOP = P["desk"]["at"][1] + P["desk"]["size"][1] / 2
 
 # ---- The desk ------------------------------------------------------------------------
 with part("desk", shade=8, world=True):
@@ -158,8 +158,19 @@ with part():
     box(x, near - .6, FLOOR + high - .6, wide + 6.2, 2.4, 3.4, GOLD, .4)
     box(x, near - 1, FLOOR + high + 4.4, 26, 2, 6, BLACK, .5); text("GOING HOME", x, near - 2.1, FLOOR + high + 7.4, 3.3, glow("ff6a45", 1.3), (90, 0, 0))
     cyl(x + wide / 2 + 6.5, near - .1, FLOOR + 34, 1.3, 1, GOLD, .2, (90, 0, 0)); cyl(x + wide / 2 + 6.5, near - 1.1, FLOOR + 34, .8, .3, glow("ffd84a", 1.1), .05, (90, 0, 0))
-    # Inside it: a mirror, a rail and a warm light.
-    box(x, 121.4, FLOOR, wide + 1, .8, high, mat("b98a5a", .5), .1, step=5); box(x, 120.9, FLOOR + 34, wide - 6, .3, 28, steel("dfe8ee", .08), .1); box(x, 120.6, FLOOR + 30, wide - 4, .8, .9, GOLD, .3); box(x, 120.9, FLOOR + 1, wide - 3, .2, 1.2, glow("ffe2a0", 1.1), .05)
+    # Inside it: panels, a rail, a mirror, and buttons for anybody small enough to need them.
+    wood, trim = mat("a8683c", .35, "wood"), mat("6e3a20", .4, "wood"); back = 121.0
+    box(x, 121.4, FLOOR, wide + 1, .8, high, trim, .1, step=5)
+    for i in range(5): box(x + (i - 2) * 6.8, back, FLOOR + 3.4, 6.1, .5, 25, wood, .25, step=3); box(x + (i - 2) * 6.8, back - .2, FLOOR + 5, 4.6, .3, 21.6, mat("c4824c", .3, "wood"), .2, step=3)
+    box(x, back - .2, FLOOR, wide, .5, 2.6, GOLD, .15); text("NO MORE THAN 8 PERSONS OR 40,000 BALLS", x, back - .47, FLOOR + 1.35, 1.0, BLACK, (90, 0, 0))
+    for s in (-1, 1): box(x + s * (wide / 2 - .2), 117, FLOOR, .5, 8, high, wood, .1, step=4); box(x + s * (wide / 2 - .5), 117, FLOOR, .3, 8, 2.6, GOLD, .1)
+    tube([(x - wide / 2 + 1, 119.4, FLOOR + 30.5), (x + wide / 2 - 1, 119.4, FLOOR + 30.5)], .6, GOLD, smooth=False); box(x, back - .1, FLOOR + 34, wide - 6, .3, 28, steel("dfe8ee", .08), .1)
+    for i in range(12):
+        for j in range(3): box(x + (i - 5.5) * 2.83, 114.4 + j * 2.83, FLOOR + .01, 2.8, 2.8, .05, vinyl(("f2e6cc", "3a7885")[(i + j) % 2], .2), 0)
+    px = x + 6.8; box(px, back - .55, FLOOR + 3.6, 4.4, .35, 7.4, GOLD, .15); box(px, back - .75, FLOOR + 9.1, 3.4, .1, 1.3, BLACK, .05); text("17:30", px, back - .82, FLOOR + 9.75, .95, glow("ff6a45", 1.3), (90, 0, 0))
+    for i, words in enumerate(("HOME", "KEVIN", "WORK")):
+        z0 = FLOOR + 8.1 - i * 1.55; cyl(px - 1.25, back - .7, z0, .5, .3, glow("ffd84a", 1.2) if i == 0 else vinyl("fff6e0", .4), .06, (90, 0, 0), 24); text(words, px + .45, back - .75, z0, .72, BLACK, (90, 0, 0))
+    ball(x - 11, 118.8, FLOOR + .74, .68, vinyl("fffdf6", .25), n=28, rings=16)
     # The mat in front of it.
     box(x, near - 7.5, FLOOR, 17, 6, .14, mat("24384f", 1, "cloth"), .05); text("HOME TIME", x, near - 7.5, FLOOR + .16, 2.3, PAGE)
     for i, (y, c, w) in enumerate(((-30, "8fd0cf", "EMPLOYEE\nOF THE MONTH"), (4, "ffb958", "EMPLOYEE\nOF THE MONTH"), (38, "ff9dbb", "EMPLOYEE\nOF THE MONTH"))):
