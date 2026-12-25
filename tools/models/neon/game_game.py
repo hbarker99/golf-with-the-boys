@@ -45,7 +45,7 @@ for i in range(3):
 # Words, in the only typeface there is
 def sign(words, x, y, z, size, h, turn=0, deep=.25, power=4.5): text(words, x, y, z, size, neon(h, 2.2 if h == WHITE else power), PRESS, deep=deep, turn=turn)
 sign("1UP 0004", -26, 7, -17, 2.4, WHITE); sign("HIGH SCORE: NOT YOU", 4, 17, -17, 2.1, YEL); sign("GAME OVER", 31, 6, -17, 1.7, RED); sign("(ALREADY)", 31, 4, -17, .9, PINK)
-sign("INSERT COIN", -46, 6.4, 19, 1.7, PINK, 90); sign("NO CHANGE GIVEN", -46, 4.2, 19, .8, CYAN, 90)
+sign("INSERT COIN", -70, 12, 21, 2.8, PINK, 90); sign("NO CHANGE GIVEN", -70, 8.4, 21, 1.3, CYAN, 90)      # beyond where the tour swoops down from
 for i, q in enumerate(("INSERT", "BALL")): sign(q, 60, 14 - i * 3.4, -27, 2.4, (YEL, PINK)[i], -60)
 for i, q in enumerate(("OPEN", "WIDE")): sign(q, 60, 14 - i * 3.4, 11.5, 2.4, (LIME, CYAN)[i], -118)
 # Adverts. You can't skip them, whatever the button says.
