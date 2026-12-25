@@ -92,5 +92,6 @@
 {"id": "chair-3", "type": "script", "at": [-5, 0.05, -47], "file": "deck_junk.gd", "turn": [0, 120, 0], "what": "chair", "color": "ff8b5a"},
 {"id": "chair-4", "type": "script", "at": [8.2, 0.05, -49.5], "file": "deck_junk.gd", "turn": [0, 40, 0], "what": "chair", "color": "5fb8ff"},
 {"id": "chair-5", "type": "script", "at": [6, 0.05, -80], "file": "deck_junk.gd", "turn": [0, 80, 0], "what": "chair", "color": "ffd45a"},
-{"id": "chair-6", "type": "script", "at": [2, 0.05, -91], "file": "deck_junk.gd", "turn": [0, 15, 0], "what": "chair", "color": "ff8b5a"}
+{"id": "chair-6", "type": "script", "at": [2, 0.05, -91], "file": "deck_junk.gd", "turn": [0, 15, 0], "what": "chair", "color": "ff8b5a"},
+{"id": "look", "type": "script", "at": [0, 0, 0], "file": "ship_look.gd", "locked": true}
 ]}
