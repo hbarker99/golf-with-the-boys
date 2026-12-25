@@ -10,12 +10,14 @@ extends Node3D
 ##
 ## Pieces named in `keep` stay to be seen. All others are in the model already.
 
-enum {PLAIN, NEON, METAL, GLOSS, WALL, ADVERT, PAINT, TURF, TILE}
+enum {PLAIN, NEON, METAL, GLOSS, WALL, ADVERT, PAINT, TURF, TILE, PANEL, CARPET}
 
-const KINDS := {"plain": PLAIN, "neon": NEON, "metal": METAL, "gloss": GLOSS, "ad": ADVERT, "tile": TILE}
+const KINDS := {"plain": PLAIN, "neon": NEON, "metal": METAL, "gloss": GLOSS, "ad": ADVERT, "tile": TILE, "panel": PANEL}
 ## Which places are out in the rain, and which have streets' reflections: one from each side.
 const WET_PLACES := ["street", "roofs"]
 const TWO_SIDED := ["street", "train"]
+## Which places have no wet ground at all, and so need no reflections.
+const INDOORS := ["arcade"]
 const MOST_BALLS := 8
 const DROPS := 1100
 
@@ -67,6 +69,8 @@ render_mode unshaded, cull_disabled;
 uniform int kind = 0;
 uniform vec4 base : source_color = vec4(1.0);
 uniform float power = 1.0;
+uniform float mains = 1.0;
+uniform vec4 torch;
 uniform sampler2D art : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 COMMON
 varying vec3 world;
@@ -121,8 +125,25 @@ void fragment() {
 		float own = fract(sin(dot(floor(p), vec2(12.9, 78.2))) * 43758.5);
 		vec3 tipped = normalize(n + (vec3(own, fract(own * 57.0), fract(own * 131.0)) - 0.5) * 0.10);
 		seen = light * (0.8 + 0.4 * own) * (1.0 - 0.6 * joint) + anywhere(reflect(-eye, tipped)) * (0.12 + 0.6 * skim) * (1.0 - joint);
+	} else if (kind == 9) {
+		// Shiny wall panels with a dark gap round each.
+		vec2 p = (abs(n.x) > 0.6 ? world.zy : world.xy) / vec2(3.0, 2.2);
+		vec2 edge = abs(fract(p) - 0.5);
+		vec2 soft = fwidth(p) + 0.004;
+		float gap = max(smoothstep(0.492 - soft.x, 0.496, edge.x), smoothstep(0.488 - soft.y, 0.494, edge.y));
+		seen = light * (0.92 + 0.16 * mod(floor(p.x) + floor(p.y), 2.0)) * (1.0 - 0.75 * gap) + anywhere(reflect(-eye, n)) * (0.05 + 0.6 * skim) * (1.0 - gap);
+	} else if (kind == 10) {
+		// The carpet's pattern glows a little by itself, like all arcade carpets.
+		vec3 thread = texture(art, vec2((world.x + 34.0) / 68.0 * 4.6, (world.z - 26.0) / 52.0 * 3.5)).rgb;
+		seen = thread * (light * 1.5 + 0.22);
 	}
-	ALBEDO = far_off(seen, world, CAMERA_POSITION_WORLD);
+	seen = far_off(seen, world, CAMERA_POSITION_WORLD);
+	if (mains < 1.0) {
+		// The power is off. What light there is comes from the ball.
+		float near = max(0.0, 1.0 - distance(world, torch.xyz) / 9.0) * torch.w;
+		seen *= kind == 1 || kind == 5 ? 0.03 : 0.05 + 1.1 * near * near;
+	}
+	ALBEDO = seen;
 }
 """
 
@@ -130,6 +151,7 @@ void fragment() {
 const PANE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_add, depth_draw_never, shadows_disabled;
+uniform float mains = 1.0;
 COMMON
 varying vec3 world;
 varying vec3 facing;
@@ -142,7 +164,7 @@ void fragment() {
 	vec3 eye = normalize(CAMERA_POSITION_WORLD - world);
 	n = dot(n, eye) < 0.0 ? -n : n;
 	float streak = smoothstep(0.6, 1.0, sin(dot(world, vec3(1.3, 0.8, 1.3)))) * 0.03;
-	ALBEDO = vec3(0.35, 0.75, 1.0) * (0.025 + streak) + anywhere(reflect(-eye, n)) * (0.04 + 0.5 * pow(1.0 - max(0.0, dot(n, eye)), 4.0));
+	ALBEDO = (vec3(0.35, 0.75, 1.0) * (0.025 + streak) + anywhere(reflect(-eye, n)) * (0.04 + 0.5 * pow(1.0 - max(0.0, dot(n, eye)), 4.0))) * max(mains, 0.05);
 }
 """
 
@@ -314,6 +336,7 @@ var _models := {}
 var _wet: Array[ShaderMaterial] = []
 var _name := "street"
 var _hover: Array[Dictionary] = []
+var _dark := false
 
 
 func setup(piece: Piece) -> void:
@@ -340,7 +363,10 @@ func _exit_tree() -> void:
 func _dress() -> void:
 	if not is_inside_tree():
 		return
-	for file: String in ["neon-ads.jpg", _name + "-sides.jpg", "neon-wall0.png", "neon-wall1.png", "neon-wall2.png", "neon-wall3.png"]:
+	var needed := ["neon-ads.jpg", "neon-wall0.png", "neon-wall1.png", "neon-wall2.png", "neon-wall3.png"]
+	if not _name in INDOORS:
+		needed.append(_name + "-sides.jpg")
+	for file: String in needed:
 		if not _load_picture(file):
 			_course.problem.emit("The texture %s is missing, so the city stays plain" % file)
 			return
@@ -358,6 +384,10 @@ func _dress() -> void:
 		_dress_piece(id, _course.pieces[id], id in keep)
 	for part: String in _model(_name):
 		_add_part(self, _name, part)
+	for each in get_tree().get_nodes_in_group("arcade_screens"):
+		# The power cut would bring back what has just been hidden.
+		if _course.is_ancestor_of(each) and not each.visible:
+			each.remove_from_group("arcade_screens")
 	_fill_the_sky()
 	if _name in WET_PLACES:
 		_make_rain()
@@ -423,7 +453,19 @@ func _named(kind: String) -> ShaderMaterial:
 		return _made_of(SOLID, {"kind": WALL, "art": _pictures["neon-%s.png" % kind]})
 	if kind == "ad":
 		return _made_of(SOLID, {"kind": ADVERT, "art": _pictures["neon-ads.jpg"], "power": 0.95})
+	if kind == "carpet" or kind.begins_with("pic-"):
+		# A picture that only this place has.
+		var file := "%s-%s.png" % [_name, kind.trim_prefix("pic-")]
+		if not _pictures.has(file) and not _load_picture(file):
+			_course.problem.emit("The texture %s is missing" % file)
+			return _look(PLAIN)
+		return _made_of(SOLID, {"kind": CARPET if kind == "carpet" else ADVERT, "art": _pictures[file], "power": 1.25})
 	return _look(KINDS.get(kind, PLAIN))
+
+
+## One that nothing else uses, so that it can change by itself.
+func _lamp(color: Color, power := 1.0) -> ShaderMaterial:
+	return _made_of(SOLID, {"kind": NEON, "base": color, "power": power, "mine": _looks.size()})
 
 
 func _dim_the_lights() -> void:
@@ -568,6 +610,23 @@ func _dress_piece(id: String, piece: Piece, keep: bool) -> void:
 		"metro_glass.gd":
 			for pane in _meshes(piece):
 				pane.material_override = _made_of(PANE, {})
+		"arcade_claw.gd":
+			_dress_claw(gadget)
+		"arcade_dance.gd":
+			_dress_dance(gadget)
+		"arcade_hockey.gd":
+			_hide_all(gadget)
+			for i in 2:
+				_add_part(gadget._paddles[i], _name + "-parts", "paddle%d" % (i + 1))
+			gadget._puck.mesh = null
+			gadget._puck.visible = true
+			_add_part(gadget._puck, _name + "-parts", "puck").position.y = -0.06
+		"arcade_rocket.gd":
+			_swap(gadget, gadget, "rocket")
+		"arcade_slot.gd":
+			_dress_slot(gadget)
+		"arcade_power_cut.gd":
+			_hover.append({"node": gadget, "move": _follow_power})
 		"roof_awning.gd":
 			_repaint(piece)
 		_:
@@ -630,6 +689,66 @@ func _dress_escalator(stairs: Node3D) -> void:
 			var up := 1.0 - fposmod(i / 40.0 + t * 0.09, 1.0)
 			it.position = Vector3(0, up * size.y, -up * size.z)
 			it.rotation.x = atan2(size.y, size.z)})
+
+
+func _dress_claw(claw: Node3D) -> void:
+	var floor_: Array[MeshInstance3D] = []
+	for each in _meshes(claw):
+		if each.material_override == claw._lamp or each.get_active_material(0) == claw._lamp:
+			floor_.append(each)
+	_swap(claw, claw._claw, "claw")
+	claw._sign.visible = true
+	claw._sign.position += Vector3(0, -0.55, 0.24)
+	claw._sign.pixel_size = 0.0062
+	claw._sign.outline_modulate = Color("14062a")
+	var lit := _lamp(Color.WHITE, 0.4)
+	for each in floor_:
+		each.visible = true
+		each.material_override = lit
+		_hover.append({"node": each, "move": func(_it: Node3D, _t: float) -> void:
+			lit.set_shader_parameter("base", claw._lamp.albedo_color)})
+
+
+func _dress_dance(machine: Node3D) -> void:
+	var pads: Array[ShaderMaterial] = []
+	var arrows: Array[ShaderMaterial] = []
+	for old: StandardMaterial3D in machine._looks:
+		pads.append(_lamp(old.albedo_color))
+		arrows.append(_lamp(Color.WHITE))
+	for i in 9:
+		# A pad and its arrow come one after the other.
+		machine.get_child(i * 2).material_override = pads[i]
+		for bar in _meshes(machine.get_child(i * 2 + 1)):
+			bar.material_override = arrows[i]
+	_hover.append({"node": machine, "move": func(_it: Node3D, _t: float) -> void:
+		var lit: Array = machine._lit()
+		for i in 9:
+			pads[i].set_shader_parameter("power", 0.75 if i in lit else 0.13)
+			arrows[i].set_shader_parameter("power", 0.9 if i in lit else 0.3)})
+
+
+func _dress_slot(slot: Node3D) -> void:
+	# Its words go on the plate over the slot.
+	slot._credits.position = Vector3(0, 1.92, 0.4)
+	slot._credits.modulate = Color("c01048")
+	slot._credits.outline_modulate = Color("fff4e0")
+	var lit := _lamp(slot._lamp.albedo_color)
+	for each in _meshes(slot):
+		var old := each.material_override if each.material_override else each.get_active_material(0)
+		each.material_override = lit if old == slot._lamp else _look(NEON, old.albedo_color, 0.7) if old.albedo_color.v > 0.5 else _look(PAINT, old.albedo_color)
+	_hover.append({"node": slot, "move": func(_it: Node3D, _t: float) -> void:
+		lit.set_shader_parameter("power", clampf(slot._lamp.emission_energy_multiplier, 0.35, 1.0))})
+
+
+## Everything here makes its own light, so it has to be told that the power is off.
+func _follow_power(cut: Node3D, _clock: float) -> void:
+	var at: Vector3 = cut._glow.global_position
+	if not cut._off and not _dark:
+		return
+	_dark = cut._off
+	for look: ShaderMaterial in _looks.values():
+		look.set_shader_parameter("mains", 0.0 if _dark else 1.0)
+		look.set_shader_parameter("torch", Vector4(at.x, at.y, at.z, 1.0))
 
 
 func _dress_cat(cat: Node3D) -> void:

@@ -39,6 +39,7 @@ def sheet_of_ads(path):
     for i, n in enumerate(ADS):
         x, y, w, h = ad_place(n); w, h = round(w * 2048), round(h * 2048); s.paste(Image.open(cyber.ADS + n + ".png").convert("RGB").resize((w, h), 1), (round(x * 2048), round((1 - y) * 2048) - h))
     s.save(path, quality=88)
+PICTURES = getattr(THE, "PICTURES", {})        # {material: file}, shown as they are
 def kind_of(m):
     """(kind, alpha, keeps its own colour instead of light)"""
     n = m.name
@@ -48,6 +49,9 @@ def kind_of(m):
     if n.startswith("ad-"): return "ad", 1, True
     if re.match(r"[wr]\d$", n): return "wall" + n[1], 1, False
     if n.startswith("glass-"): return "glass", 1, True
+    if n in ("panels", "panelsb"): return "panel", 1, False
+    if n == "carpet": return "carpet", 1, False
+    if n in PICTURES: return "pic-" + n, 1, True
     if n in ("tiles", "tilesb", "band", "vault"): return "tile", 1, False
     if n == "floor" or n.startswith("felt-"): return "wet", 0, False
     if n in ("tarmac", "slabs"): return "wet", 1 if n == "tarmac" else 0, False
@@ -92,6 +96,7 @@ me = bpy.data.meshes.new("all"); me.from_pydata(P, [], F); FM = np.array(FM)
 for m, k in zip(mats, kinds):
     b = m.node_tree.nodes.get("Principled BSDF")
     if b and k[0] == "metal": b.inputs["Metallic"].default_value = 0
+    if k[0] == "carpet": [m.node_tree.links.remove(l) for l in list(b.inputs["Base Color"].links)]; b.inputs["Base Color"].default_value = (.8, .8, .8, 1)     # its pattern goes on in the game
     me.materials.append(m)
 me.polygons.foreach_set("material_index", FM); me.polygons.foreach_set("use_smooth", SM); u = me.uv_layers.new(name="UVMap"); u.data.foreach_set("uv", np.array(UV, "f4").ravel())
 paint = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER"); me.color_attributes.active_color = paint; me.update(); me.set_sharp_from_angle(angle=math.radians(40))
@@ -140,6 +145,8 @@ for chunk in sorted(set(CH)):
     m.normals_split_custom_set(nor[li].tolist()); ob = bpy.data.objects.new(chunk, m); scene.collection.objects.link(ob); made.append(ob)
 bpy.ops.object.select_all(action="DESELECT"); [ob.select_set(True) for ob in made]
 bpy.ops.export_scene.gltf(filepath=f"{DEST}/{NAME}.glb", use_selection=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True, export_texcoords=True, export_yup=True)
+from PIL import Image
+for k, p in PICTURES.items(): Image.open(p).convert("RGB").save(f"{DEST}/{NAME}-{k}.png")
 if not PARTS: sheet_of_ads(DEST + "/ads.jpg")
 for k in K:
     if k.startswith("wall") and any(m.name == "w" + k[4:] for m in mats):

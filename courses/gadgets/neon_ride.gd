@@ -325,7 +325,7 @@ func _build_slot() -> void:
 		# In the dark it goes on ahead, so that the next hole starts from close by.
 		[[6.05, _tee + Vector3(0, 7, 14), _tee, 65.0], [6.2, _tee + Vector3(0, 7, 13.9), _tee, 65.0]]]
 	var n := _balls.size()
-	var word := _word("%d CREDIT%s" % [n, "" if n == 1 else "S"], _cup + Vector3(-0.4, 2.3, 3.4), 0.7, "5dff6a")
+	var word := _word("%d CREDIT%s" % [n, "" if n == 1 else "S"], _cup + Vector3(-0.5, 2.8, 0), 0.7, "5dff6a")
 	word.rotation.y = -PI / 2.0
 	var chute := _holder(BELOW)
 	_props.chute = chute
