@@ -60,6 +60,8 @@ func start(world: Node3D, course: Node3D, at: Vector3, peek: Peek, sun: Directio
 	_samples = _make_samples(course)
 	world.add_child(_samples)
 	_samples.global_position = at
+	for each: CPUParticles3D in world.find_children("*", "CPUParticles3D", true, false):
+		_add_grain(each)
 	_all.assign(world.find_children("*", "VisualInstance3D", true, false))
 	_shown.clear()
 	_is_light.clear()
@@ -237,8 +239,30 @@ static func _kind(look: Material) -> Variant:
 		return [look.transparency, look.shading_mode, look.blend_mode, look.cull_mode, look.depth_draw_mode, look.no_depth_test,
 			look.diffuse_mode, look.specular_mode, look.vertex_color_use_as_albedo, look.emission_enabled, look.normal_enabled,
 			look.rim_enabled, look.clearcoat_enabled, look.billboard_mode, look.texture_filter, look.uv1_triplanar, look.grow,
-			look.proximity_fade_enabled, look.fixed_size, look.disable_fog, look.albedo_texture != null]
+			look.proximity_fade_enabled, look.fixed_size, look.disable_fog, look.distance_fade_mode, look.disable_receive_shadows,
+			look.disable_ambient_light, look.vertex_color_is_srgb, look.texture_repeat, look.uv1_world_triplanar, look.backlight_enabled,
+			look.refraction_enabled, look.anisotropy_enabled, look.subsurf_scatter_enabled, look.detail_enabled, look.heightmap_enabled,
+			look.ao_enabled, look.roughness_texture != null, look.metallic_texture != null, look.albedo_texture != null]
 	return null
+
+
+## Particles draw nothing until they have been in the air, so one lone grain stands in.
+func _add_grain(from: CPUParticles3D) -> void:
+	if from.mesh == null:
+		return
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_colors = true
+	many.use_custom_data = true
+	many.mesh = from.mesh
+	many.instance_count = 1
+	many.set_instance_transform(0, Transform3D.IDENTITY)
+	var grain := MultiMeshInstance3D.new()
+	grain.multimesh = many
+	grain.material_override = from.material_override
+	grain.cast_shadow = from.cast_shadow
+	_samples.add_child(grain)
+	grain.global_position = from.global_position
 
 
 ## Kinds of surface that only turn up while you play, such as the bits of a smashed crate:
@@ -288,6 +312,11 @@ func _make_samples(course: Node3D) -> Node3D:
 	var tag := Build.label(all, Vector3.ZERO, "A", 40)
 	tag.fixed_size = true
 	tag.pixel_size = 0.0007
+	# Words on a sign, which rides like to put up.
+	for both: bool in [true, false]:
+		var words := Build.label(all, Vector3.ZERO, "A", 40)
+		words.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+		words.double_sided = both
 	# What a gadget lays over the whole picture, such as the view from under water.
 	var flat := CanvasLayer.new()
 	flat.layer = -1

@@ -808,6 +808,13 @@ func _fireworks(delta: float) -> void:
 			return
 
 
+## The fireworks only turn up in the last ride, so the game gets their look ready early.
+func looks_later() -> Array[Material]:
+	var look := ShaderMaterial.new()
+	look.shader = _shader(BURST)
+	return [look] as Array[Material]
+
+
 func _make_burst() -> Dictionary:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
