@@ -19,7 +19,7 @@ void vertex() {
 }
 // There is hardly any light down here, so what there is comes with the paint.
 vec3 dim(vec3 n) {
-	return 0.32 * (vec3(0.16, 0.30, 0.72) * max(0.0, dot(n, normalize(vec3(-0.75, 0.55, 0.35)))) + vec3(0.20, 0.10, 0.42) * max(0.0, dot(n, normalize(vec3(-0.1, -0.5, 0.8)))) + vec3(0.02, 0.04, 0.10));
+	return 0.14 * (vec3(0.16, 0.30, 0.72) * max(0.0, dot(n, normalize(vec3(-0.75, 0.55, 0.35)))) + vec3(0.20, 0.10, 0.42) * max(0.0, dot(n, normalize(vec3(-0.1, -0.5, 0.8)))) + vec3(0.02, 0.04, 0.10));
 }
 vec3 rock(vec3 n, float fine) {
 	vec2 p = abs(n.y) > 0.6 ? world.xz : (abs(n.x) > abs(n.z) ? world.zy : world.xy);
@@ -80,8 +80,8 @@ void fragment() {
 	vec3 color = mix(bare, grass, lawn);
 	ALBEDO = whale > 0.5 ? color : mix(bare * vec3(0.45, 0.80, 1.45), grass, lawn);
 	EMISSION = color * dim(n) * mix(0.9, 0.5 + 0.5 * whale, lawn) + color * vec3(0.13, 0.11, 0.06) * whale * lawn;
-	if (whale < 0.5) EMISSION += bare * (1.0 - lawn) * vec3(0.02, 0.05, 0.12) * (0.4 + max(0.0, n.x));
-	if (whale > 0.5) EMISSION = mix(bare * 0.5 * (vec3(0.15, 0.23, 0.35) * (1.0 + 2.2 * max(0.0, dot(n, normalize(vec3(-0.6, 0.7, 0.3)))))), EMISSION, lawn);
+	if (whale < 0.5) EMISSION += bare * (1.0 - lawn) * vec3(0.01, 0.025, 0.06) * (0.4 + max(0.0, n.x));
+	if (whale > 0.5) EMISSION = mix(bare * 0.3 * (vec3(0.15, 0.23, 0.35) * (1.0 + 2.2 * max(0.0, dot(n, normalize(vec3(-0.6, 0.7, 0.3)))))), EMISSION, lawn);
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.12;
 }
@@ -113,19 +113,21 @@ void fragment() {
 	vec2 off = fract(cell) - 0.5 - 0.5 * (vec2(hash(floor(cell)), hash(floor(cell) + 7.0)) - 0.5);
 	vec3 spot = spots * smoothstep(0.13, 0.08, length(off) / (0.6 + 0.8 * hash(floor(cell) + 5.0))) * step(0.55, hash(floor(cell) + 3.0));
 	ALBEDO = color;
-	EMISSION = spot + 0.5 * color * (own + own * 2.2 * max(0.0, dot(n, normalize(vec3(-0.6, 0.7, 0.3))))) + vec3(0.03, 0.10, 0.26) * rim;
+	EMISSION = spot + 0.28 * color * (own + own * 2.2 * max(0.0, dot(n, normalize(vec3(-0.6, 0.7, 0.3))))) + vec3(0.03, 0.10, 0.26) * rim;
 	ROUGHNESS = 0.45;
 	SPECULAR = 0.4;
 }
 """
 const PLANT := """
 shader_type spatial;
-render_mode shadows_disabled;
+render_mode shadows_disabled, fog_disabled;
 uniform vec3 base : source_color;
 void fragment() {
+	// You see a light itself from much further away than it can light anything.
+	float left = exp2(-length(VERTEX) / 24.0);
 	float rim = 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW)));
-	ALBEDO = base * 0.5;
-	EMISSION = mix(base * COLOR.a, mix(vec3(1.0), base, 0.35 + 0.6 * rim), step(0.9, COLOR.a));
+	ALBEDO = base * 0.5 * left;
+	EMISSION = left * mix(base * COLOR.a, mix(vec3(1.0), base, 0.35 + 0.6 * rim), step(0.9, COLOR.a));
 	ROUGHNESS = 0.6;
 }
 """
@@ -136,7 +138,7 @@ const HALO := """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, depth_test_disabled, shadows_disabled, cull_disabled, fog_disabled;
 uniform sampler2D depths : hint_depth_texture, filter_nearest, repeat_disable;
-uniform float clear = 60.0;
+uniform float clear = 34.0;
 varying vec3 middle;
 varying vec3 there;
 varying vec4 tint;
@@ -153,11 +155,11 @@ void fragment() {
 	vec4 seen = INV_PROJECTION_MATRIX * vec4(vec3(SCREEN_UV, texture(depths, SCREEN_UV).r) * 2.0 - 1.0, 1.0);
 	vec3 behind = seen.xyz / seen.w;
 	vec3 off = behind - middle;
-	float lit = exp(-dot(off, off) / (wide * wide) * 3.2);
+	float lit = exp(-dot(off, off) / (wide * wide) * 4.0);
 	float open = smoothstep(-0.25, 0.1, middle.z - behind.z);
 	float mist = pow(max(0.0, 1.0 - length(there - middle) / wide), 2.6) * open;
 	float left = exp2(-length(middle) / clear);
-	ALBEDO = tint.rgb * (lit * 0.30 + mist * 0.40) * tint.a * left * smoothstep(1.0, 0.8, length(there - middle) / wide);
+	ALBEDO = tint.rgb * (lit * 0.42 + mist * 0.34) * tint.a * left * smoothstep(1.0, 0.8, length(there - middle) / wide);
 }
 """
 const SPARK := """
@@ -173,6 +175,7 @@ void fragment() { ALBEDO = COLOR.rgb * max(0.0, shine); }
 """
 const GLOWS: Array[Color] = [Color("49f2e0"), Color("ff7ad0"), Color("9a7bff"), Color("6dffb0")]
 const HIDE := Color("4078c2")
+const BEAD := Color("6fe6ff")
 const DARK := Color("030a1c")
 ## How long a bone of the back hangs on after both of its ribs have gone.
 const HANGS := 0.4
@@ -215,6 +218,9 @@ func _dress() -> void:
 	var wet := _gadget("underwater")
 	if wet:
 		wet.leave_to_fog()
+		# Just far enough to see the ground round your ball from behind it.
+		if wet._air:
+			wet._air.fog_depth_begin = 6.0
 	_bed = _course.gadget("sea_bed.gd").new()
 	_bed.start(self, _paint, _course.gadget("reef_look.gd"), 11)
 	_halo = _paint.special(HALO)
@@ -223,6 +229,7 @@ func _dress() -> void:
 	_bed.shadows(45.0)
 	_dress_ledge()
 	_plant()
+	_line_the_edges()
 	_dress_ribs()
 	_dress_fish()
 	_dress_whale()
@@ -363,6 +370,32 @@ func _plant() -> void:
 	_glow_round(self, halos)
 
 
+## A string of tiny lights along both edges, because nothing shines far enough down here to
+## show where the course goes. They are too small to need a lamp each: see HALO.
+func _line_the_edges() -> void:
+	var halos := []
+	var beads: Array[Transform3D] = []
+	for id: String in ["ledge", "spur-1", "spur-2"]:
+		var deck := _gadget(id)
+		if deck == null:
+			continue
+		# A spur starts on the ledge itself, which has lights of its own there.
+		for i in range(1 if id == "ledge" else 14, deck._road.size() - 1, 2):
+			for side: int in [-1, 1]:
+				var edge: Array = deck._side(i, side)
+				var at: Vector3 = deck._across(i, null, null)[0 if side < 0 else 1]
+				if edge:
+					# Up on a low lip, or where a wall starts to curl up.
+					at = edge[mini(edge.size() - 1, 5 if absf(float(deck._road[i][5 if side < 0 else 6])) > 1.0 else 99)][0]
+				at += deck._right(i) * side * 0.06 + Vector3.UP * 0.05
+				if _on_floor(at):
+					continue
+				beads.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.075), at))
+				halos.append([at, 1.5, BEAD])
+	_paint.many(self, Build.sphere_mesh(1.0, 6), beads, _paint.special(PLANT, {"base": BEAD}), false)
+	_glow_round(self, halos)
+
+
 ## Whether a place is well inside one of the roads, where a spur leaves the ledge.
 func _on_floor(at: Vector3) -> bool:
 	for id: String in ["ledge", "spur-1", "spur-2"]:
@@ -442,7 +475,10 @@ func _dress_flag(pole: Node3D, at := Vector3.ZERO) -> void:
 	var shown: MeshInstance3D = _paint.put(pole, "flag", at)
 	if shown:
 		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_glow_round(pole, [[at + Vector3(0.4, 3.3, 0), 2.6, Color("ffc25a")]])
+	# A light on top, that you see before the flag itself.
+	var top := at + Vector3.UP * 3.75
+	_paint.many(pole, Build.sphere_mesh(1.0, 6), [Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.13), top)] as Array[Transform3D], _paint.special(PLANT, {"base": Color("ffc25a")}), false)
+	_glow_round(pole, [[at + Vector3(0.4, 3.3, 0), 2.6, Color("ffc25a")], [at + Vector3.UP * 0.3, 2.2, Color("ffc25a")]])
 
 
 func _dress_fish() -> void:
@@ -498,6 +534,17 @@ func _dress_whale() -> void:
 	var hole := Vector3(whale._cup.x, whale._height(whale._cup), whale._cup.y)
 	_dress_flag(back, hole)
 	_paint.put(back, "hole", hole)
+	# The same lights as along the edges, round the green.
+	var beads: Array[Transform3D] = []
+	var halos := []
+	for i in 22:
+		var turn := TAU * i / 22.0
+		var spot := Vector2(cos(turn) * oval.x, sin(turn) * oval.y) * 0.95
+		var at := Vector3(spot.x, whale._height(spot) + 0.05, spot.y)
+		beads.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.075), at))
+		halos.append([at, 1.8, BEAD])
+	_paint.many(back, Build.sphere_mesh(1.0, 6), beads, _paint.special(PLANT, {"base": BEAD}), false)
+	_glow_round(back, halos)
 	# It snores.
 	_bed.bubbles(back, Vector3(0, -2.4, -19.5), 40, 0.3, 9.0, 0.25)
 
