@@ -87,6 +87,7 @@ func drop() -> void:
 ## There is a new course. It gets drawn as soon as the menu is out of the way.
 func owe() -> void:
 	_state = OWED
+	_blind(false)
 	warmup.stop()
 
 
@@ -107,6 +108,7 @@ func say(words: String) -> void:
 
 func _hide() -> void:
 	_state = HIDDEN
+	_blind(true)
 	_sheet.modulate.a = 1.0
 	# Still there if this comes right after another one.
 	_words.visible = keep and _words.visible
@@ -115,6 +117,13 @@ func _hide() -> void:
 	_waited = 0.0
 	_bar.value = 0.0
 	_stuck = 0
+
+
+## Nothing of the course is drawn until the warm-up does it bit by bit. Black sheet or not,
+## the first picture with all of it would hold the game up for many seconds.
+func _blind(on: bool) -> void:
+	var root := get_tree().root
+	RenderingServer.viewport_set_disable_3d(root.get_viewport_rid(), on or root.disable_3d)
 
 
 func _behind_menu() -> bool:
@@ -133,6 +142,7 @@ func _process(delta: float) -> void:
 		HIDDEN:
 			_frames -= 1
 			if _frames <= 0 and Engine.get_physics_frames() >= _step:
+				_blind(false)
 				if warm.is_valid() and can_draw():
 					_state = WARMING
 					warm.call()

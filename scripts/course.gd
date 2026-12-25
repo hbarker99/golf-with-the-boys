@@ -29,6 +29,10 @@ var calm := false
 var clock := 0.0
 
 var _gadgets := {}
+## Gadget code outlives the course, so that the next hole doesn't have to read it all again,
+## and what it keeps in a `static var`, such as shaders and textures, is there already.
+## File path to what was in it and the script.
+static var _kept := {}
 ## Which of the pieces with a `chance` turned up in this game.
 var _rolled := {}
 
@@ -127,6 +131,7 @@ func ground(file: String) -> Dictionary:
 ## Rebuild whatever uses gadget code or a ground file, after one has changed.
 func refresh_gadgets() -> void:
 	_gadgets.clear()
+	_kept.clear()
 	for piece: Piece in pieces.values():
 		if piece.data.get("type") in ["script", "ground"]:
 			add_piece(piece.data)
@@ -137,10 +142,15 @@ func gadget(file: String) -> GDScript:
 		var made: GDScript = null
 		var path := gadget_folder.path_join(file)
 		if file.is_valid_filename() and FileAccess.file_exists(path):
-			made = GDScript.new()
-			made.source_code = FileAccess.get_file_as_string(path)
-			if made.reload() != OK:
-				made = null
+			var code := FileAccess.get_file_as_string(path)
+			if _kept.has(path) and _kept[path][0] == code:
+				made = _kept[path][1]
+			else:
+				made = GDScript.new()
+				made.source_code = code
+				if made.reload() != OK:
+					made = null
+				_kept[path] = [code, made]
 		_gadgets[file] = made
 	return _gadgets[file]
 

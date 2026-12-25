@@ -155,7 +155,7 @@ func _ready() -> void:
 		_drawn = drawn
 	cover = Cover.new()
 	add_child(cover)
-	cover.warm = func() -> void: cover.warmup.start(self, course, ball.global_position, peek, _sun)
+	cover.warm = func() -> void: cover.warmup.start(self, course, ball.global_position, peek, _sun, _is_drawn(files.current))
 	cover.drawn.connect(_remember_drawn)
 	ride = Ride.new()
 	add_child(ride)

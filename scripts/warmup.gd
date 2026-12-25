@@ -30,7 +30,10 @@ var _jobs: Array[Array] = []
 var _now: Array[Array] = []
 var _lamps: Array[Light3D] = []
 var _done := 0
-var _at_once := 4
+var _at_once := 1
+## Whether the surfaces are new to the graphics card. Then they go one at a time, because
+## there is no telling which one will take a second.
+var _careful := true
 var _drawn_at := 0
 var _set := false
 
@@ -42,15 +45,16 @@ func _ready() -> void:
 
 
 ## `world` holds everything that can be seen, and `course` what the camera may look through.
-## `at` is where the ball is.
-func start(world: Node3D, course: Node3D, at: Vector3, peek: Peek, sun: DirectionalLight3D) -> void:
+## `at` is where the ball is, and `known` whether this course has been drawn before.
+func start(world: Node3D, course: Node3D, at: Vector3, peek: Peek, sun: DirectionalLight3D, known := false) -> void:
 	if active:
 		stop()
 	_sun = sun
 	active = true
 	part = 0.0
 	_done = 0
-	_at_once = 4
+	_careful = not known
+	_at_once = 1 if _careful else 4
 	_jobs.clear()
 	_now.clear()
 	_samples = _make_samples(course)
@@ -122,7 +126,7 @@ func _process(_delta: float) -> void:
 		return
 	var took := Time.get_ticks_msec() - _drawn_at
 	_drawn_at = Time.get_ticks_msec()
-	if _set:
+	if _set and not _careful:
 		if took < SHORT:
 			_at_once *= 2
 		elif took > LONG:
@@ -196,8 +200,12 @@ func _looks(shape: GeometryInstance3D) -> Array[Material]:
 ## code, what sort of thing wears it, and which lights reach it.
 func _is_new(met: Dictionary, shape: GeometryInstance3D, looks: Array[Material], lights: Array) -> bool:
 	var fresh := false
-	for look in looks:
-		var key := [shape.get_class(), shape.cast_shadow, lights, _kind(look)]
+	var kinds := looks.map(_kind)
+	if shape is Label3D or shape is SpriteBase3D:
+		# These make their own material.
+		kinds.append([shape.billboard, shape.no_depth_test, shape.fixed_size, shape.shaded, shape.double_sided, shape.alpha_cut])
+	for kind: Variant in kinds:
+		var key := [shape.get_class(), shape.cast_shadow, lights, kind]
 		if not met.has(key):
 			met[key] = true
 			fresh = true
@@ -229,7 +237,7 @@ static func _kind(look: Material) -> Variant:
 		return [look.transparency, look.shading_mode, look.blend_mode, look.cull_mode, look.depth_draw_mode, look.no_depth_test,
 			look.diffuse_mode, look.specular_mode, look.vertex_color_use_as_albedo, look.emission_enabled, look.normal_enabled,
 			look.rim_enabled, look.clearcoat_enabled, look.billboard_mode, look.texture_filter, look.uv1_triplanar, look.grow,
-			look.proximity_fade_enabled, look.fixed_size, look.albedo_texture != null]
+			look.proximity_fade_enabled, look.fixed_size, look.disable_fog, look.albedo_texture != null]
 	return null
 
 
@@ -244,12 +252,42 @@ func _make_samples(course: Node3D) -> Node3D:
 			var both_sides: StandardMaterial3D = Build.material(color, glow).duplicate()
 			both_sides.cull_mode = BaseMaterial3D.CULL_DISABLED
 			looks.append(both_sides)
+	# Fades, veils and glass, which rides bring along. A plain surface is only new once,
+	# whichever hole it is on.
+	for clear: bool in [false, true]:
+		for both: bool in [false, true]:
+			for on_top: bool in [false, true]:
+				if on_top and not clear:
+					continue
+				var plain := StandardMaterial3D.new()
+				plain.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				plain.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if clear else BaseMaterial3D.TRANSPARENCY_DISABLED
+				plain.cull_mode = BaseMaterial3D.CULL_DISABLED if both else BaseMaterial3D.CULL_BACK
+				plain.no_depth_test = on_top
+				looks.append(plain)
+				if on_top:
+					plain = plain.duplicate()
+					plain.disable_fog = true
+					looks.append(plain)
+	for clear: bool in [false, true]:
+		for painted: bool in [false, true]:
+			# Glass with light on it, and models that carry their colours in their corners.
+			var lit := StandardMaterial3D.new()
+			lit.cull_mode = BaseMaterial3D.CULL_DISABLED
+			lit.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if clear else BaseMaterial3D.TRANSPARENCY_DISABLED
+			lit.vertex_color_use_as_albedo = painted
+			looks.append(lit)
+	looks.append(Build.grid_material(Color.WHITE))
 	for each in course.find_children("*", "Node3D", true, false):
 		if each.has_method("looks_later"):
 			looks.append_array(each.looks_later())
 	var shape := Build.box_mesh(Vector3.ONE * 0.1)
 	for look in looks:
 		Build.mesh(all, shape, Vector3.ZERO, look)
+	# The names over the balls in a round.
+	var tag := Build.label(all, Vector3.ZERO, "A", 40)
+	tag.fixed_size = true
+	tag.pixel_size = 0.0007
 	# What a gadget lays over the whole picture, such as the view from under water.
 	var flat := CanvasLayer.new()
 	flat.layer = -1
