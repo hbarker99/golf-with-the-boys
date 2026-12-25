@@ -8,6 +8,7 @@ extends Node3D
 ##   scores   the high scores, a teddy for the winner, and a ticket for coming last
 ## `cup` is the top of the hole, `to` the next course, `tee` its tee and `tee_turn` the way it
 ## faces, in degrees. All in the courses' own coordinates, so put it at 0, 0, 0 and last.
+## What it is made of comes from models/neon-rides.glb, painted by city_look.gd like the holes.
 ## The next hole is built on the way, only to look at, so that the ride can end in it.
 
 signal arrived
@@ -51,6 +52,9 @@ var _veil: MeshInstance3D
 var _veil_paint: StandardMaterial3D
 var _said := {}
 var _air_was := -1.0
+## Paints things the way the city is painted. It is never on the course itself.
+var _city: Node3D
+static var _pixels: Font
 
 
 func setup(piece: Piece) -> void:
@@ -66,10 +70,25 @@ func setup(piece: Piece) -> void:
 
 func _ready() -> void:
 	set_process(false)
+	_city = _course.gadget("city_look.gd").new()
+	_city._course = _course
+	_city._name = "rides"
+	_city._load_picture("neon-ads.jpg")
+	_city._model("rides")
+	if _pixels == null:
+		var letters := FontFile.new()
+		if letters.load_dynamic_font(_course.gadget_folder.path_join("../textures/neon-pixels.ttf").simplify_path()) == OK:
+			letters.fallbacks = [ThemeDB.fallback_font]
+			_pixels = letters
 	var game := _course.get_parent() as Sandbox
 	if game:
 		# The round tells everyone how it went just before this leaves.
 		game.hole_finished.connect(func(record: Dictionary) -> void: _scores = record.get("players", []))
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_city):
+		_city.free()
 
 
 func board(color: Color, _from: Vector3) -> void:
@@ -208,6 +227,18 @@ func _add(shape: Mesh, at: Vector3, color: Color, glow := 0.0, on: Node3D = null
 	return made
 
 
+## Something from the rides' own model.
+func _thing(part: String, at: Vector3, on: Node3D = null) -> MeshInstance3D:
+	var made: MeshInstance3D = _city._add_part(on if on else self, "rides", part)
+	if made == null:
+		made = MeshInstance3D.new()
+		(on if on else self).add_child(made)
+	made.position = at
+	if on == null:
+		_made.append(made)
+	return made
+
+
 func _holder(at: Vector3) -> Node3D:
 	var made := Node3D.new()
 	add_child(made)
@@ -219,8 +250,9 @@ func _holder(at: Vector3) -> Node3D:
 func _word(text: String, at: Vector3, high: float, color: String, on: Node3D = null) -> Label3D:
 	var word := Label3D.new()
 	word.text = text
-	word.font_size = 160
-	word.pixel_size = high / 120.0
+	word.font = _pixels
+	word.font_size = 128
+	word.pixel_size = high / 112.0
 	word.modulate = Color(color)
 	word.outline_size = 24
 	word.outline_modulate = Color("14062a")
@@ -330,20 +362,15 @@ func _build_slot() -> void:
 		# In the dark it goes on ahead, so that the next hole starts from close by.
 		[[6.05, _tee + Vector3(0, 7, 14), _tee, 65.0], [6.2, _tee + Vector3(0, 7, 13.9), _tee, 65.0]]]
 	var n := _balls.size()
-	var word := _word("%d CREDIT%s" % [n, "" if n == 1 else "S"], _cup + Vector3(-0.5, 2.8, 0), 0.7, "5dff6a")
+	var word := _word("%d CREDIT%s" % [n, "" if n == 1 else "S"], _cup + Vector3(-0.5, 2.75, 0), 0.5, "5dff6a")
 	word.rotation.y = -PI / 2.0
 	var chute := _holder(BELOW)
 	_props.chute = chute
-	for i in 16:
-		var ring := Node3D.new()
-		ring.set_meta("i", i)
-		chute.add_child(ring)
-		for side in 4:
-			var bar := _add(Build.box_mesh(Vector3(7.4, 0.25, 0.25)), Vector3(0, 0, 3.6).rotated(Vector3.UP, side * PI / 2.0), Color(PAINTS[i % 6]), 1.2, ring)
-			bar.rotation.y = side * PI / 2.0
+	for i in 8:
+		_thing("chute%d" % [1, 2, 3, 1, 3, 2, 1, 2][i], Vector3.ZERO, chute).set_meta("i", i)
+	_add(Build.box_mesh(Vector3(9, 0.1, 9)), Vector3.DOWN * 57.0, Color.BLACK, 0.0, chute).set_meta("floor", true)
 	for i in 26:
-		var coin := _add(Build.cylinder_mesh(0.5, 0.1), Vector3.ZERO, Color("ffc23a"), 0.35, chute)
-		coin.set_meta("coin", i)
+		_thing("coin", Vector3.ZERO, chute).set_meta("coin", i)
 
 
 func _run_slot(t: float) -> void:
@@ -358,10 +385,10 @@ func _run_slot(t: float) -> void:
 			var y := fposmod(i * 3.1 + fall * (3.0 + i % 5) * (1 if i % 2 else -1), 44.0) - 36.0
 			each.position = Vector3(cos(i * 2.4), 0, sin(i * 2.4)) * (1.4 + i % 3 * 0.8) + Vector3.UP * minf(y, 3.0)
 			each.rotation = Vector3(fall * 4.0 + i, i, fall * 3.0)
-		else:
+		elif each.has_meta("i"):
 			var i: int = each.get_meta("i")
-			each.position.y = fposmod(i * 4.0 + fall * 26.0, 64.0) - 56.0
-			each.rotation.y = each.position.y * 0.02
+			each.position.y = fposmod(i * 8.0 + fall * 26.0, 64.0) - 56.0
+	_props.chute.rotation.y = fall * 0.22
 	for i in _balls.size():
 		var angle := TAU * i / _balls.size() + fall * 1.8
 		_balls[i].visible = fall > 0.0
@@ -374,17 +401,19 @@ func _build_jackpot() -> void:
 	var window := _tee + Vector3(0, 3.7, 8.7)
 	_shots = [[_here(), [1.1, _cup + Vector3(2.5, 2.4, 9), _cup + Vector3(0, 2.0, 0), 62.0], [2.0, _cup + Vector3(2.0, 3.0, 8.5), _cup + Vector3(0, 9, 0), 66.0], [2.9, _cup + Vector3(1.0, 12, 7), _cup + Vector3(0, 32, 0), 80.0]],
 		[[2.9, _tee + Vector3(-2.6, 2.0, -9), window, 60.0], [3.7, _tee + Vector3(-3.0, 2.2, -8.5), window + Vector3(0, 0, -2), 62.0], [4.9, _tee + Vector3(-4.8, 3.0, -2.5), _tee, 62.0], [6.0, _tee + Vector3(-3.6, 3.8, 5), _tee + Vector3(0, 0.4, -1), 64.0], _behind_tee(7.0)]]
-	_word("JACKPOT!", _cup + Vector3(0, 5.4, -3), 2.4, "ffd21f").set_meta("flash", true)
-	_props.word = _made[-1]
+	_props.word = _thing("jackpot", _cup + Vector3(0, 5.6, -3))
+	_props.word.scale = Vector3.ONE * 0.62
 	_props.coins = []
 	for i in 40:
-		_props.coins.append(_add(Build.cylinder_mesh(0.3, 0.07), _cup + Vector3.DOWN * 4.0, Color("ffc23a"), 0.4))
+		var coin := _thing("coin", _cup + Vector3.DOWN * 4.0)
+		coin.scale = Vector3.ONE * 0.62
+		_props.coins.append(coin)
 	# The window, until they come through it.
 	_props.window = window
 	_props.glass = []
 	for x in 6:
 		for y in 4:
-			var bit := _add(Build.box_mesh(Vector3(1.05, 0.85, 0.06)), window + Vector3((x - 2.5) * 1.05, (y - 1.5) * 0.85, 0), Color("9fdcff"), 0.5)
+			var bit := _thing("shard%d" % (1 + (x + y * 2) % 3), window + Vector3((x - 2.5) * 1.05, (y - 1.5) * 0.85, 0))
 			bit.visible = false
 			bit.set_meta("home", bit.position)
 			_props.glass.append(bit)
@@ -445,12 +474,8 @@ func _build_drain() -> void:
 		[[4.5, _tee + Vector3(4.5, 1.2, -5.5), _props.mouth, 60.0], [5.5, _tee + Vector3(4.2, 1.6, -3.5), _tee + Vector3(0, 1.0, 1), 62.0], [6.4, _tee + Vector3(4.0, 3.2, 4.0), _tee, 64.0], _behind_tee(7.4)]]
 	_props.rings = []
 	for i in 30:
-		var hoop := TorusMesh.new()
-		hoop.inner_radius = 1.95
-		hoop.outer_radius = 2.35 if i % 5 else 2.6
-		var ring := _add(hoop, BELOW, Color("0f5a5a") if i % 5 else Color(PAINTS[(i / 5) % 6]), 0.25 if i % 5 else 1.2)
-		ring.rotation.x = PI / 2.0
-		_props.rings.append(ring)
+		var part: String = {0: "pipe-pink", 5: "pipe-cyan", 8: "pipe-rat", 10: "pipe-yellow", 13: "pipe-sign"}.get(i % 15, "pipe")
+		_props.rings.append(_thing(part, BELOW))
 
 
 ## Where the drain runs, `far` metres ahead, `t` seconds in.
@@ -466,7 +491,8 @@ func _run_drain(t: float) -> void:
 	var ride := t - 1.75
 	for i in _props.rings.size():
 		var far := 45.0 - fposmod(i * 1.5 + ride * 24.0, 45.0)
-		_props.rings[i].global_position = BELOW + _pipe(far, ride)
+		var here := _pipe(far, ride)
+		_props.rings[i].global_transform = Transform3D(Basis.looking_at(_pipe(far + 0.8, ride) - _pipe(maxf(0.0, far - 0.8), ride)), BELOW + here)
 	for i in _balls.size():
 		if t < 1.75:
 			_balls[i].visible = false
@@ -494,19 +520,7 @@ func _build_lift() -> void:
 		[[9.4, top + Vector3(-0.6, 2.4, 2.2), top + Vector3(9, 3.4, -18), 74.0], [10.5, _tee + Vector3(-1.5, 7.6, 3.5), _tee + Vector3(2, 1.0, -9), 70.0], _behind_tee(11.5)]]
 	var lift := _holder(_cup)
 	_props.lift = lift
-	var glass := StandardMaterial3D.new()
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glass.albedo_color = Color(0.6, 0.92, 1.0, 0.07)
-	_add(Build.box_mesh(Vector3(5, 0.2, 5)), Vector3.DOWN * 0.1, Color("1c4a6a"), 0.2, lift)
-	_add(Build.box_mesh(Vector3(5, 0.2, 5)), Vector3.UP * 4.4, Color("1c4a6a"), 0.2, lift)
-	for x: float in [-1.0, 1.0]:
-		for z: float in [-1.0, 1.0]:
-			_add(Build.box_mesh(Vector3(0.14, 4.4, 0.14)), Vector3(x * 2.45, 2.2, z * 2.45), Color("2fd8ff"), 1.0, lift)
-	for side: float in [-1.0, 1.0]:
-		Build.mesh(lift, Build.box_mesh(Vector3(0.04, 4.2, 4.8)), Vector3(side * 2.45, 2.2, 0), glass)
-		Build.mesh(lift, Build.box_mesh(Vector3(4.8, 4.2, 0.04)), Vector3(0, 2.2, side * 2.45), glass)
-	_word("GOING UP", Vector3(0, 3.9, -2.3), 0.5, "5dff6a", lift)
+	_thing("cabin", Vector3.ZERO, lift)
 
 
 func _run_lift(t: float) -> void:
@@ -547,17 +561,19 @@ func _build_beam() -> void:
 		var hoop := TorusMesh.new()
 		hoop.inner_radius = 0.93
 		hoop.outer_radius = 1.0
-		_props.waves.append(_add(hoop, tip, Color(PAINTS[i]), 1.4))
+		var wave := _add(hoop, tip, Color(PAINTS[i]))
+		wave.material_override = _city._look(_city.NEON, Color(PAINTS[i]), 0.9)
+		_props.waves.append(wave)
 	_props.bits = []
 	for b in _balls.size():
 		for i in 14:
 			var bit := _add(Build.box_mesh(Vector3.ONE * 0.2), tip, _colors[b], 0.8)
+			bit.material_override = _city._look(_city.CANDY, _colors[b], 0.45)
 			bit.set_meta("ball", b)
 			bit.set_meta("i", i)
 			_props.bits.append(bit)
-	var ready := _word("PLAYER%s READY" % ("" if _balls.size() == 1 else "S"), _tee + _ahead * 6.0 + Vector3.UP * 3.4, 1.3, "5dff6a")
-	ready.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_props.ready = ready
+	_props.ready = _thing("ready%d" % mini(2, _balls.size()), _tee + _ahead * 6.0 + Vector3.UP * 3.4)
+	_props.ready.basis = Basis.looking_at(_ahead)
 
 
 func _run_beam(t: float) -> void:
@@ -608,15 +624,11 @@ func _build_scores() -> void:
 	# The board comes up behind the flag, facing down the course (+z).
 	var foot := _cup + Vector3(0, 0, -7.5)
 	var rows := _scores.size()
-	var wide := 22.0
 	var board := _holder(foot + Vector3.DOWN * 16.0)
 	_props.board = board
 	_props.foot = foot
-	_add(Build.box_mesh(Vector3(wide, 13.5, 0.6)), Vector3.UP * 7.4, Color("0c0630"), 0.1, board)
-	for side: float in [-1.0, 1.0]:
-		_add(Build.box_mesh(Vector3(0.4, 13.9, 0.8)), Vector3(side * wide / 2.0, 7.4, 0), Color("ff4fa0"), 1.1, board)
-		_add(Build.box_mesh(Vector3(wide, 0.4, 0.8)), Vector3(0, 7.4 + side * 6.85, 0), Color("ff4fa0"), 1.1, board)
-	_word("HIGH SCORES" if rows > 1 else "GAME OVER", Vector3(0, 12.4, 0.4), 1.7, "ffd21f", board)
+	_thing("board", Vector3.ZERO, board)
+	_thing("word-scores" if rows > 1 else "word-over", Vector3(0, 12.3 if rows > 1 else 11.6, 0.45), board)
 	_props.lines = []
 	if rows > 1:
 		# More than six don't fit, so the ones in the middle go without.
@@ -628,18 +640,14 @@ func _build_scores() -> void:
 			line.reparent(board, false)
 			line.position = Vector3(0, 10.2 - 1.55 * k, 0.4)
 			var paint := str(who.get("color", "ffffff"))
-			for bit: Array in [["%d" % int(who.get("place", k + 1)), -9.0], [name_, -7.2], [str(int(who.get("total", 0))), 9.4]]:
-				var word := _word(bit[0], Vector3(bit[1], 0, 0), 1.05, paint, line)
+			for bit: Array in [["%d" % int(who.get("place", k + 1)), -9.6], [name_, -7.2], [str(int(who.get("total", 0))), 9.4]]:
+				var word := _word(bit[0], Vector3(bit[1], 0, 0), 0.8, paint, line)
 				word.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if float(bit[1]) > 0.0 else HORIZONTAL_ALIGNMENT_LEFT
 			_props.lines.append(line)
-	else:
-		_word("CONTINUE? NO COINS LEFT", Vector3(0, 7.6, 0.4), 1.0, "2fd8ff", board)
 	_props.teddy = _teddy()
 	var ticket := _holder(foot)
 	_props.ticket = ticket
-	_add(Build.box_mesh(Vector3(4.6, 1.9, 0.06)), Vector3.ZERO, Color("ffb84a"), 0.35, ticket)
-	_word("1 TICKET", Vector3(0, 0.3, 0.06), 0.7, "7a1030", ticket).outline_size = 0
-	_word("CERTIFICATE OF ATTENDANCE", Vector3(0, -0.5, 0.06), 0.22, "7a1030", ticket).outline_size = 0
+	_thing("ticket", Vector3.ZERO, ticket)
 	var middle := foot + Vector3(0, 7.0, 0)
 	_shots = [[_here(), [1.6, _cup + Vector3(1, 6.0, 15), middle + Vector3.DOWN * 2.0, 62.0], [6.0, _cup + Vector3(0, 6.6, 17), middle + Vector3.DOWN * 0.8, 62.0], [11.0, _cup + Vector3(-1.5, 6.2, 18.5), middle + Vector3.DOWN * 1.2, 60.0]]]
 	if _from != Vector3.INF:
@@ -649,13 +657,7 @@ func _build_scores() -> void:
 
 func _teddy() -> Node3D:
 	var made := _holder(_cup)
-	var fur := Color("c98a4a")
-	for part: Array in [[Vector3(0, 1.5, 0), 1.5], [Vector3(0, 3.6, 0), 1.15], [Vector3(-0.9, 4.5, 0), 0.45], [Vector3(0.9, 4.5, 0), 0.45], [Vector3(-1.5, 2.0, 0.5), 0.55], [Vector3(1.5, 2.0, 0.5), 0.55], [Vector3(-0.9, 0.5, 1.2), 0.65], [Vector3(0.9, 0.5, 1.2), 0.65]]:
-		_add(Build.sphere_mesh(part[1], 18), part[0], fur, 0.12, made)
-	_add(Build.sphere_mesh(0.5, 14), Vector3(0, 3.35, 0.9), Color("f0d8a8"), 0.12, made)
-	_add(Build.sphere_mesh(0.16, 10), Vector3(0, 3.55, 1.38), Color("20141c"), 0.0, made)
-	for side: float in [-1.0, 1.0]:
-		_add(Build.sphere_mesh(0.13, 10), Vector3(side * 0.42, 3.95, 1.0), Color("20141c"), 0.0, made)
+	_thing("teddy", Vector3.ZERO, made)
 	return made
 
 
@@ -683,7 +685,7 @@ func _run_scores(t: float) -> void:
 	var ticket: Node3D = _props.ticket
 	var float_ := clampf((t - prizes - 1.2) / 2.2, 0.0, 1.0)
 	ticket.visible = float_ > 0.0 and count > 1
-	ticket.global_position = _cup + Vector3(-3.2 + sin(float_ * 9.0) * (1.0 - float_) * 1.5, lerpf(10.0, 2.7, float_), 2.0)
+	ticket.global_position = _cup + Vector3(-3.2 + sin(float_ * 9.0) * (1.0 - float_) * 1.5, lerpf(10.0, 2.7, float_), 3.6)
 	ticket.rotation = Vector3(-0.1, 0.15, sin(float_ * 9.0) * (1.0 - float_) * 0.5)
 	for i in _balls.size():
 		if _from == Vector3.INF:

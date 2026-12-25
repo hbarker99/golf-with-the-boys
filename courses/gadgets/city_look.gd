@@ -337,8 +337,9 @@ void vertex() {
 	at = middle + mod(at - middle, room) - room * 0.5;
 	vec3 to = at - middle;
 	vec3 across = normalize(cross(to, vec3(0.1, 1.0, 0.0)));
+	bool under = middle.y < -200.0;      // down a drain it's dry
 	at += across * VERTEX.x * 0.011 + normalize(vec3(0.1, 1.0, 0.0)) * VERTEX.y * (0.55 + 0.5 * INSTANCE_CUSTOM.w);
-	much = smoothstep(3.0, 6.0, length(to)) * (1.0 - smoothstep(9.0, 13.0, length(to)));
+	much = smoothstep(3.0, 6.0, length(to)) * (1.0 - smoothstep(9.0, 13.0, length(to))) * (under ? 0.0 : 1.0);
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
 }
 void fragment() {
