@@ -57,6 +57,9 @@ var _said := {}
 var _air_was := -1.0
 ## Paints things the way the city is painted. It is never on the course itself.
 var _city: Node3D
+## The background reading: its number, and something in here when it has to stop.
+var _reading := -1
+var _enough := []
 
 
 func setup(piece: Piece) -> void:
@@ -77,6 +80,7 @@ func _ready() -> void:
 	_city._name = "rides"
 	_city._load_picture("neon-ads.jpg")
 	_city._model("rides")
+	_read_ahead()
 	var game := _course.get_parent() as Sandbox
 	if game:
 		# The round tells everyone how it went just before this leaves.
@@ -84,6 +88,10 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _reading >= 0:
+		_enough.append(true)
+		WorkerThreadPool.wait_for_task_completion(_reading)
+		_reading = -1
 	if is_instance_valid(_city):
 		_city.free()
 
@@ -168,6 +176,44 @@ func _clear_up() -> void:
 
 
 # --- The next hole ----------------------------------------------------------
+
+## Gets the gadgets, models and pictures of the next hole ready in the background while this
+## one is played, so that nobody waits for them on the way there.
+func _read_ahead() -> void:
+	if to == "" or _reading >= 0:
+		return
+	var gadgets := _course.gadget_folder
+	var next := gadgets.path_join("../%s.json" % to).simplify_path()
+	var store := _course.gadget("neon_store.gd")
+	var kept := Course._kept
+	var known := kept.keys()
+	var enough := _enough
+	_reading = WorkerThreadPool.add_task(func() -> void:
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(next))
+		if not data is Dictionary:
+			return
+		var pieces: Array = data.get("pieces", [])
+		for path: String in store.needs(pieces, gadgets):
+			if enough:
+				return
+			store.read(path)
+		var seen := {}
+		for piece: Dictionary in pieces:
+			var file := str(piece.get("file", ""))
+			var path := gadgets.path_join(file)
+			if enough:
+				return
+			if not file.is_valid_filename() or path in known or seen.has(path) or not FileAccess.file_exists(path):
+				continue
+			seen[path] = true
+			var made := GDScript.new()
+			made.source_code = FileAccess.get_file_as_string(path)
+			if made.reload() == OK:
+				# Handed over between two frames. Whoever was first wins.
+				(func() -> void:
+					if not kept.has(path):
+						kept[path] = [made.source_code, made]).call_deferred())
+
 
 func _open_stage() -> void:
 	var path := _course.gadget_folder.path_join("../%s.json" % to).simplify_path()

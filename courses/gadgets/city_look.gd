@@ -433,12 +433,10 @@ func _load_picture(file: String) -> bool:
 	if _pictures.has(file):
 		return true
 	var path := _course.gadget_folder.path_join("../textures/" + file).simplify_path()
-	var picture := Image.load_from_file(path) if FileAccess.file_exists(path) else null
-	if picture == null:
-		return false
-	picture.generate_mipmaps()
-	_pictures[file] = ImageTexture.create_from_image(picture)
-	return true
+	var picture: Texture2D = _course.gadget("neon_store.gd").picture(path)
+	if picture:
+		_pictures[file] = picture
+	return picture != null
 
 
 func _make_dots() -> void:
@@ -557,16 +555,9 @@ func _dim_the_lights() -> void:
 
 func _model(file: String) -> Dictionary:
 	if not _models.has(file):
-		_models[file] = {}
 		var path := _course.gadget_folder.path_join("../models/neon-%s.glb" % file).simplify_path()
-		var document := GLTFDocument.new()
-		var state := GLTFState.new()
-		if FileAccess.file_exists(path) and document.append_from_file(path, state) == OK:
-			var scene := document.generate_scene(state)
-			for each: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-				_models[file][str(each.name)] = each.mesh
-			scene.free()
-		else:
+		_models[file] = _course.gadget("neon_store.gd").model(path)
+		if _models[file].is_empty():
 			_course.problem.emit("The model neon-%s.glb doesn't work" % file)
 	return _models[file]
 
