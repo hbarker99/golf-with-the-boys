@@ -34,7 +34,6 @@ var _first: Control
 
 class PowerBar extends Control:
 	## A smooth slider drawn as four even sections, with what to press on either side.
-	const NAMES: Array[String] = ["Tap", "Putt", "Whack", "Regret"]
 	const STICK := 24.0
 	var pad := true:
 		set(value):
@@ -79,12 +78,10 @@ class PowerBar extends Control:
 		var gap := 8.0
 		var wide := (right - 24.0 - left - gap * (PowerCurve.SECTIONS - 1)) / PowerCurve.SECTIONS
 		for section in PowerCurve.SECTIONS:
-			var bar := Rect2(left + section * (wide + gap), 24, wide, 38)
+			var bar := Rect2(left + section * (wide + gap), middle - 20, wide, 40)
 			var full := clampf(fill * PowerCurve.SECTIONS - section, 0.0, 1.0)
 			draw_rect(bar, Color(1, 1, 1, 0.14))
 			draw_rect(Rect2(bar.position, Vector2(wide * full, bar.size.y)), Hud.HEAT[section])
-			Glyphs.words(self, Vector2(bar.get_center().x, 95), NAMES[section], 22, S.PAPER if full > 0.0 else Color("8f959f"),
-				HORIZONTAL_ALIGNMENT_CENTER, S.font(700))
 
 
 func _ready() -> void:
@@ -96,9 +93,9 @@ func _ready() -> void:
 	power_bar = PowerBar.new()
 	root.add_child(power_bar)
 	power_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchor(power_bar, 0.5, 1.0, Rect2(-540, -142, 1080, 114))
+	_anchor(power_bar, 0.5, 1.0, Rect2(-540, -120, 1080, 92))
 	_shot = _text(root, 30, HORIZONTAL_ALIGNMENT_CENTER)
-	_anchor(_shot, 0.5, 1.0, Rect2(-500, -196, 1000, 42))
+	_anchor(_shot, 0.5, 1.0, Rect2(-500, -174, 1000, 42))
 	_numbers = _text(root, 21, HORIZONTAL_ALIGNMENT_LEFT)
 	_anchor(_numbers, 0.0, 0.0, Rect2(28, 22, 520, 160))
 	_help = _text(root, 18, HORIZONTAL_ALIGNMENT_LEFT)
