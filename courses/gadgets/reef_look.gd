@@ -256,6 +256,13 @@ var _dice := RandomNumberGenerator.new()
 var _air: Environment
 var _before := {}
 var _under := 0.0
+## The gadget that makes the water, its color, and how much of its haze we do.
+var _wet: Node
+var _murk := DEEP
+var _taken := 0.0
+var _unseen: Array[GeometryInstance3D] = []
+## Lumps of coral, as [the fine one, the simple one].
+var _heads: Array[Array] = []
 var _turtle: Node3D
 var _flippers: Array[Node3D] = []
 var _time := 0.0
@@ -263,6 +270,7 @@ var _broken := false
 var _inside: Array[CPUParticles3D] = []
 var _suds: CPUParticles3D
 var _foam: CPUParticles3D
+var _shards: CPUParticles3D
 
 
 func setup(piece: Piece) -> void:
@@ -302,7 +310,11 @@ func _dress() -> void:
 	_add_fish()
 	_add_animals()
 	_add_bubbles()
+	_prepare_break()
 	_add_wreck()
+	_wet = _gadget("underwater")
+	if _wet:
+		_murk = Color(str(_course.pieces["underwater"].data.get("color", "1f8fb0")))
 
 
 func _process(delta: float) -> void:
@@ -320,7 +332,7 @@ func _process(delta: float) -> void:
 	if _tube.broken and not _broken:
 		_broken = true
 		_shatter()
-	if _foam:
+	if _broken:
 		var last: float = _tube._points.size() - 1.0
 		var front := minf(_tube._front, last)
 		_foam.global_transform = Transform3D(Basis.looking_at(_tube.ahead(front), Vector3.UP), _tube.at(maxf(front - 1.0, 0.0), 0.0, 1.7))
@@ -331,10 +343,37 @@ func _process(delta: float) -> void:
 	# Looking through water rather than air makes everything bluer and closer.
 	var camera := get_viewport().get_camera_3d()
 	if _air and camera:
+		_hand_over(camera, delta)
 		var wet: bool = _tube.broken and _tube.inside(_tube.whereabouts(camera.global_position)) > 0.0 and _tube.holds_water(camera.global_position)
 		_under = move_toward(_under, 1.0 if wet else 0.0, delta * 1.5)
-		_air.fog_density = _thick() * lerpf(1.0, 2.6, _under)
-		_air.fog_light_color = HAZE.lerp(DEEP, _under * 0.7)
+		var thick := _thick() * lerpf(1.0, 2.6, _under)
+		var more := _taken * log(2.0) / float(_wet._clear if _wet else 20.0)
+		_air.fog_density = thick + more
+		_air.fog_light_color = HAZE.lerp(DEEP, _under * 0.7).lerp(_murk, more / (thick + more))
+		_air.fog_sky_affect = _taken
+
+
+## Under water, the haze goes over from underwater.gd to the game's own fog, which costs
+## next to nothing. Once that is done, whatever can't be seen any more is left out.
+func _hand_over(camera: Camera3D, delta: float) -> void:
+	if _wet == null or not _tube.broken:
+		return
+	var deep: bool = _under >= 1.0 and _tube.eye_depth(camera.global_position) > 1.5
+	var before := _taken
+	_taken = move_toward(_taken, 1.0 if deep else 0.0, delta * (1.0 if deep else 4.0))
+	if _taken == before:
+		return
+	_wet.share = 1.0 - _taken
+	for look: ShaderMaterial in _looks.values():
+		look.set_shader_parameter("rays", 1.0 + _taken)
+	if (_taken == 1.0) != (before == 1.0):
+		for each in _unseen:
+			if is_instance_valid(each):
+				each.visible = _taken < 1.0
+		for pair: Array in _heads:
+			var close := 28.0 if _taken < 1.0 else 16.0
+			_until(pair[0], close)
+			_until(pair[1], 0.0 if _taken < 1.0 else 60.0, close)
 
 
 # --- Bits and pieces -----------------------------------------------------------
@@ -506,6 +545,7 @@ func _fill_sea() -> void:
 	wide.center_offset = Vector3(0, 6, 0)
 	var shown := _many(wide, shafts, _special(SHAFT), false)
 	shown.custom_aabb = AABB(middle - Vector3.ONE * 150, Vector3.ONE * 300)
+	_unseen.append(shown)
 
 
 func _hide_plain() -> void:
@@ -525,6 +565,7 @@ func _dress_tube() -> void:
 			each.material_override = _look(1)
 		elif called == "Glass":
 			each.material_override = glass
+			_unseen.append(each)
 			each.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif called == "Pane":
 			each.material_override = _special(GLASS, {"thick": 0.13})
@@ -536,7 +577,7 @@ func _dress_tube() -> void:
 			each.material_override = _special(FLOOD, {"top": true})
 		elif called == "Door":
 			each.material_override = _look(4, Color("ff5f42"))
-	var flood := _special(FLOOD, {"pane": float(_tube._pane[0])})
+	var flood := _special(FLOOD.replace("cull_disabled", "cull_front"), {"pane": float(_tube._pane[0])})
 	_tube._sheet.material_override = flood
 	_tube._top.material_override = _special(FLOOD, {"top": true})
 	var green: Piece = _course.pieces.get(str(_settings.get("green", "green")))
@@ -814,11 +855,17 @@ func _grow_reef() -> void:
 			continue
 		heads.append(Vector3(x, room * 0.7, z))
 		var place: Array[Transform3D] = [_place(Vector3(x, _ground(x, z), z), Vector3.ONE * size, Basis(Vector3.UP, _dice.randf() * TAU))]
-		var near := _many(_model("head-%d" % kind), place, _look(0))
+		var near := _many(_model("head-%d" % kind), place, _look(0), false)
 		var far := _many(_model("head-%d-far" % kind), place, _look(0), false)
-		if near and far:
-			near.visibility_range_end = 28.0
-			far.visibility_range_begin = 28.0
+		# The simple one is good enough for the shadow, and much less work.
+		var shade := _many(_model("head-%d-far" % kind), place, _look(0))
+		if near and far and shade:
+			shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			_until(shade, 28.0)
+			_until(near, 28.0)
+			_until(far, 0.0, 28.0)
+			_heads.append([near, far])
+			_unseen.append(shade)
 	for kind in 6:
 		_sprinkle("coral-%d" % kind, 16, 4.6, 0.7, 1.5, 0.0)
 	for kind in 3:
@@ -958,34 +1005,42 @@ func _add_bubbles() -> void:
 
 
 func _shatter() -> void:
-	var side := float(_tube._pane[2])
 	var middle := (float(_tube._pane[0]) + float(_tube._pane[1])) / 2.0
-	var line: Array = _tube._road[int(middle)]
-	var hole: Vector3 = _tube.at(middle, side * (float(line[3]) + float(line[4])), float(line[4]))
-	var inward: Vector3 = -_tube._rights[int(middle)] * side
-	var splinter := PrismMesh.new()
-	splinter.size = Vector3(0.4, 0.55, 0.03)
-	var shards := _bubbles(self, hole, 70, 1.0, 2.6, 7.0, 2.0)
-	shards.mesh = splinter
-	shards.material_override = Build.material(Color(0.8, 1.0, 0.97, 0.55))
-	shards.one_shot = true
-	shards.explosiveness = 0.95
-	shards.direction = inward + _tube.ahead(middle) * 0.4
-	shards.spread = 40.0
-	shards.gravity = Vector3.DOWN * 5.0
-	shards.particle_flag_rotate_y = false
-	shards.angle_min = -180.0
-	shards.angle_max = 180.0
-	shards.scale_amount_min = 0.3
+	var inward: Vector3 = -_tube._rights[int(middle)] * float(_tube._pane[2])
 	var foam := _special(BUBBLE)
 	if _tube._spray:
 		_tube._spray.material_override = foam
 		_tube._spray.scale_amount_min = 0.25
 		_tube._spray.scale_amount_max = 1.1
-	# White water running down the tube behind the front.
 	for puff: MeshInstance3D in _tube._foam:
 		puff.scale = Vector3.ONE * 0.001
-	_foam = _bubbles(self, hole, 620, 0.42, 1.0, 3.0, 2.0)
+	for each: CPUParticles3D in [_shards, _foam]:
+		each.visible = true
+	_shards.restart()
+	_bubbles(self, _hole() - inward * 0.4, 60, 0.3, 7.0, 2.0, 1.6)
+
+
+## Made before it is needed: the first time the graphics card sees something new, it stops
+## to think, and that shouldn't be just when the sea comes in.
+func _prepare_break() -> void:
+	var middle := (float(_tube._pane[0]) + float(_tube._pane[1])) / 2.0
+	var inward: Vector3 = -_tube._rights[int(middle)] * float(_tube._pane[2])
+	var splinter := PrismMesh.new()
+	splinter.size = Vector3(0.4, 0.55, 0.03)
+	_shards = _bubbles(self, _hole(), 70, 1.0, 2.6, 7.0, 2.0)
+	_shards.mesh = splinter
+	_shards.material_override = Build.material(Color(0.8, 1.0, 0.97, 0.55))
+	_shards.one_shot = true
+	_shards.explosiveness = 0.95
+	_shards.direction = inward + _tube.ahead(middle) * 0.4
+	_shards.spread = 40.0
+	_shards.gravity = Vector3.DOWN * 5.0
+	_shards.particle_flag_rotate_y = false
+	_shards.angle_min = -180.0
+	_shards.angle_max = 180.0
+	_shards.scale_amount_min = 0.3
+	# White water running down the tube behind the front.
+	_foam = _bubbles(self, _hole(), 620, 0.42, 1.0, 3.0, 2.0)
 	_foam.mesh = Build.sphere_mesh(1.0, 8)
 	# Gone by the time it would fill the picture.
 	var froth: StandardMaterial3D = Build.material(Color("f2fdff")).duplicate()
@@ -1002,4 +1057,13 @@ func _shatter() -> void:
 	fade.add_point(Vector2(0.25, 1))
 	fade.add_point(Vector2(1, 0))
 	_foam.scale_amount_curve = fade
-	_bubbles(self, hole - inward * 0.4, 60, 0.3, 7.0, 2.0, 1.6)
+	for each: CPUParticles3D in [_shards, _foam]:
+		each.emitting = false
+		each.visible = false
+
+
+## The middle of the pane.
+func _hole() -> Vector3:
+	var middle := (float(_tube._pane[0]) + float(_tube._pane[1])) / 2.0
+	var line: Array = _tube._road[int(middle)]
+	return _tube.at(middle, float(_tube._pane[2]) * (float(line[3]) + float(line[4])), float(line[4]))

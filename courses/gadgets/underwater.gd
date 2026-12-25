@@ -68,7 +68,8 @@ void fragment() {
 	vec2 to = vec2(sin(uv.y * 17.0 + TIME * 1.5) + 0.6 * sin(uv.y * 31.0 - TIME * 2.1), 0.7 * cos(uv.x * 14.0 + TIME * 1.2) + 0.4 * sin(uv.x * 27.0 + TIME * 1.9));
 	vec2 from = clamp(uv + to * much, vec2(0.001), vec2(0.999));
 	vec2 fringe = mid * 0.007 * edge * wet;
-	vec3 got = vec3(texture(picture, from + fringe).r, texture(picture, from).g, texture(picture, from - fringe).b);
+	vec3 got = texture(picture, from).rgb;
+	if (edge * wet > 0.02) got.rb = vec2(texture(picture, from + fringe).r, texture(picture, from - fringe).b);
 	vec3 tinted = got * mix(vec3(1.0), vec3(0.82, 1.0, 1.03), wet);
 	tinted = mix(tinted, color * 0.55, wet * 0.62 * edge * edge);
 	float rim = under < 5.0 ? exp(-abs(line) * 90.0) : 0.0;
@@ -102,6 +103,11 @@ var _rising: CPUParticles3D
 var _bubble: ShaderMaterial
 var _bead: SphereMesh
 var _trails := {}
+## How much of the haze and the sunlight this still draws, from 0 to 1. That costs a lot of
+## work for every point of the picture, so a look with fog of its own can take it over.
+var share := 1.0
+var _clear := 40.0
+var _ripples := 1.0
 var _amount := 0.0
 var _splash := 0.0
 var _filter: AudioEffectLowPassFilter
@@ -121,8 +127,10 @@ func _ready() -> void:
 	_water = _made(WATER)
 	_water.set_shader_parameter("sea", sea)
 	_water.set_shader_parameter("color", color)
-	_water.set_shader_parameter("clear", float(_data.get("clear", 40.0)))
-	_water.set_shader_parameter("ripples", float(_data.get("ripples", 1.0)) if sea else 0.0)
+	_clear = float(_data.get("clear", 40.0))
+	_ripples = float(_data.get("ripples", 1.0)) if sea else 0.0
+	_water.set_shader_parameter("clear", _clear)
+	_water.set_shader_parameter("ripples", _ripples)
 	_water.render_priority = -100
 	var quad := QuadMesh.new()
 	var many := MultiMesh.new()
@@ -257,6 +265,9 @@ func _process(delta: float) -> void:
 			look.set_shader_parameter("amount", _amount)
 			look.set_shader_parameter("under", depth if by_line else FAR)
 			look.set_shader_parameter("above", above)
+		if share > 0.0:
+			_water.set_shader_parameter("clear", _clear / share)
+			_water.set_shader_parameter("ripples", _ripples * share)
 		_view.set_shader_parameter("splash", _splash * _splash)
 		_view.set_shader_parameter("wide", Vector2(tall * size.x / maxf(1.0, size.y), tall))
 		_drift.global_position = camera.global_position - camera.global_basis.z * 9.0
@@ -269,7 +280,7 @@ func _process(delta: float) -> void:
 
 
 func _show(amount: float) -> void:
-	_sheet.visible = amount > 0.0
+	_sheet.visible = amount > 0.0 and share > 0.0
 	_layer.visible = amount > 0.0
 	_drift.visible = amount > 0.0
 	_rising.visible = amount > 0.0

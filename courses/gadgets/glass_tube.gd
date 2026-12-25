@@ -415,7 +415,8 @@ void fragment() {
 		for side: float in [-1.0, 1.0]:
 			for k in range(0, FACETS, 2):
 				var ring := [_side(i, side, k, -0.05), _side(i, side, k + 2, -0.05), _side(i + 1, side, k, -0.05), _side(i + 1, side, k + 2, -0.05)]
-				for corner: int in [0, 1, 2, 2, 1, 3]:
+				# All facing the same way, so that a look can draw them from one side only.
+				for corner: int in ([0, 1, 2, 2, 1, 3] if side > 0.0 else [0, 2, 1, 1, 2, 3]):
 					tool.set_uv(Vector2(i + corner / 2, 0))
 					tool.add_vertex(ring[corner])
 	_sheet = MeshInstance3D.new()
