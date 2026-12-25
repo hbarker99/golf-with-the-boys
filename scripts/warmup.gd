@@ -104,6 +104,9 @@ func start(world: Node, course: Node3D, at: Vector3, peek: Peek, sun: Directiona
 	_sun_reach = sun.directional_shadow_max_distance
 	sun.directional_shadow_max_distance = _camera.far
 	_set = false
+	# There can be a picture before the first turn, and that mustn't have everything in it.
+	for i in _all.size():
+		_show(i, false)
 
 
 ## Puts everything back as it was.

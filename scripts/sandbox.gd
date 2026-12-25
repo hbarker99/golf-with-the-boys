@@ -197,6 +197,9 @@ func _ready() -> void:
 			open_menu(false)
 		else:
 			_welcome()
+	if not menu.active:
+		# Straight onto the course, which this version may never have drawn before.
+		cover.drop()
 	files.write_log("Opened version %s" % ProjectSettings.get_setting("application/config/version"))
 
 
