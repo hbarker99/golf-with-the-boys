@@ -1,6 +1,8 @@
 extends Planet
 ## A road that holds balls down on it, wherever it goes: up walls, upside down, round a
-## wheel. Everywhere near it, up is the way the closest bit of road faces.
+## wheel. Everywhere near it, up is the way the closest bit of floor faces, also where the
+## road twists and its edges slope. A ball near the floor is turned along with the road, so
+## that it rolls through a twist or over a hump as if the road were flat, at any speed.
 ##
 ## `path` is a list of `[x, y, z, up x, up y, up z]` along the middle, under a metre or so
 ## apart. `width` is the floor and `wall` how high the sides are. `gaps` are openings in a
@@ -14,6 +16,12 @@ extends Planet
 
 const THICK := 0.7
 const FLOOR := 0.5
+## Where the road twists, floor and sides are made of strips this wide. A wide twisted piece
+## has a ridge from corner to corner, and a row of those throws balls into the air.
+const PLANK := 0.25
+## A ball lower than this over the floor turns with the road, and from there up to twice as
+## high less and less. A ball that was really knocked into the air flies as usual.
+const HOLD := 1.5
 
 var _path: Array[Transform3D] = []
 var _along: Array[float] = []
@@ -93,19 +101,25 @@ func _strip(from: int, to: int, left: float, right: float, low: float, high: flo
 		for c in 4:
 			var a: Vector2 = corners[c]
 			var b: Vector2 = corners[(c + 1) % 4]
-			var one := here * Vector3(a.x, a.y, 0)
-			var two := here * Vector3(b.x, b.y, 0)
-			var three := next * Vector3(b.x, b.y, 0)
-			var four := next * Vector3(a.x, a.y, 0)
+			var level := absf(a.y - b.y) < 0.001
+			tool.set_uv2(Vector2(0.0 if level else 1.0, 0))
 			var near := _length(i)
 			var far := near + here.origin.distance_to(next.origin)
-			var level := absf(a.y - b.y) < 0.001
-			var from_to := Vector2(a.x, b.x) if level else Vector2(a.y, b.y)
-			tool.set_uv2(Vector2(0.0 if level else 1.0, 0))
-			var marks := {one: Vector2(near, from_to.x), two: Vector2(near, from_to.y), three: Vector2(far, from_to.y), four: Vector2(far, from_to.x)}
-			for corner: Vector3 in [one, four, three, one, three, two]:
-				tool.set_uv(marks[corner])
-				tool.add_vertex(corner)
+			var planks := 1
+			if here.basis.x.angle_to(next.basis.x) > 0.01:
+				planks = maxi(1, ceili(a.distance_to(b) / PLANK))
+			for k in planks:
+				var c1 := a.lerp(b, float(k) / planks)
+				var c2 := a.lerp(b, float(k + 1) / planks)
+				var one := here * Vector3(c1.x, c1.y, 0)
+				var two := here * Vector3(c2.x, c2.y, 0)
+				var three := next * Vector3(c2.x, c2.y, 0)
+				var four := next * Vector3(c1.x, c1.y, 0)
+				var from_to := Vector2(c1.x, c2.x) if level else Vector2(c1.y, c2.y)
+				var marks := {one: Vector2(near, from_to.x), two: Vector2(near, from_to.y), three: Vector2(far, from_to.y), four: Vector2(far, from_to.x)}
+				for corner: Vector3 in [one, four, three, one, three, two]:
+					tool.set_uv(marks[corner])
+					tool.add_vertex(corner)
 	for end: int in [from, to]:
 		var at := _path[end % _path.size()]
 		var face: Array[Vector3] = []
@@ -258,12 +272,37 @@ func _patch(radius: float) -> Mesh:
 
 # --- Which way is down ----------------------------------------------------
 
-func _physics_process(_delta: float) -> void:
-	pass
+func _physics_process(delta: float) -> void:
+	if _middle != Vector3.INF or _path.size() < 2:
+		return
+	for ball: Ball in get_tree().get_nodes_in_group("balls"):
+		if not ball.held and not ball.settled and ball.planet == self:
+			_turn_along(ball, delta)
 
 
-## The closest place on the road's middle line, turned the way the road is there.
-func _closest(at: Vector3) -> Transform3D:
+## Turns the way a ball is going as much as the floor turns before the next step.
+func _turn_along(ball: Ball, delta: float) -> void:
+	var at := ball.global_position
+	var ground := _ground(at)
+	var from := ground.affine_inverse() * at
+	if from.y < 0.0 or absf(from.x) > _wide / 2.0 + THICK:
+		return
+	var hold := 1.0 - smoothstep(HOLD, HOLD * 2.0, from.y)
+	var one := ground.basis.y
+	var two := _ground(at + ball.linear_velocity * delta).basis.y
+	if hold == 0.0 or one.is_equal_approx(two):
+		return
+	var turn := Quaternion.IDENTITY.slerp(Quaternion(one, two), hold)
+	ball.linear_velocity = turn * ball.linear_velocity
+	ball.angular_velocity = turn * ball.angular_velocity
+	# The ball compares these with what the physics makes of it, to tell when it hit something.
+	ball._last_velocity = turn * ball._last_velocity
+	ball._last_spin = turn * ball._last_spin
+
+
+## The middle of the road next to a place, facing as the floor does straight under it: where
+## the road twists, that is not how it faces in the middle.
+func _ground(at: Vector3) -> Transform3D:
 	if at == _asked:
 		return _found
 	var best := 0
@@ -278,12 +317,29 @@ func _closest(at: Vector3) -> Transform3D:
 	var other := best + (1 if ahead > 0.0 else -1)
 	if _closed:
 		other = posmod(other, _path.size())
+	var up := _floor_up(best, at)
 	if other >= 0 and other < _path.size():
 		var step := here.origin.distance_to(_path[other].origin)
-		here = here.interpolate_with(_path[other], clampf(absf(ahead) / maxf(step, 0.01), 0.0, 1.0))
+		var part := clampf(absf(ahead) / maxf(step, 0.01), 0.0, 1.0)
+		here = here.interpolate_with(_path[other], part)
+		up = up.slerp(_floor_up(other, at), part)
 	_asked = at
-	_found = here
-	return here
+	_found = Transform3D(Basis.looking_at(-here.basis.z, up), here.origin)
+	return _found
+
+
+## Which way the floor faces at one of the points of the path, as far across as `at` is.
+func _floor_up(i: int, at: Vector3) -> Vector3:
+	var here := _path[i]
+	var across := clampf((at - here.origin).dot(here.basis.x), -_wide / 2.0, _wide / 2.0)
+	var before := i - 1
+	var after := i + 1
+	if _closed:
+		before = posmod(before, _path.size())
+		after = after % _path.size()
+	var edge := Vector3(across, 0, 0)
+	var along := _path[mini(after, _path.size() - 1)] * edge - _path[maxi(before, 0)] * edge
+	return here.basis.x.cross(along).normalized()
 
 
 func up_from(at: Vector3) -> Vector3:
@@ -291,7 +347,7 @@ func up_from(at: Vector3) -> Vector3:
 		var inward := _middle - at
 		inward.x = 0.0
 		return inward.normalized() if inward.length() > 0.01 else Vector3.UP
-	return _closest(at).basis.y
+	return _ground(at).basis.y
 
 
 func pull_at(at: Vector3) -> Vector3:
