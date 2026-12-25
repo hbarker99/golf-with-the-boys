@@ -2,6 +2,8 @@ extends Node3D
 ## The cardboard city round the building site, the site's own clutter, the tower crane
 ## and the sky on strings. None of it is solid. It needs cardboard_look.gd on the
 ## same course to paint it.
+## `prints` is [[words, [x, y, z], [pitch, yaw, roll], size]], printed flat on something.
+## `tape` is [[[x, y, z], [wide, tall, deep]]], strips of packing tape stuck on things.
 ## `seed` shuffles the buildings. `signs` is [[words, [x, y, z], which way it faces in
 ## degrees, size, how long its legs are]], where the legs can be left out. `keep_clear` is [[x, z, radius]] where no clutter goes.
 
@@ -33,6 +35,10 @@ func setup(piece: Piece) -> void:
 	_yard()
 	for each: Array in piece.data.get("signs", []):
 		_sign(Piece.to_vector(each[1], Vector3.ZERO), Vector3.BACK.rotated(Vector3.UP, deg_to_rad(each[2])), each[0], each[3], each[4] if each.size() > 4 else 0.0)
+	for each: Array in piece.data.get("tape", []):
+		_box(Piece.to_vector(each[0], Vector3.ZERO), Piece.to_vector(each[1], Vector3.ONE), "efe2c4", "card")
+	for each: Array in piece.data.get("prints", []):
+		_print(Piece.to_vector(each[1], Vector3.ZERO), Piece.to_vector(each[2], Vector3.ZERO), each[0], each[3])
 	_sky()
 	_finish()
 
@@ -271,6 +277,22 @@ func _sign(at: Vector3, face: Vector3, words: String, scale_by: float, legs := 0
 	add_child(label)
 	for side: float in [-0.35, 0.35]:
 		_beam(at + turn * Vector3(side * wide, -1.0 * scale_by, -0.4), at + turn * Vector3(side * wide, minf(-2.4 * scale_by, -legs), -0.4), 0.3, "8a5c30")
+
+
+## Words in the same red ink as the arrows on the road.
+func _print(at: Vector3, turn: Vector3, words: String, scale_by: float) -> void:
+	var label := Label3D.new()
+	label.text = words
+	label.font_size = 128
+	label.pixel_size = 0.01 * scale_by
+	label.outline_size = 0
+	label.line_spacing = -24
+	label.modulate = Color("a8321f")
+	label.shaded = true
+	label.double_sided = false
+	label.position = at
+	label.rotation_degrees = turn
+	add_child(label)
 
 
 func _box(at: Vector3, size: Vector3, color: String, look: String, yaw := 0.0, group := "near") -> void:

@@ -422,6 +422,7 @@ func start_tour(small := "") -> void:
 	camera.watch(ball, 1.0)
 	if ride.active:
 		ride.land(camera)
+		_see_through(0.0, true)
 		return
 	tour.start(course, camera, small)
 
@@ -1148,9 +1149,24 @@ func using_pad() -> bool:
 	return _using_pad
 
 
+## Clears what hides the ball, also while a tour or a ride comes down to it.
+func _see_through(delta: float, at_once := false) -> void:
+	var eye: Camera3D = camera
+	var at: Variant = ball.global_position
+	if ride.active:
+		eye = ride
+		if not ride.landing:
+			at = ride.in_sight()
+	elif tour.active:
+		eye = tour
+		if not tour.landing:
+			at = null
+	var on := at != null and not menu.active and not editor.active
+	peek.run(course, eye, at if on else ball.global_position, ball.up, on, delta, at_once)
+
+
 func _process(delta: float) -> void:
-	var usual := not menu.active and not editor.active and not tour.active and not ride.active
-	peek.run(course, camera, ball.global_position, ball.up, usual, delta)
+	_see_through(delta)
 	if menu.active:
 		_show_off(delta)
 		return

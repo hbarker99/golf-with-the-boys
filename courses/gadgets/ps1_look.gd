@@ -8,7 +8,8 @@ extends Node3D
 ## haze is and `fog_color` its colour, `stars` how many stars there are in the sky.
 
 const KINDS := ["plain", "ground", "stone", "roof", "wood", "bone", "rock", "scales", "metal",
-	"mushroom", "wool", "flow", "tuft", "glow", "cloth", "painted", "mown", "basalt", "streaks"]
+	"mushroom", "wool", "flow", "tuft", "glow", "cloth", "painted", "mown", "basalt", "streaks",
+	"gem", "powder"]
 ## Things that move carry their texture with them.
 const MOVING := ["axe", "drawbridge", "crate", "barrel", "crystal", "sheep", "falling", "dragon",
 	"whirlwind", "mushroom", "lever", "script", "rib"]
@@ -103,6 +104,34 @@ vec3 rough(vec2 p, vec3 color, float speck) {
 	float big = hash1(floor(p * 0.55 + 0.25 * floor(p.yx)));
 	float mid = hash1(floor(p * 2.2));
 	return color * (0.74 + 0.2 * big + 0.2 * mid + 0.2 * speck);
+}
+
+// A skull, 11 pixels wide and 10 high, one number for each row from the top.
+const int SKULL[10] = int[](252, 1022, 1022, 1639, 1639, 2015, 1022, 252, 170, 170);
+
+// A red barrel with iron hoops, and a skull on a pale band in case that wasn't clear.
+// `a` is metres round it and `y` metres up from its middle.
+vec3 powder(float a, float y, vec3 color, float pixel) {
+	const float DOT = 0.036;
+	vec2 dot_ = floor(vec2(a, y) / DOT);
+	float stave = floor(a / 0.26);
+	float grain = hash1(vec2(floor(a / DOT / 1.5), floor(y / 0.16) + stave * 3.0));
+	vec3 made = color * (0.72 + 0.3 * hash1(vec2(stave, 5.0))) * (0.82 + 0.26 * grain);
+	made *= mix(0.9, fract(a / 0.26) < 0.14 ? 0.4 : 1.0, clear_at(0.12, pixel));
+	float high = abs(y);
+	if (high < 0.225) {
+		made = vec3(0.88, 0.72, 0.42) * (0.84 + 0.2 * grain);
+		if (high > 0.19) { made *= 0.45; }
+		ivec2 spot = ivec2(int(mod(dot_.x, 29.0)) - 9, 4 - int(dot_.y));
+		if (spot.x >= 0 && spot.x < 11 && spot.y >= 0 && spot.y < 10 && ((SKULL[spot.y] >> spot.x) & 1) == 1) {
+			made = vec3(0.09, 0.05, 0.08);
+		}
+	} else if (high > 0.31 && high < 0.41 || high > 0.53) {
+		made = vec3(0.2, 0.18, 0.24) * (0.8 + 0.4 * grain);
+		if (high < 0.335 || high > 0.575) { made *= 1.7; }
+		if (mod(dot_.x, 11.0) < 1.0 && high < 0.41) { made = vec3(0.55, 0.5, 0.56); }
+	}
+	return made;
 }
 
 vec3 turf(vec2 p, vec3 color, float pixel) {
@@ -201,6 +230,26 @@ void fragment() {
 		float heat_ = mix(hash1(vec2(lane, floor(fall))), hash1(vec2(floor(lane / 3.0), floor(fall * 0.5))), 0.4);
 		made = vec3(0.0);
 		shine = heat_ > 0.72 ? vec3(1.0, 0.85, 0.42) : (heat_ > 0.42 ? vec3(1.0, 0.42, 0.08) : vec3(0.8, 0.15, 0.03));
+	} else if (kind == 19) {
+		// Cut crystal. Each face has its own shade, with bright edges and a glint that
+		// slides over it. Its UV is how far across the face, and metres up it.
+		float face = floor((0.5 + 0.5 * dot(way, normalize(vec3(0.6, 0.55, 0.35)))) * 5.0 + 0.5) / 5.0;
+		float up = floor(UV.y * 9.0) / 9.0;
+		made = color * (0.28 + 0.62 * face) * (0.7 + 0.22 * up) * (0.9 + 0.16 * speck);
+		made = mix(made, made * vec3(0.6, 0.5, 1.15), clamp(0.6 - up * 0.6, 0.0, 1.0));
+		float edge = 0.5 - abs(UV.x - 0.5);
+		if (edge < 0.09) { made = mix(made, mix(color, vec3(1.0), 0.55), 0.75 * clear_at(0.12, pixel)); }
+		float glint = fract(UV.x * 0.35 + up * 0.5 - TIME * 0.18 + face * 3.0);
+		if (glint < 0.06 && edge > 0.09) { made = mix(made, vec3(1.0), 0.45); }
+		shine = made * 0.55;
+	} else if (kind == 20) {
+		if (top) {
+			float out_ = length(at.xz);
+			made = color * 0.62 * (0.8 + 0.3 * hash1(vec2(floor(at.x / 0.2), 3.0))) * (0.85 + 0.2 * speck);
+			if (fract(at.x / 0.2) < 0.2) { made *= 0.5; }
+			if (out_ > 0.4) { made = vec3(0.24, 0.22, 0.28); }
+			else if (out_ < 0.13) { made = vec3(0.09, 0.05, 0.08); }
+		} else { made = powder((atan(place.x, place.z) + 3.14159) * 0.5, place.y, color, pixel); }
 	}
 	// Whatever is close to the lava sea catches its light.
 	float heat = clamp((3.5 - world.y) / 9.0, 0.0, 1.0);
@@ -253,6 +302,7 @@ void sky() {
 """
 
 static var _surface: Shader
+static var _shapes := {}
 
 var _course: Course
 var _settings := {}
@@ -358,14 +408,18 @@ func _paint(what: Variant) -> void:
 	elif not shape.has_meta("ps1"):
 		return
 	var piece := Piece.owner_of(shape)
+	if shape is MeshInstance3D and shape.get_parent() is Crate:
+		_dress(shape, shape.get_parent())
 	var kind := str(shape.get_meta("ps1")) if shape.has_meta("ps1") else _kind(piece, shape, old, color)
 	if not kind in KINDS:
 		return
 	shape.set_meta("ps1_done", true)
 	var tube := 0.0
+	# What came out of `_dress` turns with the thing it is on.
+	var dressed: bool = shape.has_meta("ps1_shape")
 	if shape is MeshInstance3D and shape.mesh is CylinderMesh:
 		tube = maxf(shape.mesh.top_radius, shape.mesh.bottom_radius)
-	var moves: bool = tube > 0.0 or (piece != null and (
+	var moves: bool = dressed or tube > 0.0 or (piece != null and (
 		piece.data.get("type") in MOVING or piece.rotation != Vector3.ZERO))
 	var look: ShaderMaterial = _look(kind, color, moves, tube)
 	if kind in ["glow", "flow", "streaks"]:
@@ -375,6 +429,104 @@ func _paint(what: Variant) -> void:
 		shape.set("material", look)
 	else:
 		shape.material_override = look
+
+
+## Gives a crystal its points, and a barrel its bulge and its fuse. Only what they
+## look like changes, and it stays inside the shape that the ball hits.
+func _dress(shape: MeshInstance3D, crate: Crate) -> void:
+	if not shape.mesh is CylinderMesh or shape.has_meta("ps1"):
+		return
+	var mesh: CylinderMesh = shape.mesh
+	if crate.crystal:
+		var key := [mesh.height, shape.get_index()]
+		if not _shapes.has(key):
+			_shapes[key] = _point(mesh.height, mesh.bottom_radius, shape.get_index())
+		shape.mesh = _shapes[key]
+		# They stand in a bunch that leans outwards from the middle one.
+		var out := Vector3(shape.position.x, 0, shape.position.z)
+		if out.length() > 0.1:
+			shape.basis = Basis(Vector3.UP.cross(out).normalized(), 0.24)
+			shape.position -= out * 0.35
+		shape.position.y = -Crate.SIZE
+		shape.set_meta("ps1", "gem")
+		shape.set_meta("ps1_shape", true)
+	elif crate.explosive:
+		if mesh.height < Crate.SIZE * 0.5:
+			# The plain band is painted on instead.
+			shape.hide()
+			shape.set_meta("ps1", "keep")
+			return
+		if not _shapes.has("keg"):
+			_shapes["keg"] = _keg(mesh.bottom_radius, mesh.height)
+		shape.mesh = _shapes["keg"]
+		shape.set_meta("ps1", "powder")
+		shape.set_meta("ps1_shape", true)
+		_fuse(crate)
+
+
+func _fuse(crate: Crate) -> void:
+	var from := Vector3(0, Crate.SIZE / 2.0, 0)
+	for step: Vector3 in [Vector3(0.05, 0.12, 0), Vector3(0.1, 0.07, 0.03), Vector3(0.09, -0.03, 0.05)]:
+		var bit := Build.mesh(crate, Build.cylinder_mesh(0.035, step.length() + 0.03), from + step / 2.0, Build.material(Color("e0c890")))
+		bit.basis = Basis(Quaternion(Vector3.UP, step.normalized()))
+		bit.set_meta("ps1", "plain")
+		from += step
+	Build.mesh(crate, Build.sphere_mesh(0.06, 5), from, Build.material(Color("ffb040"))).set_meta("ps1", "glow")
+
+
+## A six-sided crystal standing on 0, with a point that is a little off centre.
+func _point(height: float, radius: float, number: int) -> ArrayMesh:
+	var made := SurfaceTool.new()
+	made.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tip := Vector3(0.06 * (number % 3 - 1), height, 0.05 * (number % 2))
+	var low: Array[Vector3] = []
+	var high: Array[Vector3] = []
+	for i in 6:
+		var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * (i + 0.3 * number) / 6.0)
+		low.append(way * radius * 0.72)
+		high.append(way * radius * (0.92 if i % 2 else 1.0) + Vector3.UP * height * (0.62 + 0.09 * ((i * 5 + number) % 3)))
+	for i in 6:
+		var j := (i + 1) % 6
+		_face(made, [low[i], low[j], high[j], high[i]])
+		_face(made, [high[i], high[j], tip])
+	return made.commit()
+
+
+## One flat face. UV is how far across it, and how many metres up.
+func _face(made: SurfaceTool, corners: Array[Vector3]) -> void:
+	var normal := (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalized()
+	if normal.dot(Vector3(corners[0].x + corners[1].x, 0, corners[0].z + corners[1].z)) < 0.0:
+		normal = -normal
+	for i: int in ([0, 1, 2, 0, 2, 3] if corners.size() == 4 else [0, 1, 2]):
+		made.set_normal(normal)
+		made.set_uv(Vector2([0.0, 1.0, 1.0, 0.0][i] if corners.size() == 4 else [0.0, 1.0, 0.5][i], corners[i].y))
+		made.add_vertex(corners[i])
+
+
+## A barrel that is `radius` across its middle and less at the ends.
+func _keg(radius: float, height: float) -> ArrayMesh:
+	const SIDES := 14
+	var made := SurfaceTool.new()
+	made.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rows: Array[Vector2] = []
+	for i in 7:
+		var up := i / 3.0 - 1.0
+		rows.append(Vector2(radius * (1.0 - 0.15 * up * up), up * height / 2.0))
+	for side in SIDES:
+		var a := Vector3.BACK.rotated(Vector3.UP, TAU * side / SIDES)
+		var b := Vector3.BACK.rotated(Vector3.UP, TAU * (side + 1) / SIDES)
+		for i in rows.size() - 1:
+			var low := rows[i]
+			var high := rows[i + 1]
+			for each: Array in [[a, low], [b, high], [b, low], [a, low], [a, high], [b, high]]:
+				made.set_normal(each[0])
+				made.add_vertex(each[0] * each[1].x + Vector3.UP * each[1].y)
+		for end: Vector2 in [rows[0], rows[-1]]:
+			made.set_normal(Vector3.UP * signf(end.y))
+			made.add_vertex(Vector3.UP * end.y)
+			made.add_vertex((a if end.y < 0.0 else b) * end.x + Vector3.UP * end.y)
+			made.add_vertex((b if end.y < 0.0 else a) * end.x + Vector3.UP * end.y)
+	return made.commit()
 
 
 func _look(kind: String, color: Color, moves: bool, tube: float) -> ShaderMaterial:
@@ -409,7 +561,9 @@ func _kind(piece: Piece, shape: GeometryInstance3D, old: Material, color: Color)
 			return "wool"
 		"falling", "rib":
 			return "bone"
-		"blinker", "crystal", "lava", "portal":
+		"crystal":
+			return "gem"
+		"blinker", "lava", "portal":
 			return "keep"
 		"green":
 			return "mown" if shape is CSGPrimitive3D and color.g > 0.4 else "keep"
@@ -436,4 +590,4 @@ func _kind(piece: Piece, shape: GeometryInstance3D, old: Material, color: Color)
 			return "bone"
 		"4e9a86":
 			return "scales"
-	return "wood" if type == "crate" else "plain"
+	return "wood" if type in ["crate", "barrel"] else "plain"

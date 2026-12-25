@@ -13,6 +13,9 @@ const LANDING_TIME := 2.4
 const LANDING_FROM := Vector2(16.0, 13.0)
 
 var active := false
+## Coming down to the ball, when a wall behind it would fill the picture.
+var landing: bool:
+	get: return active and _now == _shots.size()
 ## The tests that are about something else turn it off.
 var on := true
 

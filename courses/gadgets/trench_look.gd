@@ -41,12 +41,15 @@ void fragment() {
 	vec3 n = normalize(facing);
 	vec3 color = rock(n, clamp(1.0 - length(fwidth(world)) * 10.0, 0.0, 1.0)) * base.rgb;
 	float deep = smoothstep(bottom, bottom + 23.0, world.y);
-	ALBEDO = color * deep;
+	// The balls shine warm, and that would turn blue rock grey.
+	ALBEDO = color * vec3(0.45, 0.80, 1.45) * deep;
 	EMISSION = color * dim(n) * deep;
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.15;
 }
 """
+## The rocks behind the tee: which one, where, how big and which way round.
+const ROCKS := [[0, Vector3(-9, -5, 14), Vector3(8, 10, 6), 0.4], [1, Vector3(1, -7, 18), Vector3(9, 12, 6), 2.0], [2, Vector3(11, -4, 15), Vector3(8, 14, 7), 4.0], [0, Vector3(-19, -8, 19), Vector3(9, 16, 7), 3.0], [1, Vector3(5, -3.2, 10.5), Vector3(3, 3.4, 2.4), 1.0], [2, Vector3(-4.5, -4, 11), Vector3(3.6, 4, 3), 5.0]]
 ## The road: grass where it is flat, and rock where it turns up. The green is made of the
 ## same grass, so this has that too: `whale` puts it on the back of something blue.
 const ROAD := """
@@ -75,8 +78,9 @@ void fragment() {
 		bare = rock(n, fine);
 	}
 	vec3 color = mix(bare, grass, lawn);
-	ALBEDO = color;
+	ALBEDO = whale > 0.5 ? color : mix(bare * vec3(0.45, 0.80, 1.45), grass, lawn);
 	EMISSION = color * dim(n) * mix(0.9, 0.5 + 0.5 * whale, lawn) + color * vec3(0.30, 0.24, 0.12) * whale * lawn;
+	if (whale < 0.5) EMISSION += bare * (1.0 - lawn) * vec3(0.05, 0.13, 0.34) * (0.4 + max(0.0, n.x));
 	if (whale > 0.5) EMISSION = mix(bare * (vec3(0.15, 0.23, 0.35) * (1.0 + 2.2 * max(0.0, dot(n, normalize(vec3(-0.6, 0.7, 0.3)))))), EMISSION, lawn);
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.12;
@@ -268,6 +272,30 @@ func _dress_ledge() -> void:
 			shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
+	# Behind the tee, or that would be a hole in the dark.
+	var back: ShaderMaterial = _paint.special(CLIFF, {"base": Color(1.25, 1.4, 1.7)})
+	var glows := []
+	for i in 22:
+		# Things that glow on the side that you see from the tee.
+		var on: Array = ROCKS[i % ROCKS.size()]
+		var turn := -0.9 + 1.8 * fposmod(i * 0.618, 1.0)
+		var high := 0.35 + 0.35 * fposmod(i * 0.377, 1.0)
+		var way := Vector3(sin(turn) * cos(high * 1.4), sin(high * 1.4), -cos(turn) * cos(high * 1.4))
+		var spot: Vector3 = on[1] + way * on[2] * 0.92
+		var color: Color = GLOWS[i % GLOWS.size()]
+		var plant: MeshInstance3D = _paint.put(self, "plant-%d" % (i % 4), spot, i * 1.7)
+		if plant:
+			plant.scale = Vector3.ONE * (0.8 + 0.5 * fposmod(i * 0.29, 1.0))
+			plant.material_override = _paint.special(PLANT, {"base": color})
+			plant.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			glows.append([spot + Vector3(0, 0.8, -0.3), 4.5, color])
+	_glow_round(self, glows)
+	for each: Array in ROCKS:
+		var lump: MeshInstance3D = _paint.put(self, "rock-%d" % each[0], each[1], each[3], Color.WHITE, "reef")
+		if lump:
+			lump.scale = each[2]
+			lump.material_override = back
+			lump.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var far: MeshInstance3D = _paint.put(self, "far")
 	if far:
 		far.material_override = _paint.special(CLIFF, {"base": Color(0.8, 1.0, 1.3) * 0.7, "bottom": -45.0})

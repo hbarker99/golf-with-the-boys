@@ -1,5 +1,5 @@
 extends Node3D
-## Two spiky rocks that slam together across the road and grind apart again. `at` is the
+## Two spiky jaws on rams that slam together across the road and grind apart again. `at` is the
 ## middle of the road, `turn` faces along it, and `reach` is how far each one draws back.
 ## They meet every `seconds`, `late` seconds behind the clock, and leave a crack between.
 
@@ -25,7 +25,14 @@ func setup(piece: Piece) -> void:
 		var shape := SphereShape3D.new()
 		shape.radius = RADIUS
 		Build.collision(rock, shape, Vector3.UP * 1.3)
-		Build.mesh(rock, Build.sphere_mesh(RADIUS, 24), Vector3.UP * 1.3, Build.material(Color("b5532f")))
+		var facing := Basis(Vector3.UP, 0.0 if side < 0.0 else PI)
+		var jaw: Mesh = _course.gadget("clay_look.gd").model(_course, "crusher")
+		var ram: Mesh = _course.gadget("clay_look.gd").model(_course, "ram")
+		if jaw and ram:
+			Build.mesh(rock, jaw, Vector3.UP * 1.3, Build.material(Color.WHITE)).basis = facing
+			Build.mesh(self, ram, Vector3(side * 10.5, 1.3, 0), Build.material(Color.WHITE)).basis = facing
+		else:
+			Build.mesh(rock, Build.sphere_mesh(RADIUS, 24), Vector3.UP * 1.3, Build.material(Color("b5532f")))
 		for i in 9:
 			var way := Vector3(-side, 0, 0).rotated(Vector3.UP, (i % 3 - 1) * 0.6).rotated(Vector3.BACK, (floori(i / 3.0) - 1) * 0.5)
 			var spike := Build.mesh(rock, Build.cylinder_mesh(0.28, 0.9, 0.02), Vector3.UP * 1.3 + way * (RADIUS + 0.25), Build.material(Color("ece6da")))

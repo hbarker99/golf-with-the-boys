@@ -9,7 +9,8 @@ extends Planet
 ## `closed` joins the end to the start. `cup` is `[along, across]` in metres. With `middle`,
 ## `[x, y, z]`, it is a spinning wheel round the x axis instead, that pulls everything
 ## outwards, and less the nearer it is to the middle. `holes` are `[from, to, left, right]`:
-## no floor there.
+## no floor there. `floor_kind` and `side_kind` are what the clay look makes them of: "deck"
+## or "track", and "hull" or "rock".
 
 const THICK := 0.7
 const FLOOR := 0.5
@@ -26,6 +27,8 @@ var _cup_at := Transform3D()
 var _has_cup := false
 var _holes: Array = []
 var _gaps: Array = []
+var _floor_kind := ""
+var _side_kind := ""
 var _asked := Vector3.INF
 var _found := Transform3D()
 
@@ -40,6 +43,8 @@ func setup(piece: Piece) -> void:
 	_closed = bool(piece.data.get("closed", false))
 	_gaps = piece.data.get("gaps", [])
 	_holes = piece.data.get("holes", [])
+	_floor_kind = str(piece.data.get("floor_kind", ""))
+	_side_kind = str(piece.data.get("side_kind", ""))
 	_read(piece.data.get("path", []))
 	if piece.data.has("middle"):
 		_middle = Piece.to_vector(piece.data.middle, Vector3.ZERO)
@@ -92,7 +97,14 @@ func _strip(from: int, to: int, left: float, right: float, low: float, high: flo
 			var two := here * Vector3(b.x, b.y, 0)
 			var three := next * Vector3(b.x, b.y, 0)
 			var four := next * Vector3(a.x, a.y, 0)
+			var near := _length(i)
+			var far := near + here.origin.distance_to(next.origin)
+			var level := absf(a.y - b.y) < 0.001
+			var from_to := Vector2(a.x, b.x) if level else Vector2(a.y, b.y)
+			tool.set_uv2(Vector2(0.0 if level else 1.0, 0))
+			var marks := {one: Vector2(near, from_to.x), two: Vector2(near, from_to.y), three: Vector2(far, from_to.y), four: Vector2(far, from_to.x)}
 			for corner: Vector3 in [one, four, three, one, three, two]:
+				tool.set_uv(marks[corner])
 				tool.add_vertex(corner)
 	for end: int in [from, to]:
 		var at := _path[end % _path.size()]
@@ -100,14 +112,16 @@ func _strip(from: int, to: int, left: float, right: float, low: float, high: flo
 		for corner: Vector2 in corners:
 			face.append(at * Vector3(corner.x, corner.y, 0))
 		var order := [0, 1, 2, 0, 2, 3] if end == from else [0, 2, 1, 0, 3, 2]
+		tool.set_uv2(Vector2.ZERO)
 		for n: int in order:
+			tool.set_uv(Vector2(_length(end), corners[n].x))
 			tool.add_vertex(face[n])
 	tool.generate_normals()
 	var mesh := tool.commit()
 	if high <= 0.0:
 		_show_floor(mesh, look)
 	else:
-		Build.mesh(self, mesh, Vector3.ZERO, look)
+		_mark(Build.mesh(self, mesh, Vector3.ZERO, look), _side_kind)
 	var shape := mesh.create_trimesh_shape()
 	shape.backface_collision = true
 	Build.collision(self, shape)
@@ -124,7 +138,13 @@ func _show_floor(mesh: Mesh, look: Material) -> void:
 	var shown := MultiMeshInstance3D.new()
 	shown.multimesh = one
 	shown.material_override = look
+	_mark(shown, _floor_kind)
 	add_child(shown)
+
+
+func _mark(what: Node, kind: String) -> void:
+	if not kind.is_empty():
+		what.set_meta("clay_kind", kind)
 
 
 func _floor(look: Material) -> void:
@@ -206,7 +226,8 @@ func _dig(along: float, across: float) -> void:
 		wall.position = Vector3(0, -CUP_DEPTH / 2.0 - 0.02, CUP_RADIUS + 0.075).rotated(Vector3.UP, TAU * i / 24.0)
 		wall.rotation.y = TAU * i / 24.0
 	Build.collision(lining, Build.box_shape(Vector3(2, 0.4, 2)), Vector3(0, -CUP_DEPTH - 0.2, 0))
-	var green := Build.mesh(lining, Build.cylinder_mesh(3.0, 0.02), Vector3.UP * 0.015, Build.material(Color("63bb4c")))
+	var green := Build.mesh(lining, _patch(3.0), Vector3.UP * 0.025, Build.material(Color("63bb4c")))
+	green.set_meta("clay_kind", "turf")
 	green.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	Build.mesh(lining, Build.cylinder_mesh(CUP_RADIUS, 0.02), Vector3.UP * 0.035, Build.material(Color("17181d")))
 	Build.mesh(lining, Build.cylinder_mesh(0.05, 4.0), Vector3(0, 2.0, 0), Build.material(Color("f4f4f0")))
@@ -218,6 +239,21 @@ func _dig(along: float, across: float) -> void:
 	area.body_entered.connect(func(body: Node3D) -> void:
 		if body is Ball:
 			course.ball_holed.emit(body))
+
+
+## A flat bit of turf, cut out by hand.
+func _patch(radius: float) -> Mesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_normal(Vector3.UP)
+	var rim: Array[Vector3] = []
+	for i in 48:
+		var angle := TAU * i / 48.0
+		rim.append(Vector3(cos(angle), 0, sin(angle)) * (radius + 0.12 * sin(angle * 7.0) + 0.09 * sin(angle * 11.0 + 1.0)))
+	for i in 48:
+		for corner: Vector3 in [Vector3.ZERO, rim[i], rim[(i + 1) % 48]]:
+			tool.add_vertex(corner)
+	return tool.commit()
 
 
 # --- Which way is down ----------------------------------------------------

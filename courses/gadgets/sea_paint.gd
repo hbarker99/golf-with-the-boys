@@ -355,6 +355,36 @@ func many(under: Node3D, mesh: Mesh, places: Array[Transform3D], paint: Material
 	return shown
 
 
+## Places for things that grow out of the walls of a ship_deck.gd road, in little groups,
+## between two of its points. Only high up, where hardly any ball gets. Gives a list of
+## places for each of the kinds.
+func up_the_walls(deck: Node, first: int, last: int, groups: int, kinds: int, dice: RandomNumberGenerator, size := 0.6) -> Array:
+	var places := []
+	for kind in kinds:
+		var none: Array[Transform3D] = []
+		places.append(none)
+	for i in groups:
+		var side := 1 if i % 2 else -1
+		var at := dice.randi_range(first, last - 1)
+		var high := dice.randf_range(0.0, 0.7)
+		for k in dice.randi_range(2, 4):
+			var wall: Array = deck._side(clampi(at + k / 2, first, last), side)
+			if wall.size() < 10:
+				continue
+			var foot: Vector3 = wall[-2][0]
+			var top: Vector3 = wall[-1][0]
+			var least := foot.y + maxf(0.0, 2.1 - deck.CURL)
+			if top.y - least < 0.5:
+				continue
+			var up := clampf((least - foot.y) / (top.y - foot.y), 0.0, 1.0)
+			var spot := foot.lerp(top, lerpf(up, 0.95, clampf(high + dice.randf_range(-0.2, 0.2), 0.0, 1.0)))
+			var off: Vector3 = wall[-1][1]
+			var out := (off + Vector3.UP * dice.randf_range(0.5, 1.0)).normalized()
+			var turned := Basis(Quaternion(Vector3.UP, out)) * Basis(Vector3.UP, dice.randf() * TAU)
+			places[dice.randi_range(0, kinds - 1)].append(Transform3D(turned.scaled(Vector3.ONE * size * dice.randf_range(0.7, 1.35)), spot - off * 0.06))
+	return places
+
+
 ## A mesh for a stretch of a road made by ship_deck.gd, just like the one it is solid with
 ## but smooth, and with UVs: metres across and metres along. It hides the plain one.
 func skin_deck(deck: Node, first: int, last: int) -> ArrayMesh:

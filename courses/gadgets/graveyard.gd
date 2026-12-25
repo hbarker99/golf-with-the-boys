@@ -44,6 +44,46 @@ void fragment() {
 }
 """
 
+## Streaks of dust going round and up, with holes cut in them pixel by pixel instead
+## of being see-through, as old consoles did.
+const WIND := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled;
+uniform float speed = 1.0;
+uniform float thick = 0.5;
+uniform vec4 pale : source_color = vec4(1.0);
+float hash1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// Noise that joins up with itself after `round_` cells sideways.
+float noise(vec2 p, float round_) {
+	vec2 c = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float x0 = mod(c.x, round_);
+	float x1 = mod(c.x + 1.0, round_);
+	return mix(mix(hash1(vec2(x0, c.y)), hash1(vec2(x1, c.y)), f.x),
+		mix(hash1(vec2(x0, c.y + 1.0)), hash1(vec2(x1, c.y + 1.0)), f.x), f.y);
+}
+void vertex() {
+	// It leans about, more towards the top.
+	VERTEX.x += sin(TIME * 1.3 + UV.y * 5.0) * 0.5 * UV.y;
+	VERTEX.z += cos(TIME * 1.1 + UV.y * 4.0) * 0.5 * UV.y;
+}
+void fragment() {
+	vec2 at = vec2(floor(UV.x * 96.0) / 96.0, floor(UV.y * 110.0) / 110.0);
+	float turn = at.x + at.y * 1.6 + TIME * speed * 0.8;
+	float streak = noise(vec2(turn * 6.0, at.y * 26.0 - TIME * 1.5), 6.0);
+	float wisp = noise(vec2(turn * 18.0, at.y * 60.0 - TIME * 3.0), 18.0);
+	float dust = streak * 0.72 + wisp * 0.28;
+	// Thin out towards the top and bottom edges.
+	dust -= 0.35 * smoothstep(0.75, 1.0, at.y);
+	ivec2 p = ivec2(FRAGCOORD.xy);
+	float dither = float(((p.x & 1) * 2 + (p.y & 1) * 3) & 3) / 4.0;
+	if (dust < 1.0 - thick + (dither - 0.4) * 0.16) { discard; }
+	float bright = floor((dust - 0.4) * 8.0) / 8.0;
+	ALBEDO = mix(vec3(0.5, 0.3, 0.36), pale.rgb, clamp(0.35 + at.y * 0.5 + bright, 0.0, 1.0));
+}
+"""
+
 var _course: Course
 var _data := {}
 var _boxes := {}
@@ -469,7 +509,8 @@ func _cyclone() -> void:
 	var wind: Hazards.Whirlwind = piece.get_child(0)
 	for each in wind.swirl.get_children():
 		if each is MeshInstance3D:
-			each.material_override = Build.material(Color(0.8, 0.93, 1.0, 0.5))
+			each.queue_free()
+	_funnel(wind, piece.number("radius", 3.5))
 	# It has picked a few things up on its way.
 	for i in 16:
 		var up := (i + 0.5) / 16.0
@@ -482,6 +523,38 @@ func _cyclone() -> void:
 	sheep.rotation_degrees = Vector3(30, 20, 60)
 	wind.swirl.add_child(sheep)
 	_sheep(sheep, true)
+
+
+## The wind itself: one funnel inside another, and dust kicked up where it touches down.
+func _funnel(wind: Node3D, radius: float) -> void:
+	var height: float = wind.get("height")
+	var shader := Shader.new()
+	shader.code = WIND
+	for each: Array in [[0.62, 1.0, 1.5, 0.55, "f0d6d8"], [1.0, 1.04, 1.0, 0.4, "c99aa8"], [1.3, 0.16, 0.7, 0.55, "a87a72"]]:
+		var look := ShaderMaterial.new()
+		look.shader = shader
+		look.set_shader_parameter("speed", each[2])
+		look.set_shader_parameter("thick", each[3])
+		look.set_shader_parameter("pale", Color(str(each[4])))
+		var made := SurfaceTool.new()
+		made.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var skirt: bool = each[1] < 0.5
+		for row in 14:
+			for side in 20:
+				for corner: Vector2 in [Vector2(0, 0), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0), Vector2(0, 1), Vector2(1, 1)]:
+					var up := (row + corner.y) / 14.0
+					var out := (1.1 + pow(up, 1.5) * radius * 1.5 + 0.9 * pow(1.0 - up, 8.0)) * float(each[0])
+					if skirt:
+						out = 1.4 + 2.6 * (1.0 - up) * (1.0 - up)
+					var turn := (side + corner.x) / 20.0
+					made.set_uv(Vector2(turn, up))
+					made.add_vertex(Vector3(out, up * height * float(each[1]), 0).rotated(Vector3.UP, turn * TAU))
+		var funnel := MeshInstance3D.new()
+		funnel.mesh = made.commit()
+		funnel.material_override = look
+		funnel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		funnel.set_meta("ps1", "keep")
+		wind.add_child(funnel)
 
 
 func _flock() -> void:

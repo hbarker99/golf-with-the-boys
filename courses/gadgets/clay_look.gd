@@ -9,8 +9,12 @@ extends Node3D
 ## `scatter` does the same for lots at once: `on`, `models`, `count`, `size` as [least, most],
 ## `clear`, directions with how far to stay away from each, and `lane`, how far from the
 ## middle line. `stars` is how many float around.
+##
+## A gadget can ask for one of the KINDS by setting the meta "clay_kind" on a mesh. "deck",
+## "track", "hull" and "rock" are for things that follow a road, with metres along and
+## across (or up) it as UV, and 1 in UV2.x where they stand upright.
 
-const KINDS := ["plain", "moon", "giant", "ice", "grass", "panel", "golf"]
+const KINDS := ["plain", "moon", "giant", "ice", "grass", "panel", "golf", "deck", "track", "hull", "rock", "turf"]
 ## Clay models are filmed a dozen pictures a second.
 const FRAME := 1.0 / 12.0
 const BLUE := Color("2b3a86")
@@ -30,8 +34,12 @@ uniform vec3 cup = vec3(0.0, 1.0, 0.0);
 uniform vec4 marks[24];
 varying vec3 place;
 varying vec3 way;
+varying vec2 road;
+varying float upright;
 
 void vertex() {
+	road = UV;
+	upright = UV2.x;
 	place = VERTEX;
 	way = NORMAL;
 }
@@ -63,7 +71,18 @@ float cracks(vec3 p) {
 	return next - near;
 }
 
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+// 1 on a line every `apart` metres, `wide` to either side of it.
+float line_at(float value, float apart, float wide) {
+	float off = abs(fract(value / apart + 0.5) - 0.5) * apart;
+	return 1.0 - smoothstep(wide, wide + fwidth(value) + 0.02, off);
+}
+
 void fragment() {
+	float lit = 0.0;
 	vec3 n = normalize(way);
 	vec3 w = pow(abs(n), vec3(5.0));
 	w /= w.x + w.y + w.z;
@@ -128,12 +147,63 @@ void fragment() {
 		vec2 at = vec2(fract((atan(out_way.z, out_way.x) / TAU + 0.5) * many + row * 0.5), fract(up)) - 0.5;
 		float far = length(at) / 0.42;
 		color *= 1.0 - 0.17 * (1.0 - smoothstep(0.55, 1.0, far));
+	} else if (kind == 7) {
+		// Metal plates with a rivet in every corner, and a stripe road both edges.
+		float row = floor(road.y / 1.8 + 0.5);
+		vec2 at = vec2(road.x + mod(row, 2.0) * 1.5, road.y + 0.9);
+		vec2 plate = floor(at / vec2(3.0, 1.8));
+		color *= 0.92 + 0.14 * hash(plate);
+		vec2 corner = abs(fract(at / vec2(3.0, 1.8)) - 0.5) * vec2(3.0, 1.8);
+		float rivet = 1.0 - smoothstep(0.05, 0.08, distance(corner, vec2(1.3, 0.7)));
+		color = mix(color, vec3(0.62, 0.64, 0.7), rivet * 0.7);
+		color *= 1.0 - 0.42 * max(line_at(at.x, 3.0, 0.02), line_at(at.y, 1.8, 0.02));
+		float edge = smoothstep(3.98, 4.02, abs(road.y)) * (1.0 - smoothstep(4.2, 4.24, abs(road.y)));
+		color = mix(color, vec3(0.86, 0.36, 0.08), edge * 0.85);
+	} else if (kind == 8) {
+		// Sleepers and rails pressed flat into the ground, so that a ball rolls straight over.
+		float across = abs(road.y + 0.05 * sin(road.x * 1.7));
+		float one = floor(road.x / 1.4);
+		float sleeper = line_at(road.x + 0.7 + 0.14 * (hash(vec2(one, 3.0)) - 0.5), 1.4, 0.17) * (1.0 - smoothstep(1.5, 1.56, across + 0.12 * hash(vec2(one, 1.0))));
+		float bed = 1.0 - smoothstep(1.5, 2.1, across + cloud * 0.8);
+		color *= 1.0 - 0.26 * bed;
+		color = mix(color, vec3(0.20, 0.10, 0.055) * (0.8 + 0.5 * hash(vec2(one, 7.0))), sleeper * 0.85);
+		float rail = 1.0 - smoothstep(0.07, 0.1, abs(abs(road.y) - 0.92));
+		float shade = 1.0 - smoothstep(0.1, 0.17, abs(abs(road.y) - 0.92));
+		color = mix(color * (1.0 - 0.35 * shade), vec3(0.36, 0.38, 0.45), rail);
+	} else if (kind == 9) {
+		if (upright > 0.5) {
+			color *= 1.0 - 0.4 * line_at(road.x, 3.0, 0.025);
+			color = mix(color, vec3(0.86, 0.36, 0.08), smoothstep(1.4, 1.43, road.y) * 0.9);
+			vec2 pane = vec2((fract(road.x / 6.0) - 0.5) * 6.0, road.y - 0.72);
+			float far = length(max(abs(pane) - vec2(0.62, 0.14), 0.0));
+			color = mix(color, vec3(0.09, 0.11, 0.18), 1.0 - smoothstep(0.24, 0.27, far));
+			lit = 1.0 - smoothstep(0.15, 0.18, far);
+			color = mix(color, vec3(1.0, 0.68, 0.24), lit);
+			// Bars across the glass.
+			color *= 1.0 - 0.5 * lit * (1.0 - smoothstep(0.025, 0.05, abs(pane.x)));
+		}
+	} else if (kind == 10) {
+		float layer = sin(road.y * 5.0 + cloud * 7.0 + sin(road.x * 0.35) * 1.4);
+		color *= 0.9 + 0.2 * smoothstep(-0.2, 0.2, layer);
+		// Bits of ore that nobody has dug out yet.
+		vec2 cell = floor(road / 0.9);
+		vec2 spot = (cell + 0.25 + 0.5 * vec2(hash(cell), hash(cell + 9.0))) * 0.9;
+		float gem = (1.0 - smoothstep(0.09, 0.13, distance(road, spot) * (0.8 + 0.5 * hash(cell + 4.0)))) * step(0.72, hash(cell + 2.0)) * upright;
+		float which = hash(cell + 5.0);
+		color = mix(color, which < 0.4 ? vec3(0.08, 0.68, 0.62) : (which < 0.75 ? vec3(0.86, 0.48, 0.07) : vec3(0.6, 0.16, 0.7)), gem);
+		lit = gem * 0.35;
+		float post = line_at(road.x + 2.0, 4.0, 0.2) * upright;
+		color = mix(color, vec3(0.27, 0.125, 0.06) * (0.85 + 0.3 * press.a), post);
+	} else if (kind == 11) {
+		float mown = sin((place.x + place.z * 0.35) * 4.2);
+		color = mix(vec3(0.13, 0.42, 0.07), vec3(0.22, 0.56, 0.10), soft_step(0.0, mown));
+		color = mix(color, vec3(0.08, 0.30, 0.05), smoothstep(2.55, 2.8, length(place.xz)));
 	}
 	color *= 0.86 + 0.28 * press.b;
 	color *= 0.94 + 0.24 * (press.a - 0.5);
 	color = mix(color, vec3(dot(color, vec3(0.3, 0.6, 0.1))), 0.1) + 0.012;
 	ALBEDO = color;
-	EMISSION = color * glow;
+	EMISSION = color * max(glow, lit * 0.8);
 	ROUGHNESS = 0.62;
 	SPECULAR = 0.3;
 	vec3 bent = normalize(n - deep * (slope - n * dot(slope, n)));
@@ -164,12 +234,12 @@ void sky() {
 """
 
 static var _shaders := {}
+static var _models := {}
 
 var _course: Course
 var _settings := {}
 var _clay: Texture2D
 var _looks := {}
-var _models := {}
 var _air: Environment
 var _sky_before: Sky
 ## One for each planet with things on it, which goes wherever the planet goes.
@@ -284,6 +354,8 @@ func _paint(what: Variant) -> void:
 
 func _made_of(piece: Piece, shape: GeometryInstance3D, color: Color, glow: float) -> ShaderMaterial:
 	var mesh: Mesh = shape.get("mesh")
+	if shape.has_meta("clay_kind"):
+		return _look(str(shape.get_meta("clay_kind")), color, 5.0)
 	var type := str(piece.data.get("type", ""))
 	match str(piece.data.get("file", type)):
 		"planet":
@@ -406,9 +478,15 @@ func _holder(id: String) -> Node3D:
 
 
 func _model(file: String) -> Mesh:
+	return model(_course, file)
+
+
+## The mesh in courses/models/clay-`file`.glb, or null. It has its own colours, so give it a
+## white material. Other gadgets get at this with course.gadget("clay_look.gd").
+static func model(course: Course, file: String) -> Mesh:
 	if not _models.has(file):
 		_models[file] = null
-		var path := _course.gadget_folder.path_join("../models/clay-%s.glb" % file).simplify_path()
+		var path := course.gadget_folder.path_join("../models/clay-%s.glb" % file).simplify_path()
 		var document := GLTFDocument.new()
 		var state := GLTFState.new()
 		if FileAccess.file_exists(path) and document.append_from_file(path, state) == OK:
@@ -417,7 +495,7 @@ func _model(file: String) -> Mesh:
 				_models[file] = each.mesh
 			scene.free()
 		else:
-			_course.problem.emit("The model clay-%s.glb doesn't work" % file)
+			course.problem.emit("The model clay-%s.glb doesn't work" % file)
 	return _models[file]
 
 

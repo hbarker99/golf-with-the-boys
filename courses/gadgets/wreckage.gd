@@ -76,6 +76,10 @@ func _make(body: Node3D, what: String) -> void:
 			Build.mesh(body, Build.sphere_mesh(1.1, 18), Vector3(0, 6.0, 0), Build.material(Color("3f9a3f")))
 		"satellite":
 			Build.collision(body, Build.box_shape(Vector3(1.2, 2.2, 8.0)), Vector3.UP)
+			var model: Mesh = _course.gadget("clay_look.gd").model(_course, "satellite")
+			if model:
+				Build.mesh(body, model, Vector3.UP * 1.1, Build.material(Color.WHITE))
+				return
 			Build.mesh(body, Build.box_mesh(Vector3(0.4, 2.0, 7.6)), Vector3.UP * 1.1, Build.material(Color("3050c8")))
 			Build.mesh(body, Build.cylinder_mesh(1.0, 2.4), Vector3.UP * 1.1, Build.material(Color("e8b04a")))
 		_:

@@ -60,16 +60,18 @@ var _shapes := {}
 var _wait := 0.0
 
 
-## `on` is whether you are looking at the ball in the usual way.
-func run(course: Course, camera: Camera3D, at: Vector3, up: Vector3, on: bool, delta: float) -> void:
+## `on` is whether you are looking at the ball in the usual way, or about to. With `at_once`
+## a wall goes without fading, for when the picture has only just turned up behind it.
+func run(course: Course, camera: Camera3D, at: Vector3, up: Vector3, on: bool, delta: float, at_once := false) -> void:
 	_wait -= delta
-	if _wait <= 0.0 or not on:
+	if _wait <= 0.0 or at_once or not on:
 		_wait = PAUSE
 		var hiding := _in_the_way(course, camera, at, up) if on else []
 		for each: MeshInstance3D in hiding:
 			if not _faded.has(each):
 				var made := _fade(each)
 				if made:
+					made.amount = 1.0 if at_once else 0.0
 					_faded[each] = made
 		for each: Variant in _faded.keys():
 			if is_instance_valid(each):

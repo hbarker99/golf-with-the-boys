@@ -166,7 +166,7 @@ with part("green", floor=0, shade=0):
     ring(g["cup"][0], -g["cup"][1], .0, .5, .035, vinyl("4a2411", .2), size=(1, 1, .5))
 
 # ---- The bin, the desks over your head and the room --------------------------------------
-shell(X0 - 1.6, 75, NEAR - 14, END + 1.6, -1.25, 74, side=1)
+shell(X0 - 1.6, 75, NEAR - 26, END + 1.6, -1.25, 74, side=1)
 with part():
     def bin(): cup(0, 0, 0, 3.4, 4.3, 9.2, vinyl(YELLOW, .5), .16, n=40); ring(0, 0, 9.2, 4.25, .16, vinyl("e09a3c")) 
     group(bin, (15.6, 36, 4.2), (0, 97, 28))

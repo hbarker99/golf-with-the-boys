@@ -613,7 +613,25 @@ func _make_torpedo() -> void:
 	_paint.put(nozzle, "nozzle")
 	nozzle.look_at_from_position(_muzzle, _muzzle + _on)
 	_props["blast"] = _spray(nozzle, Vector3(0, 0, -0.3), 110, {"life": 1.6, "burst": 0.75, "speed": 13.0, "size": 0.34, "spread": 20.0, "way": Vector3.FORWARD, "drag": 7.0, "world": true, "wide": 0.45})
+	# Something to fly over on the way.
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 8
+	var reef := _holder("reef")
+	reef.global_position = Vector3(_muzzle.x, _sand_under(_muzzle), _muzzle.z)
+	for i in 30:
+		var out := 30.0 + 2.4 * i
+		var across := (1.0 if i % 2 else -1.0) * dice.randf_range(3.5, 24.0) + 16.0
+		var head: MeshInstance3D = _paint.put(reef, "head-%d" % dice.randi_range(0, 5), _on * out + _side * across, dice.randf() * TAU, Color.WHITE, "reef")
+		if head:
+			head.scale = Vector3.ONE * dice.randf_range(0.7, 1.5)
+			head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_lane = _line([_muzzle, _muzzle + _on * 9.0 + Vector3.UP * 0.6, _muzzle + _on * 20.0 + _side * 6.0 + Vector3.UP * 4.0, _muzzle + _on * 34.0 + _side * 15.0 + Vector3.UP * 5.5, _muzzle + _on * 52.0 + _side * 17.0 + Vector3.UP * 4.0])
+
+
+## How high the sand is there.
+func _sand_under(at: Vector3) -> float:
+	var look := _gadget("look")
+	return float(look._settings.get("bed", at.y - 5.0)) if look else at.y - 5.0
 
 
 func _begin_torpedo() -> void:
@@ -640,6 +658,7 @@ func _run_torpedo(time: float) -> void:
 		return
 	_props.nozzle.visible = true
 	_props.blast.visible = true
+	_props.reef.visible = true
 	var middle := 0.0
 	for i in _balls.size():
 		var gone := time - FIRE - 0.26 * i
@@ -1084,7 +1103,7 @@ func _run_whale(time: float) -> void:
 			_pan(time, [[0.0, home * Vector3(-17, -1.5, -24.0), home * Vector3(-4, -3.5, -14.0), 60.0], [RISE, home * Vector3(-13.0, -3.6, -22.5), eye_at, 50.0]])
 		else:
 			var chase := smoothstep(0.0, 1.8, gone)
-			var eye := (home * Vector3(-13.0, -3.6, -22.5)).lerp(_back.global_position + home.basis * Vector3(-30, 4, -20), chase)
+			var eye := (home * Vector3(-13.0, -3.6, -22.5)).lerp(_back.global_position + home.basis * Vector3(-29, 3, 5), chase)
 			_see(eye, eye_at.lerp(_back.global_transform * Vector3(0, -3, -9), chase), lerpf(50.0, 62.0, chase))
 	else:
 		_run_surface(time, home)

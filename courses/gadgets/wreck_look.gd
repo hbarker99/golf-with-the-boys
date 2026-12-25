@@ -213,6 +213,10 @@ func _dress_ship() -> void:
 		for start: String in ["post-", "yard", "hold", "edge-", "rotten", "shelf-"]:
 			if id.begins_with(start):
 				_paint.paint(_course.pieces[id], _paint.look("oldwood", Color("96683f") if start != "rotten" else Color("4a3522")))
+	# The blocks beside the pots are crates, with a frame round every side.
+	for id: String in ["shelf-a", "shelf-b"]:
+		if _course.pieces.has(id):
+			_crate(_course.pieces[id])
 	if _course.pieces.has("green"):
 		for each: CSGBox3D in _course.pieces["green"].find_children("*", "CSGBox3D", true, false):
 			each.material = _paint.look("turf")
@@ -232,10 +236,33 @@ func _dress_ship() -> void:
 		if wall.size() > 9:
 			var foot: Vector3 = wall[-1][0] - wall[-1][1] * 0.42 + Vector3.DOWN * 0.12
 			places[dice.randi_range(0, 5)].append(Transform3D(Basis(Vector3.UP, dice.randf() * TAU).scaled(Vector3.ONE * dice.randf_range(0.45, 0.95)), foot))
+	# And all over their insides.
+	var grown: Array = _paint.up_the_walls(deck, 40, 186, 70, 4, dice)
+	for kind in 4:
+		places[kind].append_array(grown[kind])
 	for kind in 6:
 		var there: Array[Transform3D] = []
 		there.assign(places[kind])
 		_paint.many(self, _paint.model("coral-%d" % kind, Color.WHITE, "reef"), there, null, false)
+
+
+func _crate(piece: Piece) -> void:
+	var size: Vector3 = piece.size(Vector3.ONE)
+	var beams: Array[Transform3D] = []
+	for axis in 3:
+		var one := (axis + 1) % 3
+		var two := (axis + 2) % 3
+		for k in 4:
+			var at := Vector3.ZERO
+			at[one] = (size[one] / 2.0 - 0.07) * (1 if k & 1 else -1)
+			at[two] = (size[two] / 2.0 - 0.07) * (1 if k & 2 else -1)
+			var long := Vector3.ONE * 0.2
+			long[axis] = size[axis] + 0.06
+			beams.append(Transform3D(Basis.IDENTITY.scaled(long), at))
+	for side: float in [-1.0, 1.0]:
+		var flat := Vector2(size.x - 0.2, size.y - 0.2)
+		beams.append(Transform3D(Basis(Vector3.BACK, atan2(flat.y, flat.x)) * Basis.IDENTITY.scaled(Vector3(flat.length() - 0.1, 0.17, 0.08)), Vector3(0, 0, side * size.z / 2.0)))
+	_paint.many(piece, Build.box_mesh(Vector3.ONE), beams, _paint.look("oldwood", Color("6e4a2c")), false)
 
 
 func _lantern(at: Vector3, chain: float) -> void:

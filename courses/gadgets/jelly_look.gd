@@ -411,7 +411,11 @@ func _dress_field() -> void:
 		var reach := 1.0 / maxf(absf(way.x) / 7.45, absf(way.z) / 6.95)
 		if way.x < -0.55 and absf(way.z) < 0.75:
 			continue
-		all.append([dice.randi_range(0, 5), Transform3D(Basis(Vector3.UP, dice.randf() * TAU).scaled(Vector3.ONE * dice.randf_range(0.6, 1.1)), green.position + way * (reach + 0.5) + Vector3.UP * 0.75)])
+		all.append([dice.randi_range(0, 3), Transform3D(Basis(Vector3.UP, dice.randf() * TAU).scaled(Vector3.ONE * dice.randf_range(0.6, 1.1)), green.position + way * (reach + 0.8) + Vector3.UP * 0.75)])
+	var grown: Array = _paint.up_the_walls(deck, 3, deck._road.size() - 4, 80, 4, dice)
+	for kind in 4:
+		for place: Transform3D in grown[kind]:
+			all.append([kind, place])
 	_plant(all)
 	var tufts := [[], [], []]
 	for i in 26:

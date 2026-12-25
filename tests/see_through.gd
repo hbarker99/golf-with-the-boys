@@ -4,6 +4,16 @@ extends "res://tests/tests.gd"
 ## Run: godot --fixed-fps 120 res://tests/see_through.tscn
 
 
+## A ride that stays where the camera is.
+class Bus extends Node:
+	signal arrived
+	var in_sight: Variant = null
+
+	func leave(_camera: Camera3D) -> void:
+		if in_sight:
+			arrived.emit()
+
+
 func _ready() -> void:
 	Tuning.reset()
 	game = Sandbox.new()
@@ -43,4 +53,24 @@ func _see_through() -> void:
 	_check("power doesn't change the line", game._aim_line.global_transform.is_equal_approx(line))
 	game.slider = 0.0
 	game.camera.pitch = 22.0
+	game.aim_yaw = 0.0
+	game.start_tour()
+	await _ticks(30)
+	_check("nothing fades while a tour looks elsewhere", game.peek._faded.is_empty())
+	game.tour._now = game.tour._shots.size()
+	game.tour._time = 0.0
+	await _ticks(int(Tour.LANDING_TIME * 100))
+	_check("the wall fades as a tour comes down to the ball", game.tour.active and game.peek._faded.has(shown))
+	await _ticks(60)
+	_check("and stays that way", not game.tour.active and game.peek._faded.has(shown))
+	var bus := Bus.new()
+	game.course.add_child(bus)
+	game.set_off(bus, "", "", func() -> void: pass)
+	await _ticks(60)
+	_check("nothing fades during a ride", game.peek._faded.is_empty())
+	bus.in_sight = game.ball.global_position
+	await _ticks(60)
+	_check("until it says what has to be in sight", game.peek._faded.has(shown))
+	game.ride.stop(game.camera)
+	bus.free()
 	game.course.remove_piece("screen")

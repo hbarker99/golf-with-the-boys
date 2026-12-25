@@ -337,8 +337,9 @@ void vertex() {
 	at = middle + mod(at - middle, room) - room * 0.5;
 	vec3 to = at - middle;
 	vec3 across = normalize(cross(to, vec3(0.1, 1.0, 0.0)));
+	bool under = middle.y < -200.0;      // down a drain it's dry
 	at += across * VERTEX.x * 0.011 + normalize(vec3(0.1, 1.0, 0.0)) * VERTEX.y * (0.55 + 0.5 * INSTANCE_CUSTOM.w);
-	much = smoothstep(3.0, 6.0, length(to)) * (1.0 - smoothstep(9.0, 13.0, length(to)));
+	much = smoothstep(3.0, 6.0, length(to)) * (1.0 - smoothstep(9.0, 13.0, length(to))) * (under ? 0.0 : 1.0);
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
 }
 void fragment() {
@@ -350,6 +351,7 @@ void fragment() {
 static var _shaders := {}
 static var _pictures := {}
 static var _models := {}
+static var _letters: Font
 
 var _course: Course
 var _settings := {}
@@ -480,6 +482,23 @@ func _made_of(code: String, settings: Dictionary) -> ShaderMaterial:
 		made.set_shader_parameter(each, settings[each])
 	_looks[key] = made
 	return made
+
+
+## Letters made of dots, for the signs whose words change.
+func letters() -> Font:
+	if _letters == null:
+		var made := FontFile.new()
+		if made.load_dynamic_font(_course.gadget_folder.path_join("../textures/neon-pixels.ttf").simplify_path()) == OK:
+			made.fallbacks = [ThemeDB.fallback_font]
+			_letters = made
+	return _letters
+
+
+## `wide` is how many metres one letter takes up.
+func _set_letters(sign_: Label3D, wide: float) -> void:
+	sign_.font = letters()
+	sign_.pixel_size = wide / sign_.font_size
+	sign_.outline_size = 0
 
 
 func _look(kind: int, color := Color.WHITE, power := 1.0) -> ShaderMaterial:
@@ -704,7 +723,7 @@ func _swap(old: Node, parent: Node3D, part: String) -> void:
 func _dress_train(line: Node3D) -> void:
 	for each: Label3D in line._boards:
 		each.modulate = Color("ffb020")
-		each.outline_modulate = Color("08070f")
+		_set_letters(each, 0.46)
 	var train: Node3D = line._train
 	_hide_all(train)
 	for i: int in line._cars:
@@ -777,8 +796,7 @@ func _dress_claw(claw: Node3D) -> void:
 	_swap(claw, claw._claw, "claw")
 	claw._sign.visible = true
 	claw._sign.position += Vector3(0, -0.55, 0.24)
-	claw._sign.pixel_size = 0.0062
-	claw._sign.outline_modulate = Color("14062a")
+	_set_letters(claw._sign, 0.72)
 	var lit := _lamp(Color.WHITE, 0.4)
 	for each in floor_:
 		each.visible = true
@@ -809,7 +827,7 @@ func _dress_slot(slot: Node3D) -> void:
 	# Its words go on the plate over the slot.
 	slot._credits.position = Vector3(0, 1.92, 0.4)
 	slot._credits.modulate = Color("c01048")
-	slot._credits.outline_modulate = Color("fff4e0")
+	_set_letters(slot._credits, 0.3)
 	var lit := _lamp(slot._lamp.albedo_color)
 	for each in _meshes(slot):
 		var old := each.material_override if each.material_override else each.get_active_material(0)
