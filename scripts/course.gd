@@ -131,7 +131,6 @@ func ground(file: String) -> Dictionary:
 ## Rebuild whatever uses gadget code or a ground file, after one has changed.
 func refresh_gadgets() -> void:
 	_gadgets.clear()
-	_kept.clear()
 	for piece: Piece in pieces.values():
 		if piece.data.get("type") in ["script", "ground"]:
 			add_piece(piece.data)
@@ -150,6 +149,10 @@ func gadget(file: String) -> GDScript:
 				made.source_code = code
 				if made.reload() != OK:
 					made = null
+					if _kept.has(path) and _kept[path][1]:
+						# Better the one that was here than a hole in the course.
+						made = _kept[path][1]
+						problem.emit("The new %s doesn't work yet, so the old one stays" % file)
 				_kept[path] = [code, made]
 		_gadgets[file] = made
 	return _gadgets[file]

@@ -5,6 +5,12 @@ extends Node
 ## them would work. This has to be the first thing that loads.
 
 const FOLDER := "user://running"
+## Copies older than this many seconds are cleared away. A younger one may belong to a game
+## that is still open, and every gadget in that one would stop working without it.
+const OLD := 86400.0
+
+## Kept open, so that Windows won't let another game delete it.
+static var _held: FileAccess
 
 
 func _init() -> void:
@@ -12,11 +18,13 @@ func _init() -> void:
 	if pack.is_empty() or not FileAccess.file_exists(pack):
 		return
 	DirAccess.make_dir_recursive_absolute(FOLDER)
-	# The copy may still be in use by a game that is just closing, so take a new name.
+	# Another game may be running from its own copy, so take a new name.
 	for old in DirAccess.get_files_at(FOLDER):
-		DirAccess.remove_absolute(FOLDER.path_join(old))
+		if Time.get_unix_time_from_system() - FileAccess.get_modified_time(FOLDER.path_join(old)) > OLD:
+			DirAccess.remove_absolute(FOLDER.path_join(old))
 	var copy := FOLDER.path_join("%s-%d.pck" % [FileAccess.get_md5(pack).left(8), OS.get_process_id()])
 	if DirAccess.copy_absolute(pack, ProjectSettings.globalize_path(copy)) == OK:
+		_held = FileAccess.open(copy, FileAccess.READ)
 		ProjectSettings.load_resource_pack(copy)
 
 
