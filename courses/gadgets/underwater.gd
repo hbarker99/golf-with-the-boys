@@ -5,7 +5,7 @@ extends Node3D
 ##
 ## `color` is the water far away, `clear` how many metres you can see before half of
 ## everything is lost in it, `ripples` how strong the sunlight is, `waver` how much the
-## picture moves, and `specks` how many drift about. All of it fades in as the camera goes
+## picture moves, `specks` how many drift about, and `rising` how many bubbles go up round you. All of it fades in as the camera goes
 ## under. A gadget named in `of` can have a waterline that crosses the picture: it needs
 ## eye_depth(point), the metres of water above a point, or less than nothing in the air.
 
@@ -98,6 +98,7 @@ var _view: ShaderMaterial
 var _sheet: MultiMeshInstance3D
 var _layer: CanvasLayer
 var _drift: CPUParticles3D
+var _rising: CPUParticles3D
 var _bubble: ShaderMaterial
 var _bead: SphereMesh
 var _trails := {}
@@ -162,6 +163,16 @@ func _ready() -> void:
 	_drift.scale_amount_min = 0.008
 	_drift.scale_amount_max = 0.026
 	_drift.preprocess = 9.0
+	_rising = _particles(int(_data.get("rising", 24)), 5.0)
+	_rising.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_rising.emission_box_extents = Vector3(7, 1.5, 7)
+	_rising.direction = Vector3.UP
+	_rising.spread = 12.0
+	_rising.initial_velocity_min = 0.7
+	_rising.initial_velocity_max = 1.7
+	_rising.scale_amount_min = 0.02
+	_rising.scale_amount_max = 0.10
+	_rising.preprocess = 5.0
 	_listen()
 	_show(0.0)
 
@@ -249,6 +260,7 @@ func _process(delta: float) -> void:
 		_view.set_shader_parameter("splash", _splash * _splash)
 		_view.set_shader_parameter("wide", Vector2(tall * size.x / maxf(1.0, size.y), tall))
 		_drift.global_position = camera.global_position - camera.global_basis.z * 9.0
+		_rising.global_position = camera.global_position - camera.global_basis.z.slide(Vector3.UP).normalized() * 9.0 + Vector3.DOWN * 3.5
 	if _filter:
 		# By ear, half way down is much further down than half the number.
 		var want := MUFFLED if depth > 0.0 else OPEN
@@ -260,6 +272,7 @@ func _show(amount: float) -> void:
 	_sheet.visible = amount > 0.0
 	_layer.visible = amount > 0.0
 	_drift.visible = amount > 0.0
+	_rising.visible = amount > 0.0
 
 
 ## Bubbles come off a ball that moves through water, more of them the faster it goes.
