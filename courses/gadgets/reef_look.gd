@@ -987,7 +987,12 @@ func _shatter() -> void:
 		puff.scale = Vector3.ONE * 0.001
 	_foam = _bubbles(self, hole, 620, 0.42, 1.0, 3.0, 2.0)
 	_foam.mesh = Build.sphere_mesh(1.0, 8)
-	_foam.material_override = Build.material(Color("f2fdff"))
+	# Gone by the time it would fill the picture.
+	var froth: StandardMaterial3D = Build.material(Color("f2fdff")).duplicate()
+	froth.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+	froth.distance_fade_min_distance = 1.5
+	froth.distance_fade_max_distance = 6.0
+	_foam.material_override = froth
 	_foam.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	_foam.gravity = Vector3.DOWN * 5.0
 	_foam.spread = 70.0

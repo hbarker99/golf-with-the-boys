@@ -160,6 +160,17 @@ func holds_water(point: Vector3) -> bool:
 	return place.x <= _front if place.x >= float(_pane[0]) else point.y < _level
 
 
+## The metres of water above a camera, or less than nothing in the air. A camera that swings
+## outside the glass counts as being level with it inside.
+func eye_depth(point: Vector3) -> float:
+	if not broken:
+		return -100.0
+	var along := whereabouts(point).x
+	if along >= float(_pane[0]):
+		return 100.0 if along <= _front else -100.0
+	return _level - point.y
+
+
 ## How much of the tube is under water, from 0 to 1.
 func flooded() -> float:
 	if not broken:
