@@ -28,6 +28,8 @@ var to := ""
 var _course: Course
 var _kind := "slot"
 var _cup := Vector3.ZERO
+## Where the balls went in, when they come back out somewhere else.
+var _from := Vector3.INF
 var _tee := Vector3.ZERO
 var _ahead := Vector3.FORWARD
 var _colors: Array[Color] = []
@@ -56,6 +58,7 @@ func setup(piece: Piece) -> void:
 	to = str(piece.data.get("to", ""))
 	_kind = str(piece.data.get("kind", _kind))
 	_cup = Piece.to_vector(piece.data.get("cup"), Vector3.ZERO)
+	_from = Piece.to_vector(piece.data.get("from"), Vector3.INF)
 	_tee = Piece.to_vector(piece.data.get("tee"), Vector3.ZERO)
 	_ahead = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(piece.number("tee_turn", 0.0)))
 	add_to_group("ride")
@@ -297,6 +300,15 @@ func _hop_out(i: int, t: float, begun := 0.2, ring := 1.2) -> void:
 	var part := clampf((t - begun - 0.12 * i) / 0.5, 0.0, 1.0)
 	_balls[i].visible = part > 0.0
 	_balls[i].global_position = (_cup + Vector3.DOWN * 0.3).lerp(_round_cup(i, ring), part) + Vector3.UP * sin(part * PI) * 1.4
+
+
+## Burped back out from far away, one after another, to land in the ring.
+func _spit(i: int, t: float) -> void:
+	var part := clampf((t - 0.4 - 0.2 * i) / 1.1, 0.0, 1.0)
+	_balls[i].visible = part > 0.0
+	_balls[i].global_position = _from.lerp(_round_cup(i, 1.3), part) + Vector3.UP * sin(part * PI) * 7.0
+	if part > 0.0 and _once("spit %d" % i):
+		_course.cannon_fired.emit(_from)
 
 
 func _round_cup(i: int, ring := 1.2) -> Vector3:
@@ -625,6 +637,9 @@ func _build_scores() -> void:
 	_word("CERTIFICATE OF ATTENDANCE", Vector3(0, -0.5, 0.06), 0.22, "7a1030", ticket).outline_size = 0
 	var middle := foot + Vector3(0, 7.0, 0)
 	_shots = [[_here(), [1.6, _cup + Vector3(1, 6.0, 15), middle + Vector3.DOWN * 2.0, 62.0], [6.0, _cup + Vector3(0, 6.6, 17), middle + Vector3.DOWN * 0.8, 62.0], [11.0, _cup + Vector3(-1.5, 6.2, 18.5), middle + Vector3.DOWN * 1.2, 60.0]]]
+	if _from != Vector3.INF:
+		# Out the way everybody went in, and only then round to the board.
+		_shots[0].insert(1, [0.5, _from + Vector3(-1.5, 1.0, 0), _cup + Vector3(0, 3, 0), 75.0])
 
 
 func _teddy() -> Node3D:
@@ -666,4 +681,7 @@ func _run_scores(t: float) -> void:
 	ticket.global_position = _cup + Vector3(-3.2 + sin(float_ * 9.0) * (1.0 - float_) * 1.5, lerpf(10.0, 2.7, float_), 2.0)
 	ticket.rotation = Vector3(-0.1, 0.15, sin(float_ * 9.0) * (1.0 - float_) * 0.5)
 	for i in _balls.size():
-		_hop_out(i, t, 0.3, 1.3)
+		if _from == Vector3.INF:
+			_hop_out(i, t, 0.3, 1.3)
+		else:
+			_spit(i, t)
