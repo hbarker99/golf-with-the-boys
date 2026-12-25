@@ -210,8 +210,8 @@ shader_type sky;
 uniform vec3 haze : source_color;
 void sky() {
 	float up = EYEDIR.y;
-	vec3 color = mix(haze, vec3(0.10, 0.52, 0.68), smoothstep(0.02, 0.35, up));
-	color = mix(color, vec3(0.42, 0.88, 0.94), smoothstep(0.3, 0.95, up));
+	vec3 color = mix(haze, vec3(0.05, 0.30, 0.46), smoothstep(0.02, 0.35, up));
+	color = mix(color, vec3(0.22, 0.62, 0.74), smoothstep(0.3, 0.95, up));
 	color = mix(color, haze * vec3(0.35, 0.72, 0.8), smoothstep(-0.02, -0.5, up));
 	float sun = max(0.0, dot(EYEDIR, normalize(LIGHT0_DIRECTION)));
 	color += vec3(0.6, 0.75, 0.6) * (pow(sun, 10.0) * 0.45 + pow(sun, 90.0) * 0.6) * step(0.08, up);
@@ -238,8 +238,8 @@ void fragment() {
 }
 """
 
-const HAZE := Color("2ea6c8")
-const DEEP := Color("1a86a6")
+const HAZE := Color("0e5a88")
+const DEEP := Color("0a4a70")
 const ROUND := 24
 ## Hoops nearer than this fade out when the camera gets close to them.
 const NEAR := 15.0
@@ -390,7 +390,7 @@ func _bed() -> float:
 
 
 func _thick() -> float:
-	return float(_settings.get("fog", 0.0095))
+	return float(_settings.get("fog", 0.017))
 
 
 ## The middle of the bend, which is open sea.

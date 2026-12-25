@@ -1,11 +1,12 @@
 extends Node3D
-## Makes it plain that you are under water: the view goes blue and wavers, sunlight ripples
-## over everything, specks drift past, balls trail bubbles and sounds are muffled. It only
-## changes what you see and hear, and works wherever Water says there is water.
+## Makes it plain that you are under water: light doesn't get far, so everything sinks into
+## dark blue further out, sunlight ripples over what is near, specks drift past, balls trail
+## bubbles and sounds are muffled. The picture itself never moves, because that makes people
+## seasick. It only changes what you see and hear, and works wherever Water says there is water.
 ##
 ## `color` is the water far away, `clear` how many metres you can see before half of
-## everything is lost in it, `ripples` how strong the sunlight is, `waver` how much the
-## picture moves, `specks` how many drift about, and `rising` how many bubbles go up round you. All of it fades in as the camera goes
+## everything is lost in it, `ripples` how strong the sunlight is, `specks` how many drift
+## about, and `rising` how many bubbles go up round you. All of it fades in as the camera goes
 ## under. A gadget named in `of` can have a waterline that crosses the picture: it needs
 ## eye_depth(point), the metres of water above a point, or less than nothing in the air.
 
@@ -43,37 +44,25 @@ void fragment() {
 }
 """
 
-## Over the whole picture, but under the writing on the screen.
+## Over the whole picture, but under the writing on the screen: darker towards the edges, and
+## the waterline. It only lays color over what is there, so it costs next to nothing.
 const VIEW := """
 shader_type canvas_item;
-render_mode unshaded;
-uniform sampler2D picture : hint_screen_texture, filter_linear, repeat_disable;
+render_mode unshaded, blend_premul_alpha;
 uniform vec3 color : source_color;
-uniform float waver = 1.0;
 uniform float amount = 0.0;
-// 1 just after going under or coming up, and then back to 0
-uniform float splash = 0.0;
 uniform float under = 100.0;
 uniform vec3 above = vec3(0.0, 1.0, 0.0);
 uniform vec2 wide = vec2(1.0, 0.6);
 void fragment() {
-	vec2 uv = SCREEN_UV;
-	vec2 mid = uv - 0.5;
+	vec2 mid = SCREEN_UV - 0.5;
 	vec3 way = normalize(vec3(mid.x * wide.x * 2.0, -mid.y * wide.y * 2.0, -1.0));
 	float line = under - dot(way, above) * 0.3 + 0.008 * sin(mid.x * 21.0 + TIME * 2.3) + 0.005 * sin(mid.x * 47.0 - TIME * 3.1);
 	float wet = amount * smoothstep(-0.002, 0.002, line);
 	float edge = smoothstep(0.12, 0.75, length(mid * vec2(1.0, 0.8)));
-	// Calm where the ball is, so that it never gets in the way of aiming.
-	float much = wet * (0.0011 + 0.0050 * edge) * waver + 0.012 * splash;
-	vec2 to = vec2(sin(uv.y * 17.0 + TIME * 1.5) + 0.6 * sin(uv.y * 31.0 - TIME * 2.1), 0.7 * cos(uv.x * 14.0 + TIME * 1.2) + 0.4 * sin(uv.x * 27.0 + TIME * 1.9));
-	vec2 from = clamp(uv + to * much, vec2(0.001), vec2(0.999));
-	vec2 fringe = mid * 0.007 * edge * wet;
-	vec3 got = texture(picture, from).rgb;
-	if (edge * wet > 0.02) got.rb = vec2(texture(picture, from + fringe).r, texture(picture, from - fringe).b);
-	vec3 tinted = got * mix(vec3(1.0), vec3(0.82, 1.0, 1.03), wet);
-	tinted = mix(tinted, color * 0.55, wet * 0.62 * edge * edge);
+	float dark = wet * (0.06 + 0.5 * edge * edge);
 	float rim = under < 5.0 ? exp(-abs(line) * 90.0) : 0.0;
-	COLOR = vec4(tinted + vec3(0.55, 0.75, 0.75) * rim * amount, 1.0);
+	COLOR = vec4(color * 0.5 * dark + vec3(0.55, 0.75, 0.75) * rim * amount, dark);
 }
 """
 
@@ -109,7 +98,6 @@ var share := 1.0
 var _clear := 40.0
 var _ripples := 1.0
 var _amount := 0.0
-var _splash := 0.0
 var _filter: AudioEffectLowPassFilter
 var _color := Color.WHITE
 var _air: Environment
@@ -152,7 +140,6 @@ func _ready() -> void:
 	_view.shader = Shader.new()
 	_view.shader.code = VIEW
 	_view.set_shader_parameter("color", color)
-	_view.set_shader_parameter("waver", float(_data.get("waver", 1.0)))
 	_layer = CanvasLayer.new()
 	_layer.layer = -1
 	add_child(_layer)
@@ -190,19 +177,24 @@ func _ready() -> void:
 
 
 ## For looks that paint the sunlight on the bottom themselves, see sea_paint.gd. The game's own
-## fog then does the haze just as this did, without going over every point of the picture
-## once more. Gives how strong the sunlight should be. Only where there is water everywhere.
-func leave_to_fog() -> float:
+## fog then does the haze, without going over every point of the picture
+## once more. `sky` is how much of it covers the sky, which can be lighter overhead. Gives how
+## strong the sunlight should be. Only where there is water everywhere.
+func leave_to_fog(sky := 1.0) -> float:
 	_air = get_world_3d().environment
 	if _air == null or not bool(_data.get("on", true)):
 		return 0.0
-	for key: String in ["fog_enabled", "fog_mode", "fog_light_color", "fog_light_energy", "fog_sun_scatter", "fog_density", "fog_sky_affect"]:
+	for key: String in ["fog_enabled", "fog_mode", "fog_light_color", "fog_light_energy", "fog_sun_scatter", "fog_density", "fog_sky_affect", "fog_depth_begin", "fog_depth_end", "fog_depth_curve"]:
 		_air_was[key] = _air.get(key)
 	_air.fog_enabled = true
-	_air.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	_air.fog_mode = Environment.FOG_MODE_DEPTH
+	_air.fog_density = 1.0
+	# A little of it right from the start, or it looks like night instead of water.
+	_air.fog_depth_begin = 0.0
+	_air.fog_depth_curve = 0.75
 	_air.fog_light_energy = 1.0
 	_air.fog_sun_scatter = 0.0
-	_air.fog_sky_affect = 1.0
+	_air.fog_sky_affect = sky
 	share = 0.0
 	recolor(_color, _clear)
 	return _ripples
@@ -217,7 +209,10 @@ func recolor(color: Color, clear: float) -> void:
 		_view.set_shader_parameter("color", color)
 	if _air:
 		_air.fog_light_color = color
-		_air.fog_density = log(2.0) / clear
+		# What is near stays clear for aiming, and from there it goes dark steadily.
+		_air.fog_depth_end = clear * 2.2
+		if _air.sky and _air.sky.sky_material is ShaderMaterial:
+			_air.sky.sky_material.set_shader_parameter("haze", color)
 
 
 func _exit_tree() -> void:
@@ -288,12 +283,8 @@ func _process(delta: float) -> void:
 		return
 	var depth := _depth(camera.global_position)
 	var by_line := absf(depth) < NEAR_LINE
-	var before := _amount
 	# With a waterline to cross there is nothing to fade.
 	_amount = 1.0 if by_line else move_toward(_amount, 1.0 if depth > 0.0 else 0.0, delta * 3.0)
-	if not by_line and (before == 0.0) != (_amount == 0.0):
-		_splash = 1.0
-	_splash = move_toward(_splash, 0.0, delta * 1.4)
 	_show(_amount)
 	if _air:
 		_air.fog_enabled = _amount > 0.0
@@ -308,7 +299,6 @@ func _process(delta: float) -> void:
 		if share > 0.0:
 			_water.set_shader_parameter("clear", _clear / share)
 			_water.set_shader_parameter("ripples", _ripples * share)
-		_view.set_shader_parameter("splash", _splash * _splash)
 		_view.set_shader_parameter("wide", Vector2(tall * size.x / maxf(1.0, size.y), tall))
 		_drift.global_position = camera.global_position - camera.global_basis.z * 9.0
 		_rising.global_position = camera.global_position - camera.global_basis.z.slide(Vector3.UP).normalized() * 9.0 + Vector3.DOWN * 3.5
