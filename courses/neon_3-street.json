@@ -5,7 +5,7 @@
 	"lost_below": -3,
 	"lost_above": 45,
 	"spots": [["Tee", [15, 0.3, 79], 0], ["Sweeper", [15, 0.3, 54], 0], ["Crossing", [15, 0.3, 22], 90], ["Market", [-15, 0.3, 16], 0], ["Market end", [-15, 0.3, -36], 0], ["Crossing back", [-14, 0.3, -46], -90], ["Last bit", [15, 0.3, -46], 0], ["Green", [12, 0.3, -74], 0]],
-	"sky": {"top": "060314", "horizon": "2a0f52", "bottom": "0a0418", "ambient": "a79aff", "ambient_energy": 0.8, "sun": "e8dcff", "sun_energy": 0.7, "shadows": 120},
+	"sky": {"top": "060314", "horizon": "5a1470", "bottom": "0a0418", "ambient": "a79aff", "ambient_energy": 0.8, "sun": "e8dcff", "sun_energy": 0.7, "shadows": 120},
 	"tour": [{"path": [[-4, 20, 96], [4, 16, 46]], "look": [[4, 0, 20], [-4, 0, -30]], "seconds": 4}, {"path": [[-16, 3.5, 18], [-13, 4.5, -28]], "look": [[-14, 1, -10], [-8, 1, -60]], "seconds": 4}, {"path": [[4, 9, -52], [8, 6, -64]], "look": [[15, 0, -78], [16, 0, -80]], "seconds": 3}],
 	"pieces": [
 		{"id":"road","type":"box","at":[0.0,-0.85,1.0],"size":[18,1.0,210],"color":"15121f","locked":true},
@@ -138,6 +138,7 @@
 		{"id":"right-b-kerb-1","type":"box","at":[10.3,-0.675,-62.5],"size":[2.6,1.35,19],"color":"9a5cff","locked":true},
 		{"id":"right-b-drop-1","type":"ramp","at":[9,-0.35,-46.0],"size":[14,0.35,2.6],"turn":[0,-90,0],"color":"9a5cff","locked":true},
 		{"id":"green","type":"green","at":[15,-1.2,-79],"size":[12,1.2,14],"cup":[1.6,-1.2],"color":"3a5a6a"},
+		{"id":"look","type":"script","at":[0,0,0],"file":"city_look.gd","model":"street","keep":[],"locked":true},
 		{"id":"ride","type":"script","at":[0,0,0],"file":"neon_ride.gd","kind":"drain","to":"neon_4-last-train","cup":[16.6,0,-80.2],"tee":[13,0.3,44],"tee_turn":0,"locked":true}
 	]
 }
