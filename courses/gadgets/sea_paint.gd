@@ -8,7 +8,7 @@ extends RefCounted
 const WALL := 38.0
 const KINDS := ["plain", "gloss", "paint", "turf", "planks", "wood", "oldwood", "brass", "glass", "cloth",
 	"stripe", "glow", "stack", "cloud", "wing", "tile", "coral", "kelp", "sand", "hull", "fairway", "iron",
-	"skin", "clay"]
+	"skin", "clay", "dusk", "lit", "flesh", "pearl"]
 
 ## `base` is the colour of what has none of its own, and of the odd stripes of `stripe`.
 const SURFACE := """
@@ -194,6 +194,37 @@ void fragment() {
 		color *= (0.78 + 0.34 * mid) * (0.95 + 0.05 * sin(place.y * 55.0) * fine);
 		color = mix(color, vec3(0.45, 0.58, 0.46), smoothstep(0.66, 0.76, texture(sea, p * 0.29).g) * 0.6);
 		ROUGHNESS = 0.6;
+	}
+	if (kind == 24) {
+		// Violet rock, with specks of something that glows.
+		color *= 0.50 + 0.55 * texture(sea, p * 0.07).g + 0.25 * grit;
+		color = mix(color, vec3(0.70, 0.65, 0.92), smoothstep(0.55, 0.95, n.y + 0.5 * (mid - 0.5)) * 0.55);
+		vec2 cell = p * 1.6;
+		vec2 off = fract(cell) - 0.5 - 0.3 * (vec2(hash(floor(cell)), hash(floor(cell) + 7.0)) - 0.5);
+		glow = vec3(1.0, 0.55, 0.88) * smoothstep(0.07, 0.03, length(off)) * step(0.80, hash(floor(cell) + 3.0)) * fine;
+		ROUGHNESS = 0.95;
+	} else if (kind == 25) {
+		// Coral that glows a little. What has hardly any colour is the rock it sits on.
+		float grey = dot(color, vec3(0.333));
+		float strong = smoothstep(0.10, 0.28, max(color.r, max(color.g, color.b)) - min(color.r, min(color.g, color.b)));
+		bool own = base.r + base.g + base.b < 2.9;
+		if (own) {
+			// All in one colour: only how light it is comes from the model.
+			strong = 1.0;
+			color = base.rgb * (0.55 + 0.75 * dot(COLOR.rgb, vec3(0.333)));
+		}
+		vec3 bright = own ? color * (0.8 + 0.4 * mid) : clamp(vec3(grey) + (color - grey) * 1.55 + 0.10, 0.0, 1.0) * (0.75 + 0.45 * mid);
+		color = mix(vec3(0.42, 0.37, 0.68) * (0.6 + 0.8 * grey) * (0.7 + 0.5 * mid), bright, strong);
+		glow = color * 0.42 * strong;
+		ROUGHNESS = 0.7;
+	} else if (kind == 26) {
+		color *= 0.82 + 0.3 * mid;
+		glow = color * 0.55;
+		ROUGHNESS = 0.25;
+		shine = 0.10;
+	} else if (kind == 27) {
+		glow = color * (0.35 + 0.35 * max(0.0, dot(eye, -out_way))) + vec3(0.25, 0.10, 0.22) * rim;
+		ROUGHNESS = 0.15;
 	}
 	if (shine > 0.0) glow += mix(sky_low, sky_top, clamp(back.y, 0.0, 1.0)) * shine * smoothstep(-0.1, 0.3, back.y) * (0.2 + 2.4 * rim);
 	ALBEDO = color;

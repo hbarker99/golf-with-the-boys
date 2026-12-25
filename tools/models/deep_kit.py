@@ -25,6 +25,22 @@ def curve(points, n=24):
     return found
 
 
+class Road:
+    """The line that a ship_deck.gd piece follows, to build things along the outside of it."""
+    def __init__(self, points): self.points = points
+    def right(self, i):
+        a, b = self.points[max(0, i - 1)], self.points[min(len(self.points) - 1, i + 1)]; return Vector((a[2] - b[2], 0, b[0] - a[0])).normalized()
+    def spot(self, i, across, up): return Vector(self.points[i][:3]) + self.right(i) * across + Vector((0, up, 0))
+    def wall(self, i, side, back=.40):
+        """The top and the foot of the wall at a point, on its outside, and which way it goes up. None where there is no wall."""
+        edge, high = self.points[i][3 if side < 0 else 4], self.points[i][5 if side < 0 else 6]
+        if high < .4: return None
+        bend = math.radians(84) * max(0, min(1, (high - .5) / 1.2)) + math.radians(24) * max(0, min(1, (high - 3) / 2))
+        x, y = edge + math.sin(bend) * 1.8, (1 - math.cos(bend)) * 1.8; way = (math.cos(bend), math.sin(bend)) if bend > math.radians(80) else (0, 1)
+        long = max(.1, high - (1 - math.cos(bend)) * 1.8); out = (way[1], -way[0])
+        return tuple((x + way[0] * t + out[0] * back, y + way[1] * t + out[1] * back) for t in (long, 0)), way
+
+
 class Model:
     """Collects parts, and saves them as one mesh with a surface for each kind."""
     def __init__(self, name):

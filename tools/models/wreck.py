@@ -16,17 +16,7 @@ def ease(t): t = max(0, min(1, t)); return t * t * (3 - 2 * t)
 
 
 # ---- The hull ------------------------------------------------------------------
-def right(i):
-    a, b = road[max(0, i - 1)], road[min(len(road) - 1, i + 1)]; return Vector((a[2] - b[2], 0, b[0] - a[0])).normalized()
-def spot(i, across, up): return Vector(road[i][:3]) + right(i) * across + Vector((0, up, 0))
-def wall(i, side, back=.40):
-    """The top and the foot of the wall at a point, on its outside. None where there is no wall."""
-    edge, high = road[i][3 if side < 0 else 4], road[i][5 if side < 0 else 6]
-    if high < .4: return None
-    bend = math.radians(84) * max(0, min(1, (high - .5) / 1.2)) + math.radians(24) * max(0, min(1, (high - 3) / 2))
-    x, y = edge + math.sin(bend) * 1.8, (1 - math.cos(bend)) * 1.8; way = (math.cos(bend), math.sin(bend)) if bend > math.radians(80) else (0, 1)
-    long = max(.1, high - (1 - math.cos(bend)) * 1.8); out = (way[1], -way[0])
-    return tuple((x + way[0] * t + out[0] * back, y + way[1] * t + out[1] * back) for t in (long, 0)), way
+line = Road(road); right, spot, wall = line.right, line.spot, line.wall
 m = Model("hull")
 def shell(first, last, sides, bottom, narrow):
     """The planks of the ship under the deck, down into the sand."""
@@ -62,7 +52,7 @@ m = Model("mast"); sh = math.radians(75); ex, ey = .85 + math.sin(sh) * .9, (mat
 def under(i, t): a = math.pi * t; return spot(i, (road[i][3] + ex - .85) * math.cos(a), ey - .02 - 1.55 * math.sin(a))
 rows = range(93, 121); m.mesh([under(i, k / 12) for i in rows for k in range(13)], [(r * 13 + k, r * 13 + 13 + k, r * 13 + 14 + k, r * 13 + 1 + k) for r in range(len(rows) - 1) for k in range(12)], WOOD, "oldwood", True)
 for i in (95, 100, 105, 110, 115, 119):      # iron bands, a hair proud of the wood
-    line = [under(i, k / 14) for k in range(15)] + [spot(i, -(road[i][3] + math.sin(a) * .92), (math.cos(a) - 1) * .92 + .0) for a in (sh * .8, sh * .55, sh * .3)] ; line2 = line + [spot(i, road[i][4] + math.sin(a) * .92, (math.cos(a) - 1) * .92) for a in (sh * .3, sh * .55, sh * .8)]
+    band = [under(i, k / 14) for k in range(15)] + [spot(i, -(road[i][3] + math.sin(a) * .92), (math.cos(a) - 1) * .92 + .0) for a in (sh * .8, sh * .55, sh * .3)] ; line2 = band + [spot(i, road[i][4] + math.sin(a) * .92, (math.cos(a) - 1) * .92) for a in (sh * .3, sh * .55, sh * .8)]
     mid = spot(i, 0, -1.0); f = Vector((0, 0, -1)).cross(right(i)).cross(right(i)); along = Vector((0, 0, .17)); n = len(line2)
     pts = [p + (p - mid).normalized() * .012 + along * s for s in (-1, 1) for p in line2]; m.mesh(pts, [(k, k + 1, n + k + 1, n + k) for k in range(n) if k + 1 < n] + [(n - 1, 0, n, 2 * n - 1)], IRON, "iron", True)
 for i, side, long, drop in ((104, -1, 9, 5.0), (111, 1, 8, 3.5)):      # what is left of its yards

@@ -115,8 +115,9 @@ static func steps(from: float, fine: float, close: float, far: float) -> PackedF
 	return both
 
 
-## Lumps of rock covered in coral. `most` is how big they get.
-func heads(count: int, wide: Vector2, most := 1.15, clear := 3.0) -> void:
+## Lumps of rock covered in coral. `most` is how big they get, and `paint` is instead of
+## their own.
+func heads(count: int, wide: Vector2, most := 1.15, clear := 3.0, paint: Material = null) -> void:
 	var sizes := [2.7, 3.6, 4.8, 5.1, 6.9, 4.2]
 	var there := []
 	for i in count:
@@ -129,22 +130,22 @@ func heads(count: int, wide: Vector2, most := 1.15, clear := 3.0) -> void:
 			continue
 		there.append(Vector3(x, needs * 0.7, z))
 		var place: Array[Transform3D] = [Transform3D(Basis(Vector3.UP, dice.randf() * TAU).scaled(Vector3.ONE * size), Vector3(x, ground.call(x, z), z))]
-		var near: MultiMeshInstance3D = _paint.many(_under, _paint.model("head-%d" % kind, Color.WHITE, "reef"), place)
-		var far: MultiMeshInstance3D = _paint.many(_under, _paint.model("head-%d-far" % kind, Color.WHITE, "reef"), place, null, false)
+		var near: MultiMeshInstance3D = _paint.many(_under, _paint.model("head-%d" % kind, Color.WHITE, "reef"), place, paint)
+		var far: MultiMeshInstance3D = _paint.many(_under, _paint.model("head-%d-far" % kind, Color.WHITE, "reef"), place, paint, false)
 		if near and far:
 			near.visibility_range_end = 28.0
 			far.visibility_range_begin = 28.0
 
 
 ## Scatters a model over the sand.
-func sprinkle(file: String, count: int, wide: Vector2, clear: float, least: float, most: float) -> void:
+func sprinkle(file: String, count: int, wide: Vector2, clear: float, least: float, most: float, paint: Material = null) -> void:
 	var places: Array[Transform3D] = []
 	for i in count:
 		var x := middle.x + dice.randf_range(-wide.x, wide.x)
 		var z := middle.z + dice.randf_range(-wide.y, wide.y)
 		if room.call(x, z) > clear:
 			places.append(Transform3D(Basis(Vector3.UP, dice.randf() * TAU).scaled(Vector3.ONE * dice.randf_range(least, most)), Vector3(x, ground.call(x, z) - 0.05, z)))
-	_paint.many(_under, _paint.model(file, Color.WHITE, "reef"), places, _paint.look("kelp", Color.WHITE, true) if file.begins_with("kelp") else null, false)
+	_paint.many(_under, _paint.model(file, Color.WHITE, "reef"), places, _paint.look("kelp", Color.WHITE, true) if file.begins_with("kelp") else paint, false)
 
 
 ## A school of fish that swims round and round `at`. There are five kinds.
