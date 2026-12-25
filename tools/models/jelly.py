@@ -65,6 +65,16 @@ for k in range(5):      # the frilly bits in the middle
     m.surface(fn, 14, 2, white(.8), "strands")
 m.ball((0, .34, 0), (.27, .20, .27), white(.6), "strands", (14, 7)); save(m)
 
+m = Model("jelly-far")      # the same, but simpler, for the many that only drift past
+m.lathe([(1.0 * math.cos(a) ** .82 if a < 1.57 else 0, math.sin(a)) for a in [k / 6 * math.pi / 2 for k in range(7)]], "ffffff", "bell", 20)
+for k in range(16):
+    a = TAU * k / 16; x, z = math.cos(a), math.sin(a); long = .92 + .2 * math.sin(k * 5.1)
+    m.tube([(x * (.95 - .10 * math.sin(t * 2.6 + k)), -.05 - long * t, z * (.95 - .10 * math.sin(t * 2.6 + k))) for t in [j / 4 for j in range(5)]], lambda t: .034 * (1 - .65 * t), white(0), "strands", 3, False)
+for k in range(5):
+    a = TAU * (k + .3) / 5; x, z = math.cos(a), math.sin(a)
+    m.surface(lambda u, v: ((.16 + .10 * u + .05 * math.sin(u * 9 + k)) * x + (v - .5) * -z * (.26 - .16 * u), .30 - 1.05 * u, (.16 + .10 * u + .05 * math.sin(u * 9 + k)) * z + (v - .5) * x * (.26 - .16 * u)), 6, 1, white(.8), "strands")
+m.ball((0, .34, 0), (.27, .20, .27), white(.6), "strands", (8, 5)); save(m)
+
 # ---- Clams, with a floor that a ball rolls onto ---------------------------------------
 R = 2.2; fan = lambda a, v: 1 + .055 * math.cos(a * 11) * v
 def half(high, back, name, kind, colours, inner=False):

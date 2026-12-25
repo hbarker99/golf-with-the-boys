@@ -263,6 +263,7 @@ func _grow_reef() -> void:
 	_bed.room = _room
 	_bed.middle = Vector3(8, -11, -55)
 	_bed.light(HAZE, ABOVE, 0.7)
+	_bed.shadows(60.0)
 	_air = get_world_3d().environment
 	if _air:
 		# The sea is only outside, so what is near stays clear.
@@ -297,6 +298,36 @@ func _deck_paint(glass: bool, lamps: PackedVector4Array, lawn := Vector3(0, -99,
 	return made
 
 
+## Only the part of a deck that is glass, or only the part that isn't. The paint leaves out
+## the other part too, but that costs as much as painting it.
+func _half(mesh: ArrayMesh, glass: bool) -> ArrayMesh:
+	var was := mesh.surface_get_arrays(0)
+	var uvs: PackedVector2Array = was[Mesh.ARRAY_TEX_UV]
+	var made := []
+	made.resize(Mesh.ARRAY_MAX)
+	made[Mesh.ARRAY_VERTEX] = PackedVector3Array()
+	made[Mesh.ARRAY_NORMAL] = PackedVector3Array()
+	made[Mesh.ARRAY_TEX_UV] = PackedVector2Array()
+	for i in range(0, uvs.size(), 3):
+		var low := INF
+		var high := -INF
+		for k in 3:
+			# As in DECK, where everything from 76 on is a rim.
+			var across := absf(uvs[i + k].x)
+			var wall := 0.0 if across >= 76.0 else across - 38.0
+			low = minf(low, wall)
+			high = maxf(high, wall)
+		if (high > 3.0) if glass else (low <= 3.0):
+			for k in 3:
+				made[Mesh.ARRAY_VERTEX].append(was[Mesh.ARRAY_VERTEX][i + k])
+				made[Mesh.ARRAY_NORMAL].append(was[Mesh.ARRAY_NORMAL][i + k])
+				made[Mesh.ARRAY_TEX_UV].append(uvs[i + k])
+	var half := ArrayMesh.new()
+	if made[Mesh.ARRAY_VERTEX]:
+		half.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made)
+	return half
+
+
 func _dress_rooms() -> void:
 	var domes: Array = _course.pieces["dome"].data["domes"]
 	var hoops: Array = _course.pieces["dome"].data["hoops"]
@@ -324,8 +355,8 @@ func _dress_rooms() -> void:
 	for line: Array in [["lower", _rooms[0], tee], ["upper-a", _rooms[1], Vector3(0, 99, 0)], ["upper-b", _rooms[1], Vector3(0, 99, 0)]]:
 		var deck := _gadget(line[0])
 		var mesh: ArrayMesh = _paint.skin_deck(deck, 0, deck._road.size() - 1)
-		Build.mesh(self, mesh, Vector3.ZERO, _deck_paint(false, line[1], line[2]))
-		_see_through(self, mesh, _deck_paint(true, line[1]))
+		Build.mesh(self, _half(mesh, false), Vector3.ZERO, _deck_paint(false, line[1], line[2]))
+		_see_through(self, _half(mesh, true), _deck_paint(true, line[1]))
 	for id: String in ["back", "end"]:
 		var room: int = 0 if id == "back" else 1
 		for each: MeshInstance3D in _course.pieces[id].find_children("*", "MeshInstance3D", true, false):

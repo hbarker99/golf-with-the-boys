@@ -130,7 +130,7 @@ void fragment() {
 ## and looks up how far from its middle each thing behind it is.
 const HALO := """
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, depth_test_disabled, shadows_disabled, cull_disabled;
+render_mode unshaded, blend_add, depth_draw_never, depth_test_disabled, shadows_disabled, cull_disabled, fog_disabled;
 uniform sampler2D depths : hint_depth_texture, filter_nearest, repeat_disable;
 uniform float clear = 60.0;
 varying vec3 middle;
@@ -197,17 +197,26 @@ func _ready() -> void:
 		_dress.call_deferred()
 
 
+func _exit_tree() -> void:
+	if _bed:
+		_bed.finish()
+
+
 func _dress() -> void:
 	if not is_inside_tree():
 		return
 	_paint = _course.gadget("sea_paint.gd").new()
 	if _gadget("ledge") == null or not _paint.start(_course, "trench"):
 		return
+	var wet := _gadget("underwater")
+	if wet:
+		wet.leave_to_fog()
 	_bed = _course.gadget("sea_bed.gd").new()
 	_bed.start(self, _paint, _course.gadget("reef_look.gd"), 11)
 	_halo = _paint.special(HALO)
 	_halo.render_priority = 5
 	_bone = _paint.special(SKIN, {"own": Vector3(0.22, 0.20, 0.17)})
+	_bed.shadows(45.0)
 	_dress_ledge()
 	_plant()
 	_dress_ribs()
@@ -301,6 +310,7 @@ func _plant() -> void:
 		if shown:
 			shown.scale = Vector3.ONE * size
 			shown.material_override = paints[kind]
+			shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			halos.append([weed.position + Vector3.UP * size * 0.8, 1.9 * size, GLOWS[kind]])
 	# More of them on the rock, where nobody plays.
 	var road: Array = _gadget("ledge")._road

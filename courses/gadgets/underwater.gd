@@ -111,6 +111,9 @@ var _ripples := 1.0
 var _amount := 0.0
 var _splash := 0.0
 var _filter: AudioEffectLowPassFilter
+var _color := Color.WHITE
+var _air: Environment
+var _air_was := {}
 
 
 func setup(piece: Piece) -> void:
@@ -124,6 +127,7 @@ func _ready() -> void:
 		return
 	var sea := _picture()
 	var color := Color(str(_data.get("color", "1f8fb0")))
+	_color = color
 	_water = _made(WATER)
 	_water.set_shader_parameter("sea", sea)
 	_water.set_shader_parameter("color", color)
@@ -185,7 +189,41 @@ func _ready() -> void:
 	_show(0.0)
 
 
+## For looks that paint the sunlight on the bottom themselves, see sea_paint.gd. The game's own
+## fog then does the haze just as this did, without going over every point of the picture
+## once more. Gives how strong the sunlight should be. Only where there is water everywhere.
+func leave_to_fog() -> float:
+	_air = get_world_3d().environment
+	if _air == null or not bool(_data.get("on", true)):
+		return 0.0
+	for key: String in ["fog_enabled", "fog_mode", "fog_light_color", "fog_light_energy", "fog_sun_scatter", "fog_density", "fog_sky_affect"]:
+		_air_was[key] = _air.get(key)
+	_air.fog_enabled = true
+	_air.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	_air.fog_light_energy = 1.0
+	_air.fog_sun_scatter = 0.0
+	_air.fog_sky_affect = 1.0
+	share = 0.0
+	recolor(_color, _clear)
+	return _ripples
+
+
+## The colour of the water far away, and how many metres you can see.
+func recolor(color: Color, clear: float) -> void:
+	_color = color
+	_clear = clear
+	if _water:
+		_water.set_shader_parameter("color", color)
+		_view.set_shader_parameter("color", color)
+	if _air:
+		_air.fog_light_color = color
+		_air.fog_density = log(2.0) / clear
+
+
 func _exit_tree() -> void:
+	if _air:
+		for key: String in _air_was:
+			_air.set(key, _air_was[key])
 	if _filter:
 		for i in range(AudioServer.get_bus_effect_count(0) - 1, -1, -1):
 			if AudioServer.get_bus_effect(0, i) == _filter:
@@ -257,6 +295,8 @@ func _process(delta: float) -> void:
 		_splash = 1.0
 	_splash = move_toward(_splash, 0.0, delta * 1.4)
 	_show(_amount)
+	if _air:
+		_air.fog_enabled = _amount > 0.0
 	if _amount > 0.0:
 		var above := camera.global_basis.inverse() * Vector3.UP
 		var tall := tan(deg_to_rad(camera.fov) / 2.0)

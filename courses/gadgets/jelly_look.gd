@@ -6,14 +6,18 @@ extends Node3D
 ## It knows the pieces of the course by their ids. The models come from tools/models/jelly.py,
 ## the paint from sea_paint.gd, and the reef from sea_bed.gd.
 
-const MOST := 20
+## The field is painted in stretches this long, each lit by the jellyfish nearest to it.
+const STRETCH := 10
+const MOST := 7
 ## The field: pale sand that catches the light of the jellyfish, with grass at both ends.
 const FIELD := """
 shader_type spatial;
+SUNLIGHT
 uniform sampler2D sea : repeat_enable, filter_linear_mipmap_anisotropic;
-uniform vec4 jellies[20];
-uniform vec3 colors[20];
+uniform vec4 jellies[7];
+uniform vec3 colors[7];
 uniform vec3 lift;
+uniform float ripples = 0.0;
 varying vec3 world;
 varying vec3 facing;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -40,7 +44,7 @@ void fragment() {
 	float lawn = max(tee, end) * flat_ * step(abs(UV.x), 30.0);
 	float blades = mix(0.5, texture(sea, at * 0.55).b, 0.75 * exp(-length(VERTEX) * 0.06));
 	color = mix(color, mix(vec3(0.10, 0.36, 0.18), vec3(0.20, 0.58, 0.28), smoothstep(0.2, 0.8, blades)), lawn);
-	for (int i = 0; i < 20; i++) {
+	for (int i = 0; i < 7; i++) {
 		vec3 to = world - jellies[i].xyz;
 		float near = dot(to, to);
 		float size = jellies[i].w * jellies[i].w;
@@ -50,7 +54,7 @@ void fragment() {
 	vec3 out_ = world - lift;
 	glow += vec3(0.25, 0.85, 1.0) * 0.55 * exp(-dot(out_, out_) / 14.0);
 	ALBEDO = color;
-	EMISSION = glow * (0.45 + 0.55 * color);
+	EMISSION = glow * (0.45 + 0.55 * color) + sunlight(sea, world, facing) * ripples;
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.1;
 }
@@ -74,7 +78,7 @@ void vertex() {
 """
 const BELL := """
 shader_type spatial;
-render_mode unshaded, cull_back, depth_draw_never, shadows_disabled;
+render_mode unshaded, cull_back, depth_draw_never, shadows_disabled, fog_disabled;
 """ + START + """
 }
 void fragment() {
@@ -146,7 +150,8 @@ var _course: Course
 var _settings := {}
 var _paint: RefCounted
 var _bed: RefCounted
-var _field: ShaderMaterial
+## Each stretch of the field: [where its middle is, its paint].
+var _field: Array[Array] = []
 var _jellies: Node
 var _parts: Array = []
 var _reds := -1.0
@@ -177,6 +182,9 @@ func _dress() -> void:
 	_paint = _course.gadget("sea_paint.gd").new()
 	if _gadget("field") == null or not _paint.start(_course, "jelly"):
 		return
+	var wet := _gadget("underwater")
+	if wet:
+		_paint.ripples = wet.leave_to_fog()
 	_bed = _course.gadget("sea_bed.gd").new()
 	_bed.start(self, _paint, _course.gadget("reef_look.gd"), 8)
 	_grow_reef()
@@ -196,18 +204,15 @@ func _process(_delta: float) -> void:
 	if is_instance_valid(_jellies):
 		var places := PackedVector4Array()
 		var colors := PackedVector3Array()
-		for i in mini(MOST, _jellies._jellies.size()):
+		for i in _jellies._jellies.size():
 			var jelly: Node3D = _jellies._jellies[i]
 			var color: Color = jelly.paint.albedo_color
 			places.append(Vector4(jelly.position.x, jelly.position.y, jelly.position.z, float(_jellies._lines[i][5])))
 			colors.append(Vector3(color.r, color.g, color.b))
 			for part: ShaderMaterial in _parts[i]:
 				part.set_shader_parameter("base", _bright(color))
-		while places.size() < MOST:
-			places.append(Vector4(0, -999, 0, 0.001))
-			colors.append(Vector3.ZERO)
-		_field.set_shader_parameter("jellies", places)
-		_field.set_shader_parameter("colors", colors)
+		for stretch in _field:
+			_light_up(stretch[0], stretch[1], places, colors)
 	if _turtle:
 		var turn := time * 0.07
 		var out := Vector3(cos(turn), 0, sin(turn))
@@ -215,6 +220,20 @@ func _process(_delta: float) -> void:
 		_turtle[0].basis = Basis.looking_at(Vector3(-out.z, cos(time * 0.23) * 0.1, out.x), Vector3.UP).scaled(Vector3.ONE * 1.5)
 		for i in 2:
 			_turtle[i + 1].rotation.z = (1.0 if i else -1.0) * (0.35 + 0.45 * sin(time * 1.7))
+
+
+## Gives a stretch of the field the jellyfish nearest to it.
+func _light_up(middle: Vector3, paint: ShaderMaterial, places: PackedVector4Array, colors: PackedVector3Array) -> void:
+	var order := range(places.size())
+	order.sort_custom(func(a: int, b: int) -> bool:
+		return Vector3(places[a].x, places[a].y, places[a].z).distance_squared_to(middle) < Vector3(places[b].x, places[b].y, places[b].z).distance_squared_to(middle))
+	var near := PackedVector4Array()
+	var tints := PackedVector3Array()
+	for i in MOST:
+		near.append(places[order[i]] if i < order.size() else Vector4(0, -999, 0, 0.001))
+		tints.append(colors[order[i]] if i < order.size() else Vector3.ZERO)
+	paint.set_shader_parameter("jellies", near)
+	paint.set_shader_parameter("colors", tints)
 
 
 ## The colours of the plain ones, but stronger.
@@ -248,6 +267,7 @@ func _grow_reef() -> void:
 	_bed.room = _room
 	_bed.middle = middle
 	_bed.light(HAZE, ABOVE, 0.45)
+	_bed.shadows(65.0)
 	_bed.shafts(9, 80.0, 26.0)
 	_bed.bed(_bed.steps(-12.0, 5.0, 70.0, 300.0), _bed.steps(-74.0, 5.0, 100.0, 300.0)).material_override = _paint.look("dusk", Color("a79ade"))
 	var lit: Material = _paint.look("lit", Color.WHITE, true)
@@ -316,7 +336,7 @@ func _crowd() -> void:
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.use_custom_data = true
-	many.mesh = _paint.model("jelly")
+	many.mesh = _paint.model("jelly-far")
 	if many.mesh == null:
 		return
 	var dice: RandomNumberGenerator = _bed.dice
@@ -353,8 +373,13 @@ func _jelly_paint(code: String, color: Color, crowd := 0.0) -> ShaderMaterial:
 func _dress_field() -> void:
 	var deck := _gadget("field")
 	var lift: Piece = _course.pieces["lift"]
-	_field = _paint.special(FIELD, {"lift": lift.position})
-	Build.mesh(self, _paint.skin_deck(deck, 0, deck._road.size() - 1), Vector3.ZERO, _field)
+	var last: int = deck._road.size() - 1
+	for from in range(0, last, STRETCH):
+		var until := mini(last, from + STRETCH)
+		var middle: Array = deck._road[(from + until) / 2]
+		var paint: ShaderMaterial = _paint.special(FIELD.replace("SUNLIGHT", _paint.SUNLIGHT), {"lift": lift.position, "ripples": _paint.ripples})
+		Build.mesh(self, _paint.skin_deck(deck, from, until), Vector3.ZERO, paint)
+		_field.append([Vector3(middle[0], middle[1], middle[2]), paint])
 	_paint.put(self, "ridge")
 	_paint.put(self, "island")
 	var rock: Material = _paint.look("dusk", Color("7468b8"))
