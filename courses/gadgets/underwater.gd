@@ -102,6 +102,8 @@ var _filter: AudioEffectLowPassFilter
 var _color := Color.WHITE
 var _air: Environment
 var _air_was := {}
+## How much of the fog covers the sky.
+var _sky := 1.0
 
 
 func setup(piece: Piece) -> void:
@@ -194,6 +196,7 @@ func leave_to_fog(sky := 1.0) -> float:
 	_air.fog_depth_curve = 0.75
 	_air.fog_light_energy = 1.0
 	_air.fog_sun_scatter = 0.0
+	_sky = sky
 	_air.fog_sky_affect = sky
 	share = 0.0
 	recolor(_color, _clear)
@@ -287,7 +290,10 @@ func _process(delta: float) -> void:
 	_amount = 1.0 if by_line else move_toward(_amount, 1.0 if depth > 0.0 else 0.0, delta * 3.0)
 	_show(_amount)
 	if _air:
-		_air.fog_enabled = _amount > 0.0
+		# Never switched off: without fog every surface has to be worked out anew by the
+		# graphics card, which stopped the game for seconds when a ride came up for air.
+		_air.fog_density = 1.0 if _amount > 0.0 else 0.0
+		_air.fog_sky_affect = _sky if _amount > 0.0 else 0.0
 	if _amount > 0.0:
 		var above := camera.global_basis.inverse() * Vector3.UP
 		var tall := tan(deg_to_rad(camera.fov) / 2.0)
