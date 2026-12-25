@@ -14,7 +14,7 @@
 {"id": "hold-back", "type": "box", "at": [-20.78, 3.48, -53.21], "size": [10.4, 5, 0.6], "color": "6b4a2e", "locked": true},
 {"id": "hold-left", "type": "box", "at": [-25.78, 3.48, -67.99], "size": [0.5, 5, 28.965000000000003], "color": "6b4a2e", "locked": true},
 {"id": "hold-right", "type": "box", "at": [-15.78, 3.48, -61.51], "size": [0.5, 5, 16.0], "color": "6b4a2e", "locked": true},
-{"id": "green", "type": "green", "at": [26.57, -1.17, -143.44], "turn": [0, -100.0, 0], "size": [15, 1, 17], "cup": [-3.5, -3.2], "color": "6fd07a"},
+{"id": "green", "type": "green", "at": [26.57, -1.37, -143.44], "turn": [0, -100.0, 0], "size": [15, 1.2, 17], "cup": [-3.5, -3.2], "color": "6fd07a"},
 {"id": "edge-a", "type": "box", "at": [27.9, -0.07, -151.02], "turn": [0, -100.0, 0], "size": [0.4, 1.2, 17], "color": "8a6a48"},
 {"id": "edge-b", "type": "box", "at": [25.23, -0.07, -135.86], "turn": [0, -100.0, 0], "size": [0.4, 1.2, 17], "color": "8a6a48"},
 {"id": "edge-c", "type": "box", "at": [35.13, -0.07, -141.93], "turn": [0, -100.0, 0], "size": [15.8, 1.2, 0.4], "color": "8a6a48"},

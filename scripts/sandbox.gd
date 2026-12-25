@@ -796,6 +796,8 @@ func _lost_ball(which: Ball, why := "Gone. One stroke penalty.") -> void:
 		_extras.erase(which)
 		which.queue_free()
 		return
+	if state == State.HOLED and not timed_out:
+		return
 	sounds.play("lost", 0.8)
 	if state == State.PLACING:
 		return
@@ -841,6 +843,8 @@ func _on_holed(which: Ball) -> void:
 	if state == State.HOLED or state == State.PLACING:
 		return
 	state = State.HOLED
+	# End the ball's motion after the cup's physics callback has finished.
+	which.hold.call_deferred()
 	ball_holed.emit(which.look, which.global_position, which.up)
 	sounds.play("holed", 0.9)
 	_rumble(0.6, 0.5)
