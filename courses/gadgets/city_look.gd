@@ -10,14 +10,14 @@ extends Node3D
 ##
 ## Pieces named in `keep` stay to be seen. All others are in the model already.
 
-enum {PLAIN, NEON, METAL, GLOSS, WALL, ADVERT, PAINT, TURF, TILE, PANEL, CARPET}
+enum {PLAIN, NEON, METAL, GLOSS, WALL, ADVERT, PAINT, TURF, TILE, PANEL, CARPET, GRID, CANDY}
 
-const KINDS := {"plain": PLAIN, "neon": NEON, "metal": METAL, "gloss": GLOSS, "ad": ADVERT, "tile": TILE, "panel": PANEL}
+const KINDS := {"plain": PLAIN, "neon": NEON, "metal": METAL, "gloss": GLOSS, "ad": ADVERT, "tile": TILE, "panel": PANEL, "grid": GRID}
 ## Which places are out in the rain, and which have streets' reflections: one from each side.
 const WET_PLACES := ["street", "roofs"]
 const TWO_SIDED := ["street", "train"]
 ## Which places have no wet ground at all, and so need no reflections.
-const INDOORS := ["arcade"]
+const INDOORS := ["arcade", "game"]
 const MOST_BALLS := 8
 const DROPS := 1100
 
@@ -136,6 +136,29 @@ void fragment() {
 		// The carpet's pattern glows a little by itself, like all arcade carpets.
 		vec3 thread = texture(art, vec2((world.x + 34.0) / 68.0 * 4.6, (world.z - 26.0) / 52.0 * 3.5)).rgb;
 		seen = thread * (light * 1.5 + 0.22);
+	} else if (kind == 11) {
+		// A floor of light: lines every two metres, in the colour that goes with its number.
+		vec3 line = COLOR.a < 0.3 ? vec3(0.02, 0.80, 0.22) : (COLOR.a < 0.6 ? vec3(0.05, 0.35, 1.0) : (COLOR.a < 0.9 ? vec3(0.85, 0.06, 0.75) : vec3(0.07, 0.012, 0.26)));
+		bool far = COLOR.a > 0.9;
+		vec2 p = (abs(n.y) > 0.5 ? world.xz : (abs(n.x) > 0.5 ? world.zy : world.xy)) / (far ? 8.0 : 2.0);
+		vec2 soft = fwidth(p) + 0.001;
+		vec2 off = abs(fract(p + 0.5) - 0.5);
+		float thin = far ? 0.02 : 0.012;
+		// Lines thinner than a dot get fainter instead, or they would flicker far away.
+		vec2 on = (1.0 - smoothstep(vec2(thin), thin + soft * 1.2, off)) * clamp(vec2(thin * 3.0) / soft, 0.0, 1.0);
+		float glow = exp(-min(off.x, off.y) * 16.0);
+		float tile = fract(sin(dot(floor(p + 0.001), vec2(12.9, 78.2))) * 43758.5);
+		seen = light * line * 0.55 + line * (0.05 + 0.04 * tile) + line * (max(on.x, on.y) * 1.1 + glow * 0.16);
+		seen += anywhere(reflect(-eye, n)) * (0.05 + 0.5 * skim);
+	} else if (kind == 12) {
+		// Blocks that move or break, so they aren't in the model: shiny, with bright edges.
+		vec3 own = base.rgb * COLOR.rgb;
+		vec2 p = fract(UV * vec2(3.0, 2.0));
+		vec2 edge = min(p, 1.0 - p);
+		float rim = 1.0 - smoothstep(0.03, 0.09, min(edge.x, edge.y));
+		float sky = 0.62 + 0.38 * n.y;
+		vec3 air = mix(vec3(1.0, 0.75, 0.95), vec3(0.75, 0.9, 1.0), 0.5 + 0.5 * n.x);
+		seen = own * (air * sky * 0.85 + power) + (own * 0.5 + 0.12) * rim * (0.35 + 0.4 * n.y) + anywhere(reflect(-eye, n)) * (0.05 + 0.6 * skim);
 	}
 	seen = far_off(seen, world, CAMERA_POSITION_WORLD);
 	if (mains < 1.0) {
@@ -323,16 +346,17 @@ void fragment() {
 }
 """
 
+## These stay for the next hole, so that each is only loaded once.
 static var _shaders := {}
+static var _pictures := {}
+static var _models := {}
 
 var _course: Course
 var _settings := {}
 var _air: Environment
 var _before := {}
 var _glow_before: Array[float] = []
-var _pictures := {}
 var _looks := {}
-var _models := {}
 var _wet: Array[ShaderMaterial] = []
 var _name := "street"
 var _hover: Array[Dictionary] = []
@@ -372,12 +396,8 @@ func _dress() -> void:
 			return
 	if _model(_name).is_empty() or _model(_name + "-parts").is_empty():
 		return
-	var dots := Image.create(128, 128, false, Image.FORMAT_L8)
-	var dice := RandomNumberGenerator.new()
-	dice.seed = 3
-	for i in 128 * 128:
-		dots.set_pixel(i % 128, i / 128, Color.from_hsv(0, 0, dice.randf()))
-	_pictures.dots = ImageTexture.create_from_image(dots)
+	if not _pictures.has("dots"):
+		_make_dots()
 	_dim_the_lights()
 	var keep: Array = _settings.get("keep", [])
 	for id: String in _course.pieces:
@@ -389,8 +409,7 @@ func _dress() -> void:
 		if _course.is_ancestor_of(each) and not each.visible:
 			each.remove_from_group("arcade_screens")
 	_fill_the_sky()
-	if _name in WET_PLACES:
-		_make_rain()
+	_make_rain()
 	set_process(true)
 
 
@@ -409,6 +428,8 @@ func _process(_delta: float) -> void:
 # --- Materials ------------------------------------------------------------------
 
 func _load_picture(file: String) -> bool:
+	if _pictures.has(file):
+		return true
 	var path := _course.gadget_folder.path_join("../textures/" + file).simplify_path()
 	var picture := Image.load_from_file(path) if FileAccess.file_exists(path) else null
 	if picture == null:
@@ -418,16 +439,43 @@ func _load_picture(file: String) -> bool:
 	return true
 
 
-func _made_of(code: String, settings: Dictionary) -> ShaderMaterial:
-	var key := [code.length(), settings]
-	if _looks.has(key):
-		return _looks[key]
+func _make_dots() -> void:
+	var dots := Image.create(128, 128, false, Image.FORMAT_L8)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 3
+	for i in 128 * 128:
+		dots.set_pixel(i % 128, i / 128, Color.from_hsv(0, 0, dice.randf()))
+	_pictures.dots = ImageTexture.create_from_image(dots)
+
+
+static func _shader(code: String) -> Shader:
 	if not _shaders.has(code):
 		var shader := Shader.new()
 		shader.code = code.replace("COMMON\n", COMMON)
 		_shaders[code] = shader
+	return _shaders[code]
+
+
+## One of each kind of surface, for a ride that is about to show the next place.
+static func every_look() -> Array[Material]:
+	var all: Array[Material] = []
+	for code: String in [SOLID, PANE, WET, LIGHT, STEAM, RAIN]:
+		var made := ShaderMaterial.new()
+		made.shader = _shader(code)
+		all.append(made)
+	return all
+
+
+func looks_later() -> Array[Material]:
+	return every_look()
+
+
+func _made_of(code: String, settings: Dictionary) -> ShaderMaterial:
+	var key := [code.length(), settings]
+	if _looks.has(key):
+		return _looks[key]
 	var made := ShaderMaterial.new()
-	made.shader = _shaders[code]
+	made.shader = _shader(code)
 	for each: String in settings:
 		made.set_shader_parameter(each, settings[each])
 	_looks[key] = made
@@ -627,6 +675,18 @@ func _dress_piece(id: String, piece: Piece, keep: bool) -> void:
 			_dress_slot(gadget)
 		"arcade_power_cut.gd":
 			_hover.append({"node": gadget, "move": _follow_power})
+		"game_belt.gd":
+			_hide_all(gadget)
+			for arrow: Node3D in gadget._arrows:
+				for bar in _meshes(arrow):
+					bar.visible = true
+					bar.material_override = _look(NEON, piece.color("ffd21f"), 0.8)
+		"game_bricks.gd", "game_invaders.gd", "game_boss.gd":
+			_sweeten(gadget)
+		"game_glitch.gd":
+			pass
+		"kid_mouth.gd":
+			_dress_kid(gadget)
 		"roof_awning.gd":
 			_repaint(piece)
 		_:
@@ -689,6 +749,24 @@ func _dress_escalator(stairs: Node3D) -> void:
 			var up := 1.0 - fposmod(i / 40.0 + t * 0.09, 1.0)
 			it.position = Vector3(0, up * size.y, -up * size.z)
 			it.rotation.x = atan2(size.y, size.z)})
+
+
+## Blocks that can be broken keep their own meshes, in shinier paint.
+func _sweeten(from: Node) -> void:
+	for each in _meshes(from):
+		each.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var old := (each.material_override if each.material_override else each.get_active_material(0)) as StandardMaterial3D
+		if old:
+			var white := old.albedo_color.s < 0.05 and old.albedo_color.v > 0.9
+			each.material_override = _look(NEON, old.albedo_color, 0.75) if white else _look(CANDY, old.albedo_color, 0.28 if old.emission_energy_multiplier > 0.2 else 0.05)
+
+
+func _dress_kid(kid: Node3D) -> void:
+	_swap(kid, kid, "kid")
+	for i in 2:
+		_add_part(kid._folds[i], _name + "-parts", "kid-lip").rotation.x = PI * i
+		_add_part(kid._pupils[i], _name + "-parts", "kid-iris")
+	_add_part(kid._upper, _name + "-parts", "kid-teeth")
 
 
 func _dress_claw(claw: Node3D) -> void:
@@ -860,6 +938,8 @@ func _make_rain() -> void:
 		drops.set_instance_custom_data(i, Color(dice.randf(), dice.randf(), dice.randf(), dice.randf()))
 	var shown := MultiMeshInstance3D.new()
 	shown.multimesh = drops
+	# Where it's dry it is only here to be ready for the next place, where it may not be.
+	shown.visible = _name in WET_PLACES
 	shown.material_override = _made_of(RAIN, {})
 	shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	shown.custom_aabb = AABB(Vector3.ONE * -300.0, Vector3.ONE * 600.0)

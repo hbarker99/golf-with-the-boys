@@ -102,6 +102,11 @@ func leave(camera: Camera3D) -> void:
 	_process(0.0)
 
 
+## Most rides end in the city, and its surfaces have to be ready before it comes into view.
+func looks_later() -> Array[Material]:
+	return _course.gadget("city_look.gd").every_look()
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	# Skipped, or over: it is ready to go again, for when someone plays by themselves.
