@@ -84,5 +84,6 @@
 {"id": "leg-146", "type": "cylinder", "scenery": true, "radius": 0.6, "height": 8.8, "at": [-79.27, 10.8, -23.416], "color": "dfe7ea"},
 {"id": "leg-174", "type": "cylinder", "scenery": true, "radius": 0.6, "height": 10.0, "at": [-72.261, 11.4, 2.989], "color": "dfe7ea"},
 {"id": "leg-202", "type": "cylinder", "scenery": true, "radius": 0.6, "height": 9.4, "at": [-64.469, 11.1, 29.028], "color": "dfe7ea"},
-{"id": "leg-230", "type": "cylinder", "scenery": true, "radius": 0.6, "height": 10.1, "at": [-43.056, 11.5, 46.999], "color": "dfe7ea"}
+{"id": "leg-230", "type": "cylinder", "scenery": true, "radius": 0.6, "height": 10.1, "at": [-43.056, 11.5, 46.999], "color": "dfe7ea"},
+{"id": "ride", "type": "script", "at": [0, 0, 0], "file": "underwater_ride.gd", "locked": true, "kind": "torpedo", "to": "underwater_3-wreck", "tee": [0.0, 0.3, -4.0], "end": [0.0, 4.8, 7.0]}
 ]}

@@ -20,22 +20,37 @@ const SHOULDER := 75.0
 
 var _road: Array = []
 var _holes: Array = []
+## Every deck made so far, by its settings: its shapes, and its meshes with their colors.
+## It takes a while to work out, so coming back to a hole uses the same ones again.
+static var _made := {}
 
 
 func setup(piece: Piece) -> void:
 	_road = piece.data.get("road", [])
 	_holes = piece.data.get("holes", [])
+	var key := hash([_road, _holes, piece.data.get("sections", [])])
+	if not _made.has(key):
+		_made[key] = _work_out(piece.data.get("sections", []))
 	var body := StaticBody3D.new()
 	add_child(body)
+	for shape: Shape3D in _made[key].shapes:
+		Build.collision(body, shape)
+	for shown: Array in _made[key].meshes:
+		Build.mesh(self, shown[0], Vector3.ZERO, Build.grid_material(shown[1]))
+
+
+func _work_out(sections: Array) -> Dictionary:
+	var shapes: Array[Shape3D] = []
+	var meshes := []
 	var solid := PackedVector3Array()
-	for section: Array in piece.data.get("sections", []):
+	for section: Array in sections:
 		var deck := PackedVector3Array()
 		var hull := PackedVector3Array()
 		for i in range(int(section[0]), int(section[1])):
 			for strip: Array in _strips(i):
 				var near := _across(i, strip[0], strip[1])
 				var far := _across(i + 1, strip[0], strip[1])
-				_plank(body, deck, hull, [near[0], near[1], far[0], far[1]], [Vector3.UP, Vector3.UP])
+				_plank(shapes, deck, hull, [near[0], near[1], far[0], far[1]], [Vector3.UP, Vector3.UP])
 			for side: int in [-1, 1]:
 				var here := _side(i, side)
 				var next := _side(i + 1, side)
@@ -43,20 +58,21 @@ func setup(piece: Piece) -> void:
 					continue
 				for k in here.size() - 1:
 					var into: PackedVector3Array = deck if k < FACETS else hull
-					_plank(body, into, hull, [here[k][0], here[k + 1][0], next[k][0], next[k + 1][0]],
+					_plank(shapes, into, hull, [here[k][0], here[k + 1][0], next[k][0], next[k + 1][0]],
 						[here[k][1], here[k + 1][1]])
 		solid.append_array(deck)
 		solid.append_array(hull)
-		_show(deck, Color(section[2]))
-		_show(hull, Color(section[3]))
+		_show(meshes, deck, Color(section[2]))
+		_show(meshes, hull, Color(section[3]))
 	var shape := ConcavePolygonShape3D.new()
 	shape.backface_collision = true
 	shape.set_faces(solid)
-	Build.collision(body, shape)
+	shapes.append(shape)
+	return {"shapes": shapes, "meshes": meshes}
 
 
 ## A bit of road between two points: what you roll on, its back, and something solid between.
-func _plank(body: StaticBody3D, top: PackedVector3Array, back: PackedVector3Array, corners: Array, ups: Array) -> void:
+func _plank(shapes: Array[Shape3D], top: PackedVector3Array, back: PackedVector3Array, corners: Array, ups: Array) -> void:
 	var under := []
 	var sunk := []
 	for k in 4:
@@ -72,7 +88,7 @@ func _plank(body: StaticBody3D, top: PackedVector3Array, back: PackedVector3Arra
 	_quad(back, corners[2], corners[3], under[2], under[3])
 	var block := ConvexPolygonShape3D.new()
 	block.points = PackedVector3Array(sunk + under)
-	Build.collision(body, block)
+	shapes.append(block)
 
 
 ## The bits of floor at a point, as parts of the way across, from 0 to 1 or in metres.
@@ -135,7 +151,7 @@ func _quad(faces: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d: Vec
 	faces.append_array([a, b, c, c, b, d])
 
 
-func _show(faces: PackedVector3Array, color: Color) -> void:
+func _show(meshes: Array, faces: PackedVector3Array, color: Color) -> void:
 	for flip: bool in [false, true]:
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -144,4 +160,4 @@ func _show(faces: PackedVector3Array, color: Color) -> void:
 			for k: int in ([0, 2, 1] if flip else [0, 1, 2]):
 				tool.add_vertex(faces[i + k])
 		tool.generate_normals()
-		Build.mesh(self, tool.commit(), Vector3.ZERO, Build.grid_material(color))
+		meshes.append([tool.commit(), color])

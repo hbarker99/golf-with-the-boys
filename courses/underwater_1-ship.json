@@ -93,5 +93,7 @@
 {"id": "chair-4", "type": "script", "at": [8.2, 0.05, -49.5], "file": "deck_junk.gd", "turn": [0, 40, 0], "what": "chair", "color": "5fb8ff"},
 {"id": "chair-5", "type": "script", "at": [6, 0.05, -80], "file": "deck_junk.gd", "turn": [0, 80, 0], "what": "chair", "color": "ffd45a"},
 {"id": "chair-6", "type": "script", "at": [2, 0.05, -91], "file": "deck_junk.gd", "turn": [0, 15, 0], "what": "chair", "color": "ff8b5a"},
-{"id": "look", "type": "script", "at": [0, 0, 0], "file": "ship_look.gd", "locked": true}
+{"id": "look", "type": "script", "at": [0, 0, 0], "file": "ship_look.gd", "locked": true},
+{"id": "underwater", "type": "script", "at": [0, 0, 0], "file": "underwater.gd", "locked": true, "color": "1d86ac", "clear": 42, "ripples": 0.3},
+{"id": "ride", "type": "script", "at": [0, 0, 0], "file": "underwater_ride.gd", "locked": true, "kind": "rock", "to": "underwater_2-glass-tube", "tee": [0.0, 24.3, -4.0], "end": [0.0, 28.8, 7.0]}
 ]}

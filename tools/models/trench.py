@@ -175,3 +175,8 @@ def crust(at, r, h, n): m.lathe([(r * 1.04, -.12), (r, .02), (r * .46, h), (r * 
 crust((0, 0, 0), .55, .8, 20)
 for k in range(6): a = TAU * k / 6 + q.uniform(-.3, .3); crust((.62 * math.cos(a), 0, .62 * math.sin(a)), q.uniform(.10, .17), q.uniform(.1, .16), 10)
 save(m)
+# Its eyes, for when it wakes up. Their middle is at 0, and where they go is printed.
+for s in (-1, 1):
+    e, n = skin_at(s, -17.5, .46); al = Vector((0, 0, -1)); al = (al - n * al.dot(n)).normalized(); up = n.cross(al); up = up if up.y > 0 else -up; M = Matrix((al, up, n)).transposed(); m = Model(f"whale-eye-{'left' if s < 0 else 'right'}")
+    dome = lambda r, tall, h, c, k, o=0: m.mesh([tuple(M @ Vector((o + r * math.sin(b) * math.cos(TAU * j / 24), tall * math.sin(b) * math.sin(TAU * j / 24), h * math.cos(b)))) for b in (.01, .3, .6, .9, 1.2, 1.57) for j in range(24)], [(i * 24 + j, i * 24 + (j + 1) % 24, (i + 1) * 24 + (j + 1) % 24, (i + 1) * 24 + j) for i in range(5) for j in range(24)], c, k, True)
+    dome(1.16, .80, .56, "f8f6ea", "plain"); dome(.62, .62, .66, "6a4a2a", "plain", .18); dome(.36, .36, .70, INK, "plain", .22); dome(.13, .13, .74, "ffffff", "plain", .36); print("eye", [round(v, 2) for v in e]); save(m)

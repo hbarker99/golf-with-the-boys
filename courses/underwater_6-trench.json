@@ -52,5 +52,6 @@
 {"id": "under-114", "type": "box", "at": [-20.31, -10.5, -106.97], "turn": [0, -36.4, 0], "size": [4.4, 11.5, 9.5], "color": "1f2e42", "scenery": true},
 {"id": "under-123", "type": "box", "at": [-15.93, -11.33, -114.83], "turn": [0, -44.5, 0], "size": [4.4, 11.5, 9.5], "color": "1f2e42", "scenery": true},
 {"id": "under-132", "type": "box", "at": [-11.43, -13.66, -122.62], "turn": [0, -23.3, 0], "size": [4.4, 11.5, 9.5], "color": "1f2e42", "scenery": true},
-{"id": "look", "type": "script", "at": [0, 0, 0], "file": "trench_look.gd", "locked": true}
+{"id": "look", "type": "script", "at": [0, 0, 0], "file": "trench_look.gd", "locked": true},
+{"id": "ride", "type": "script", "at": [0, 0, 0], "file": "underwater_ride.gd", "locked": true, "kind": "whale", "to": ""}
 ]}
