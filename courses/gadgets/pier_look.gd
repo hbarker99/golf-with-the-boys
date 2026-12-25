@@ -10,7 +10,7 @@ extends Node3D
 ## are models from tools/models/pier.py, whose materials are named after the paint they want.
 
 const KINDS := ["plain", "gloss", "paint", "turf", "timber", "deck", "wood", "brass", "rough", "cloth", "wing",
-	"bulb", "window", "glass", "sand", "baize", "coat", "mane", "saddle"]
+	"bulb", "window", "glass", "sand", "baize", "coat", "mane", "saddle", "green", "metal"]
 ## Four colours of the sky from the top down to the horizon, then the clouds, the sun (its
 ## place is [how high, how far round from out at sea towards +x]), the light in the shade,
 ## the sea far out and near the beach, how far the lamps are on, and the stars.
@@ -72,6 +72,8 @@ const SURFACE := """
 shader_type spatial;
 uniform vec4 base : source_color = vec4(1.0);
 uniform int kind = 0;
+// The sides of a green.
+uniform vec4 skirt : source_color = vec4(1.0);
 // 1 for models, whose colours are painted on.
 uniform float painted = 0.0;
 // 1 for things that move, so that their boards move with them.
@@ -111,6 +113,12 @@ void fragment() {
 	vec3 out_way = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec3 eye = normalize((INV_VIEW_MATRIX * vec4(-VIEW, 0.0)).xyz);
 	bool top = n.y > 0.6;
+	int what = kind;
+	if (kind == 19) {
+		// A green is only turf on top. Its sides are boards.
+		what = facing.y > 0.6 ? 3 : 2;
+		if (what == 2) { color = skirt.rgb; }
+	}
 	// Along the surface, and up it.
 	vec2 p = top ? place.xz : (n.x > n.z ? place.zy : place.xy);
 	float pixel = length(fwidth(place));
@@ -119,19 +127,19 @@ void fragment() {
 	vec3 glow = vec3(0.0);
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.3;
-	if (kind == 1 || kind == 2) {
+	if (what == 1 || what == 2) {
 		// Old gloss paint, on boards if it is `paint`.
 		ROUGHNESS = 0.38;
 		shine = 0.12;
 		color *= 0.94 + 0.1 * noise(p * 0.9) + 0.05 * (noise(p * vec2(3.0, 22.0)) - 0.5) * fine;
-		if (kind == 2) {
+		if (what == 2) {
 			float board = top ? (n.x > n.z ? p.x : p.y) : p.y;
 			color *= 0.95 + 0.08 * hash(vec2(floor(board / 0.27 + 0.5), 3.0));
 			color *= 1.0 - 0.42 * seam(board, 0.27, 0.008, pixel);
 			float chip = noise(p * vec2(5.0, 16.0)) * 0.6 + noise(p * vec2(17.0, 41.0)) * 0.4;
 			color = mix(color, vec3(0.42, 0.33, 0.24), smoothstep(0.83, 0.87, chip) * 0.55 * fine);
 		}
-	} else if (kind == 3) {
+	} else if (what == 3) {
 		// Turf, mown in stripes a metre wide so that you can still judge how far it is.
 		float stripe = smoothstep(-0.04, 0.04, sin((place.x + place.z) * 2.2214)) * (1.0 - clamp(pixel * 1.6, 0.0, 1.0));
 		float blade = noise(p * vec2(62.0, 34.0)) * 0.6 + noise(p.yx * 27.0) * 0.4;
@@ -139,16 +147,16 @@ void fragment() {
 		color *= vec3(0.76 + 0.2 * noise(p * 0.23 + 7.0), 0.84, 0.66);
 		ROUGHNESS = 0.95;
 		SPECULAR = 0.12;
-	} else if (kind == 4 || kind == 5 || kind == 6) {
+	} else if (what == 4 || what == 5 || what == 6) {
 		// Bare wood: upright timber, the boards of the boardwalk, and small bits.
-		vec2 q = kind == 5 ? p : (n.y > 0.6 ? p : p.yx);
+		vec2 q = what == 5 ? p : (n.y > 0.6 ? p : p.yx);
 		float grain = noise(q * vec2(2.2, 26.0)) * 0.6 + noise(q * vec2(6.0, 70.0)) * 0.4;
 		color *= 0.74 + 0.4 * mix(0.5, grain, fine);
-		if (kind == 5) {
+		if (what == 5) {
 			color *= 0.8 + 0.34 * hash(vec2(floor(place.z / 0.46 + 0.5), 1.0));
 			color *= 1.0 - 0.75 * seam(place.z, 0.46, 0.018, pixel);
 		}
-	} else if (kind == 7) {
+	} else if (what == 7) {
 		// Brass, which is mostly what it reflects.
 		vec3 back = reflect(eye, out_way);
 		float up = back.y + 0.06 * (noise(p * 3.0) - 0.5);
@@ -156,37 +164,57 @@ void fragment() {
 		color = color * vec3(1.04, 0.97, 0.84) * (seen * (0.9 + 0.3 * smoothstep(0.35, 0.75, up) * (1.0 - smoothstep(0.75, 1.0, up))));
 		ROUGHNESS = 0.3;
 		SPECULAR = 0.7;
-	} else if (kind == 8 || kind == 14) {
+	} else if (what == 8 || what == 14) {
 		color *= 0.84 + 0.2 * noise(p * 0.8) + 0.16 * noise(p * 7.0) * fine;
-		if (kind == 14) { color *= 0.94 + 0.1 * sin(place.x * 7.0 + 2.5 * noise(p * 1.4)) * fine; }
-	} else if (kind == 11) {
+		if (what == 14) { color *= 0.94 + 0.1 * sin(place.x * 7.0 + 2.5 * noise(p * 1.4)) * fine; }
+	} else if (what == 11) {
 		// Bulbs. At night they run round in turn, like at any fair.
 		float turn = 0.78 + 0.22 * step(0.5, fract(TIME * 0.9 + COLOR.a * painted));
 		glow = mix(color * 0.3, (color * 1.25 + 0.15) * turn, lit);
 		color *= 1.0 - 0.8 * lit;
 		ROUGHNESS = 0.2;
-	} else if (kind == 12 || kind == 13) {
+	} else if (what == 12 || what == 13) {
 		vec3 back = reflect(eye, out_way);
 		color = mix(color, mix(sky_low, sky_top, clamp(back.y, 0.0, 1.0)), 0.18 + 0.4 * pow(1.0 - abs(dot(eye, out_way)), 3.0));
 		ROUGHNESS = 0.1;
-		if (kind == 12 && COLOR.a < 0.72) {
+		if (what == 12 && COLOR.a < 0.72) {
 			// They don't all come on at once.
 			float on = smoothstep(COLOR.a * 0.8, COLOR.a * 0.8 + 0.1, lit);
 			glow = vec3(1.0, 0.72, 0.36) * on * (0.75 + 0.35 * hash(vec2(COLOR.a, 2.0)));
 			color *= 1.0 - on;
 		}
-	} else if (kind == 15) {
-		color *= 0.86 + 0.24 * mix(0.5, noise(p * 44.0), fine);
-	} else if (kind == 16) {
+	} else if (what == 15) {
+		// Baize, rubbed thin by the coins, with what is left of its printed diamonds.
+		float rubbed = noise(p * vec2(0.45, 2.4)) * 0.6 + noise(p * vec2(1.6, 7.0)) * 0.4;
+		color *= (0.86 + 0.24 * mix(0.5, noise(p * 44.0), fine)) * (0.86 + 0.3 * rubbed);
+		vec2 cell = abs(fract(p / 1.5) - 0.5) * 1.5;
+		float edge = abs(cell.x + cell.y - 0.3);
+		color = mix(color, vec3(0.9, 0.78, 0.45), (1.0 - smoothstep(0.03, 0.035 + pixel, edge)) * float(top) * smoothstep(0.75, 0.35, rubbed) * 0.6);
+	} else if (what == 20) {
+		// Brushed metal plates with rivets, rubbed bright where the coins go.
+		vec2 q = top ? p.yx : p;
+		float brushed = noise(q * vec2(1.3, 60.0)) * 0.6 + noise(q * vec2(4.0, 140.0)) * 0.4;
+		float rubbed = noise(q * vec2(0.6, 1.9)) * 0.6 + noise(q * vec2(3.0, 9.0)) * 0.4;
+		color = mix(color, vec3(0.5, 0.56, 0.62), 0.86) * (0.95 + 0.1 * mix(0.5, brushed, fine));
+		color = mix(color, vec3(0.8, 0.84, 0.87), smoothstep(0.45, 0.8, rubbed) * 0.5);
+		color *= 1.0 - 0.22 * smoothstep(0.5, 0.85, noise(q * 1.1 + 9.0));
+		color *= 1.0 - 0.55 * seam(q.x, 1.5, 0.008, pixel);
+		vec2 off = vec2(abs(fract(q.x / 1.5 - 0.5) - 0.5) * 1.5 - 0.09, (fract(q.y / 0.24) - 0.5) * 0.24);
+		float far = length(off);
+		color *= 1.0 + fine * (0.35 * (1.0 - smoothstep(0.022, 0.03, far)) - 0.4 * smoothstep(0.02, 0.03, far) * (1.0 - smoothstep(0.036, 0.05, far)));
+		ROUGHNESS = 0.42;
+		SPECULAR = 0.6;
+		shine = 0.45;
+	} else if (what == 16) {
 		ROUGHNESS = 0.25;
 		shine = 0.16;
-	} else if (kind == 18) {
+	} else if (what == 18) {
 		ROUGHNESS = 0.4;
 	}
-	if (kind == 2 || kind == 4 || kind == 8) {
+	if (what == 2 || what == 4 || what == 8) {
 		// Weed and wet wood up to where the tide comes.
 		float edge = world.y + 0.35 * noise(world.xz * 5.0 + world.y);
-		color = mix(color, vec3(0.1, 0.17, 0.07) * (0.6 + 0.8 * noise(p * 9.0)), (1.0 - smoothstep(-2.75, -2.1, edge)) * (kind == 8 ? 0.6 : 0.88) * (1.0 - smoothstep(20.0, 32.0, world.z)));
+		color = mix(color, vec3(0.1, 0.17, 0.07) * (0.6 + 0.8 * noise(p * 9.0)), (1.0 - smoothstep(-2.75, -2.1, edge)) * (what == 8 ? 0.6 : 0.88) * (1.0 - smoothstep(20.0, 32.0, world.z)));
 	}
 	if (shine > 0.0) {
 		vec3 back = reflect(eye, out_way);
@@ -337,6 +365,10 @@ var _gulls: Array[Node3D] = []
 var _sails: Array[Node3D] = []
 var _buoys: Array[Node3D] = []
 var _ride: Node3D
+## The windows of the two towers, and the towers' own meshes.
+var _panes: Array[Node3D] = []
+var _towers := [[], []]
+var _clear := [[], []]
 var _bursts: Array[Dictionary] = []
 var _next_burst := 0.0
 var _show := 0.0
@@ -460,8 +492,8 @@ func _shader(code: String) -> Shader:
 	return _shaders[code]
 
 
-func _look(kind: String, color := Color.WHITE, painted := false, local := false) -> ShaderMaterial:
-	var key := [kind, color, painted, local]
+func _look(kind: String, color := Color.WHITE, painted := false, local := false, skirt := Color.WHITE) -> ShaderMaterial:
+	var key := [kind, color, painted, local, skirt]
 	if not _looks.has(key):
 		var made := ShaderMaterial.new()
 		made.shader = _shader(SURFACE)
@@ -469,6 +501,7 @@ func _look(kind: String, color := Color.WHITE, painted := false, local := false)
 		made.set_shader_parameter("kind", maxi(0, KINDS.find(kind)))
 		made.set_shader_parameter("painted", 1.0 if painted else 0.0)
 		made.set_shader_parameter("local", 1.0 if local else 0.0)
+		made.set_shader_parameter("skirt", skirt)
 		made.set_shader_parameter("lamps", _lamps())
 		made.set_shader_parameter("dots", _speckle())
 		_looks[key] = made
@@ -521,14 +554,30 @@ func _paint(what: Variant) -> void:
 		# Somebody's ball, which keeps its own colour.
 		return
 	var kind := _kind(piece, file, color)
+	if kind == "metal" and shape.get_parent() is RigidBody3D:
+		kind = "brass"
 	if kind == "":
 		return
 	shape.set_meta("pier_done", true)
-	var look := _look(kind, color, false, file in ["carousel.gd", "swing_boat.gd", "ferry.gd", "chopper.gd"])
+	if shape is MeshInstance3D:
+		for i in 2:
+			if piece.id.begins_with(["lighthouse-", "h2-tower-"][i]):
+				_towers[i].append(shape)
+	var moves: bool = file in ["carousel.gd", "swing_boat.gd", "ferry.gd", "chopper.gd"] or (file == "penny_falls.gd" and shape.get_parent() != piece.get_child(0))
+	var look := _look(kind, color, false, moves, _rail_color(piece) if kind == "green" else Color.WHITE)
 	if shape is CSGPrimitive3D:
 		shape.set("material", look)
 	else:
 		shape.material_override = look
+
+
+## The colour of the rails round a green.
+func _rail_color(green: Piece) -> Color:
+	var start := "green-rail-" if green.id == "green" else green.id.trim_suffix("green") + "rail-"
+	for each in _course.get_children():
+		if each is Piece and each.id.begins_with(start):
+			return Color(str(each.data.get("color", "f2ece0")))
+	return Color("f2ece0")
 
 
 ## What something is made of, going by what it is and its colour.
@@ -537,6 +586,8 @@ func _kind(piece: Piece, file: String, color: Color) -> String:
 		return ""
 	var id := piece.id
 	var hex := color.to_html(false)
+	if hex == "7cc46a" and id.ends_with("green"):
+		return "green"
 	if hex in ["5fae5a", "4f9d55", "7cc46a"]:
 		return "turf"
 	if hex == "2b2f36":
@@ -549,7 +600,9 @@ func _kind(piece: Piece, file: String, color: Color) -> String:
 		"penny_falls.gd":
 			if hex == "5b8f86":
 				return "baize"
-			return "paint" if hex == "3f8fc4" else ("gloss" if hex == "d9574a" else "brass")
+			if hex == "3f8fc4":
+				return "paint"
+			return "gloss" if hex == "d9574a" else ("brass" if hex == "f3cf57" else "metal")
 		"carousel.gd":
 			return "brass" if hex == "e0b23a" else "gloss"
 		"swing_boat.gd", "ferry.gd", "chopper.gd":
@@ -632,9 +685,11 @@ func _scene() -> void:
 	_many("walk", here, true)
 	_many("holes", here, true)
 	_many("shore", here)
-	var arch := MeshInstance3D.new()
-	arch.mesh = _model("arch")
-	add_child(arch)
+	# These two can hide the ball, so the game has to be able to make them see-through.
+	_put(self, "arch")
+	_put(self, "gap")
+	for i in 2:
+		_panes.append_array(_many("panes-%d" % (i + 1), here))
 	_ship = Node3D.new()
 	add_child(_ship)
 	_many("ship", here)
@@ -740,11 +795,39 @@ func _swap(on: Node3D, file: String, but: Array) -> void:
 
 func _process(delta: float) -> void:
 	_live()
+	for i in _panes.size():
+		_fade_panes(i)
 	if is_instance_valid(_ride):
 		_set_day(_day + _travelled(delta))
 	else:
 		_set_day(_day)
 	_burn(delta)
+
+
+## When the game makes a tower see-through, its windows go the same way.
+func _fade_panes(i: int) -> void:
+	var tower: ShaderMaterial = null
+	var most := 0.0
+	for each: Variant in _towers[i]:
+		if is_instance_valid(each) and each.material_override is ShaderMaterial:
+			var much: Variant = each.material_override.get_shader_parameter("peek_amount")
+			if much != null and much > most:
+				most = much
+				tower = each.material_override
+	var id: RID = _panes[i].get_instance()
+	if tower == null:
+		for s in _clear[i].size():
+			RenderingServer.instance_set_surface_override_material(id, s, RID())
+		_clear[i].clear()
+		return
+	if _clear[i].is_empty():
+		var mesh := _model("panes-%d" % (i + 1))
+		for s in mesh.get_surface_count():
+			_clear[i].append(Peek._see_through(mesh.surface_get_material(s)))
+			RenderingServer.instance_set_surface_override_material(id, s, _clear[i][s].get_rid())
+	for look: ShaderMaterial in _clear[i]:
+		for key: String in ["peek_ball", "peek_up", "peek_amount"]:
+			look.set_shader_parameter(key, tower.get_shader_parameter(key))
 
 
 func _live() -> void:

@@ -273,8 +273,6 @@ def lighthouse(m):
         a, b = i * TAU / 12, (i + 1) * TAU / 12; p, q = (x + 1.55 * math.cos(a), z + 1.55 * math.sin(a)), (x + 1.55 * math.cos(b), z + 1.55 * math.sin(b))
         m.rod((p[0], 9.3, p[1]), (p[0], 10.05, p[1]), .03, WHITE, "gloss", 4); m.rod((p[0], 10.05, p[1]), (q[0], 10.05, q[1]), .03, WHITE, "gloss", 4)
     m.rod((x, 9.18, z), (x, 9.36, z), 1.7, WOOD, "timber", 20)
-    for y, a in ((2.6, 40), (5.0, 86), (7.4, 52)):
-        r = 2.17 - .11 * y; t = math.radians(a); m.box((x + r * math.cos(t), y, z + r * math.sin(t)), (.2, .85, .6), WHITE, "gloss", (0, -a, 0)); m.box((x + (r + .05) * math.cos(t), y, z + (r + .05) * math.sin(t)), (.2, .65, .4), "24405a", "window", (0, -a, 0), .1)
     for i in range(44):      # rocks at its foot
         a, d, r = random.uniform(0, TAU), random.uniform(3.0, 5.0), random.uniform(.4, 1.0)
         with m.at((x + d * math.cos(a), -3.3 + (5 - d) * .7, z + d * math.sin(a)), [random.uniform(0, 360) for _ in range(3)]): m.ball((0, 0, 0), (r, r * .75, r * .8), random.choice(["8d8a86", "7d7a78", "9a968e"]), "rough", (7, 5))
@@ -282,7 +280,6 @@ def lighthouse(m):
     for x in (-13.2, -4.2): m.rod((x, -4.5, -6.8), (x, 3.5, -6.8), .06, WHITE, "gloss", 6); m.ball((x, 3.55, -6.8), .1, BRASS, "brass", (8, 6))
 def skelter(m):
     x, z = -40.0, -10.0
-    for k in range(5): a = 57 + k * 86; t = math.radians(a); r = 2.87 - .055 * k * 2.4; y = 1.2 + 2.6 * k; m.box((x + r * math.cos(t), y, z + r * math.sin(t)), (.2, 1.2, .8), WHITE, "gloss", (0, -a, 0)); m.box((x + (r + .05) * math.cos(t), y, z + (r + .05) * math.sin(t)), (.2, 1.0, .6), "24405a", "window", (0, -a, 0), .1)
     m.rod((x, 18.4, z), (x, 21.2, z), .06, WHITE, "gloss", 5); start = len(m.points); m.sheet([(x, 21.1, z), (x, 20.0, z), (x + 2.2, 20.55, z)], [(0, 1, 2)], RED); m.moves[start + 2] = 1.6
     line = []
     for r in road("seaside-pier_2-helter-skelter", "h2-lane")[::2]:
@@ -293,12 +290,6 @@ def swing(m):
     for s in (-1, 1):
         for t in (-1, 1): m.festoon((5, 8.3, -66 + s * 7.3), (5 + t * 9, .75, -66 + s * 2.05), .5, .8)
     m.ball((5, 8.4, -58.5), .4, BRASS, "brass"); m.ball((5, 8.4, -73.5), .4, BRASS, "brass")
-def boards(m):
-    x, z = -43.5, -46.0      # MIND THE GAP, on a painted board between two poles
-    for s in (-1, 1): m.rod((x, -4.5, z + s * 2.6), (x, 5.0, z + s * 2.6), .13, WHITE, "gloss", 8); m.ball((x, 5.1, z + s * 2.6), .2, BRASS, "brass", (10, 7))
-    m.box((x, 4.1, z), (.16, 1.3, 5.2), RED, "paint")
-    for s in (-1, 1): m.words("MIND THE GAP", (x + s * .09, 4.08, z), .68, WHITE, "gloss", 90 * s, .02)
-    m.bulbs([(x, 4.8, z - 2.4), (x, 4.8, z + 2.4)], .48, .07)
 def coins(m):
     x, z, y = 16.4, -92.0, 3.4      # a curved arcade sign on the cabinet
     front = [(x, y + 3.75, z - 6.2)] + [(x, y + 4.6 + 2.0 * math.sin(math.pi * i / 24), z - 6.2 + 12.4 * i / 24) for i in range(25)] + [(x, y + 3.75, z + 6.2)]
@@ -315,10 +306,25 @@ def dipper(m):
             h = -2.4
             while h + 2.2 < min(a[1], b[1]) - .4: m.rod((a[0] + s * 2.1, h, a[2]), (b[0] + s * 2.1, h + 2.2, b[2]), .07, WHITE, "paint", 4); h += 2.2
     for a in range(24): t = a * TAU / 24; m.ball((-20.5 + 5.2 * math.cos(t), 4.12, -155 + 5.2 * math.sin(t)), .1, RED if a % 2 else "ffdf9a", "bulb", (6, 4), a % 4 / 4)
-for each in (lighthouse, skelter, swing, boards, coins, dipper): each(holes)
+for each in (lighthouse, skelter, swing, coins, dipper): each(holes)
 for file, id, first in (("seaside-pier_3-swing-boat", "h3-lane", 0), ("seaside-pier_4-broken-boards", "h4-run-up", 0), ("seaside-pier_4-broken-boards", "h4-landing", 0), ("seaside-pier_5-penny-falls", "h5-lane", 0), ("seaside-pier_6-carousel", "h6-lane", 0), ("seaside-pier_7-big-dipper", "h7-lane", 0)): rail_bulbs(holes, file, id, first=first)
 rail_bulbs(holes, "seaside-pier", "lane")
 holes.save()
+# These go see-through along with what they are on, so they are models of their own.
+def lighthouse_windows(m):
+    x, z = 6.0, -17.5
+    for y, a in ((2.6, 40), (5.0, 86), (7.4, 52)):
+        r = 2.17 - .11 * y; t = math.radians(a); m.box((x + r * math.cos(t), y, z + r * math.sin(t)), (.2, .85, .6), WHITE, "gloss", (0, -a, 0)); m.box((x + (r + .05) * math.cos(t), y, z + (r + .05) * math.sin(t)), (.2, .65, .4), "24405a", "window", (0, -a, 0), .1)
+def skelter_windows(m):
+    x, z = -40.0, -10.0
+    for k in range(5): a = 57 + k * 86; t = math.radians(a); r = 2.87 - .055 * k * 2.4; y = 1.2 + 2.6 * k; m.box((x + r * math.cos(t), y, z + r * math.sin(t)), (.2, 1.2, .8), WHITE, "gloss", (0, -a, 0)); m.box((x + (r + .05) * math.cos(t), y, z + (r + .05) * math.sin(t)), (.2, 1.0, .6), "24405a", "window", (0, -a, 0), .1)
+def boards(m):
+    x, z = -43.5, -46.0      # MIND THE GAP, on a painted board between two poles, high enough for the camera to go under
+    for s in (-1, 1): m.rod((x, -4.5, z + s * 2.6), (x, 6.7, z + s * 2.6), .13, WHITE, "gloss", 8); m.ball((x, 6.8, z + s * 2.6), .2, BRASS, "brass", (10, 7))
+    m.box((x, 5.8, z), (.16, 1.3, 5.2), RED, "paint")
+    for s in (-1, 1): m.words("MIND THE GAP", (x + s * .09, 5.78, z), .68, WHITE, "gloss", 90 * s, .02)
+    m.bulbs([(x, 6.5, z - 2.4), (x, 6.5, z + 2.4)], .48, .07)
+for name, make in (("panes-1", lighthouse_windows), ("panes-2", skelter_windows), ("gap", boards)): made = Model(name); made.moves = {}; make(made); made.save()
 
 # An arch over the start of the big dipper. It is on its own so that it can turn see-through.
 arch = Model("arch"); z, n = -90.5, 28
