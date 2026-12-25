@@ -54,7 +54,6 @@ var _said := {}
 var _air_was := -1.0
 ## Paints things the way the city is painted. It is never on the course itself.
 var _city: Node3D
-static var _pixels: Font
 
 
 func setup(piece: Piece) -> void:
@@ -75,11 +74,6 @@ func _ready() -> void:
 	_city._name = "rides"
 	_city._load_picture("neon-ads.jpg")
 	_city._model("rides")
-	if _pixels == null:
-		var letters := FontFile.new()
-		if letters.load_dynamic_font(_course.gadget_folder.path_join("../textures/neon-pixels.ttf").simplify_path()) == OK:
-			letters.fallbacks = [ThemeDB.fallback_font]
-			_pixels = letters
 	var game := _course.get_parent() as Sandbox
 	if game:
 		# The round tells everyone how it went just before this leaves.
@@ -250,7 +244,7 @@ func _holder(at: Vector3) -> Node3D:
 func _word(text: String, at: Vector3, high: float, color: String, on: Node3D = null) -> Label3D:
 	var word := Label3D.new()
 	word.text = text
-	word.font = _pixels
+	word.font = _city.letters()
 	word.font_size = 128
 	word.pixel_size = high / 112.0
 	word.modulate = Color(color)
