@@ -81,12 +81,12 @@ def awning(x, y, z, h):
     line([(x - 4, y - .35, z + 3.75), (x + 4, y - .35, z + 3.75)], .08, neon(h, 6))
 for x, y, z, h in () if SHOT == "game" else ((-1.5, -7, 34.5, PINK), (11, -7, 34.5, LIME), (8, -6, 2, ORG), (22, -6, 2, CYAN), (30, -9, -2.5, ORG), (30, -9, -18, LIME)): awning(x, y, z, h)
 # The sign that fell over and became a bridge
-prism([(5.5, 0), (-5.5, 1.0), (-5.5, .55), (5.5, -.45)], 5, plain("3a1408", .4, 0, .6), .06, 4.6, .02, 34.6); line([(2.2, .1, 40), (7, .1, 40), (7, 1.12, 29.2), (2.2, 1.12, 29.2)], .1, neon(ORG, 8), True)
-for i, q in enumerate("NOODLES"): z = 39.0 - i * 1.5; text(q, 4.6, .14 + (40 - z) * .0935, z, 1.9, neon(ORG, 5 if q != "D" else .25), deep=.05, turn=0, tip=-84.7)
+prism([(5.5, 0), (-5.5, 1.0), (-5.5, .55), (5.5, -.45)], 5, plain("3a1408", .4, 0, .6), .06, 4.6, .02, 34.6); line([(2.05, -.05, 40), (7.15, -.05, 40), (7.15, .93, 29.2), (2.05, .93, 29.2)], .1, neon(ORG, 8), True)
+for i, q in enumerate("NOODLES"): z = 39.0 - i * 1.5; text(q, 4.6, .035 + (40 - z) * .0935, z, 1.9, neon(ORG, 5 if q != "D" else .25), deep=.01, turn=0, tip=-84.7)
 aircon(9.25, 1, 20, 4.5, 2, 3); aircon(18.5, 1, 22.5, 4, 1.6, 3)
 def tank(x, z): [line([(x + k * 1.2, 1, z + j * 1.2), (x + k * 1.2, 2.2, z + j * 1.2)], .1, STEEL) for k in (-1, 1) for j in (-1, 1)]; cyl(x, 3.5, z, 2, 2.7, plain("8a5a3a", .7), 1.9); [ring(x, 2.5 + k * .9, z, 2.0, .05, STEEL) for k in range(3)]; lathe([(2.2, 0), (0, 1.3)], plain("5a3a8a", .5), x, 4.85, z)
 tank(.5, 13)
-prism([(5, 0), (-5, 1.2), (-5, 1.0), (5, -.2)], 4.6, plain("8a5a3a", .6), .03, 15, 1.03, 2); [line([(15 + s * 2.35, 1.1, 7), (15 + s * 2.35, 2.3, -3)], .08, neon(CYAN, 7)) for s in (-1, 1)]
+prism([(5, 0), (-5, 1.2), (-5, 1.0), (5, -.2)], 4.6, plain("8a5a3a", .6), .03, 15, 1.03, 2); [line([(15 + s * 2.36, .95, 7), (15 + s * 2.36, 2.15, -3)], .08, neon(CYAN, 7)) for s in (-1, 1)]
 neon_sign("24HR DENTIST", 12, -3, -27.4, 2, CYAN, 180, BUNGEE, 7); neon_sign("LUCK (NO REFUNDS)", 14.5, -2.2, -2.5, 1.5, YEL, 0, BUNGEE, 7, PINK, wide=20)
 def dish(x, z):
     """Nine metres of satellite dish with the hole at the bottom of it."""

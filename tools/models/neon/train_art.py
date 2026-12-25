@@ -44,13 +44,14 @@ for x, z in ((7.4, -10.5), (7.4, -27.5), (-7.4, -2), (-7.4, -19), (-7.4, -36), (
 def bench(s, z):
     for i in range(5):
         with at(s * 18.2, 0, z - 2.4 + i * 1.2, -90 * s): box(0, .75, 0, 1.0, .12, .9, plain(PINK, .3, 0, .8), .05); box(0, 1.2, -.42, 1.0, .85, .1, plain(PINK, .3, 0, .8), .05, tip=8)
+    if GAME: box(s * 18.12, .36, z, 1.8, .7, 6, plain("2c2470", .25, 0, 1), .05); line([(s * 17.21, .62, z - 2.95), (s * 17.21, .62, z + 2.95)], .035, neon(PINK, 6))        # solid down to the floor, like the block it stands for
     box(s * 18.2, .62, z, .3, .12, 6, STEEL); [cyl(s * 18.2, .3, z + k, .06, .6, STEEL) for k in (-2, 2)]
 bench(1, -17); bench(1, -37); bench(-1, -11)
 # ---- The train, with its doors open
 BODY, TRIM = plain("2f46c8", .22, .3, 1), neon(CYAN, 7)
 def carriage(z, doors=True, roof=True):
     with at(0, 0, z):
-        box(0, .0, 0, 8.6, .16, 16, plain("50508a", .3)); box(0, -.9, 0, 8.3, 1.6, 15.8, plain("15142a", .5)); roof and prism([(-4.35, 3.35), (-4.2, 3.75), (-3.4, 4.15), (3.4, 4.15), (4.2, 3.75), (4.35, 3.35)], 16.2, plain("d8dcf0", .25, .6), 0, 0, 0, 0, 90)
+        box(0, -.08, 0, 8.97, .16, 16, plain("50508a", .3)); box(0, -.9, 0, 8.3, 1.6, 15.8, plain("15142a", .5)); roof and prism([(-4.35, 3.35), (-4.2, 3.75), (-3.4, 4.15), (3.4, 4.15), (4.2, 3.75), (4.35, 3.35)], 16.2, plain("d8dcf0", .25, .6), 0, 0, 0, 0, 90)
         for x in (-2.2, 2.2): box(x, 3.28, 0, .5, .08, 15, neon("fff2dc", 7), .03); roof and box(x, 4.3, 0, 1.4, .4, 9, plain("8a8eb0", .4, .5), .08)
         panel(0, 3.2, 0, (0, 0, 0), 6, 15, 420, "fff0dc")
         for s in (-1, 1):
