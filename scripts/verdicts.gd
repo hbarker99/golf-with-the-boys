@@ -34,7 +34,45 @@ const LAST := [
 	"Presented to %s. Golf is about the friends you slow down along the way.",
 	"%s played every shot as though it might be the last. It never was.",
 ]
+## When a ball goes in, in more than one shot.
+const IN := [
+	"Nobody saw that coming, least of all the ball.",
+	"All according to plan, whatever the plan was.",
+	"We'll say it was on purpose.",
+	"The hole has been informed.",
+	"A sensible result by unsensible means.",
+	"That's going on the fridge.",
+	"Somewhere, a real golfer felt a chill.",
+	"Quietly brilliant. Loudly lucky.",
+	"The ball would like a word.",
+	"It counts. We checked.",
+	"Straight in, if you ignore most of it.",
+	"Do act like you've done this before.",
+]
+const IN_AT_LAST := [
+	"Got there in the end. It was a long end.",
+	"The scenic route, and why not.",
+	"Persistence is also a kind of talent.",
+	"Everybody is very relieved.",
+	"The ball had almost given up.",
+]
+const LATE := 8
 const WRECKER := "Structural Engineer: %s, who destroyed %d things."
+
+
+static func score(shots: int) -> String:
+	return "Hole in one" if shots == 1 else "In for %d" % shots
+
+
+## `theirs` is whether they had just hit it.
+static func holed(shots: int, theirs: bool) -> String:
+	if shots == 0:
+		return "Without touching the ball."
+	if not theirs:
+		return "It wasn't even their go."
+	if shots == 1:
+		return "Noted."
+	return (IN_AT_LAST if shots >= LATE else IN).pick_random()
 
 
 ## `order` is the players, best first.

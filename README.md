@@ -40,6 +40,8 @@ Press Menu (or Tab) for the tuning sliders. "Save and copy" keeps your settings 
 | `scripts/main_menu.gd` | The title screen, the menus, the shop and the results |
 | `scripts/menu/` | What they are made of: the island, balls and hats, the pot and saved results (`purse.gd`), the scores, and `clubhouse.gd`, which joins it all to the game |
 | `menu/` | The island's models, pictures and letters, made by `tools/menu/` |
+| `scripts/hud.gd`, `scripts/turn_screen.gd` | What is on screen while you play: power and messages, and the flag, the shots and the news that go with a go |
+| `scripts/glyphs.gd` | Draws the buttons, sticks and controller |
 | `scripts/round.gd`, `scripts/verdicts.gd` | Pass and play: turns, scores, and what it says at the end |
 | `scripts/sandbox.gd` | Aiming, hitting and moving the ball |
 

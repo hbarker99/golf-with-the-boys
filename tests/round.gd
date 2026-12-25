@@ -137,10 +137,12 @@ func _turns() -> void:
 				apart = minf(apart, one.global_position.distance_to(other.global_position))
 	_check("the balls sit next to each other", apart > 0.5 and apart < 1.5, apart)
 	_check("nothing runs while the controller changes hands", round_now.current().name == "Ann" and not game.thinking() and game.thought == 0.0)
+	_check("their flag is up, with a picture of the controls, and no power yet", game.hud.turn._who == "Ann" and game.hud.turn._lesson and not game.hud.power_bar.visible)
 	await _picture("passing")
 	await _press(JOY_BUTTON_A)
 	await _ticks(60)
 	_check("A takes the controller and doesn't hit", game.state == Sandbox.State.AIMING and game.shots == 0 and game.thinking())
+	_check("then the flag makes way for the power", game.hud.turn._who.is_empty() and game.hud.power_bar.visible)
 	await _picture("aiming")
 	await _hit(4.0, 20.0)
 	_check("then it's the next player", round_now.current() == round_now.players[1] and game.shots == 0 and round_now.players[0].shots == 1)
@@ -190,6 +192,7 @@ func _clock() -> void:
 	game.thought = Sandbox.THINKING_TIME
 	game.panic = 0.2
 	await _until(func() -> bool: return round_now.players[0].done, 3.0)
+	_check("which makes the news", game.hud.turn.telling() and game.hud.turn._news.name == "Ann" and game.hud.turn._news.next == "Player 3", game.hud.turn._news)
 	_check("too slow means 15 more and out", round_now.players[0].scores == [16] and round_now.players[0].too_slow, round_now.players[0].scores)
 	await _until(func() -> bool: return game.state == Sandbox.State.PASSING, 15.0)
 	_check("the last one left plays on", round_now.current() == round_now.players[2])
@@ -198,6 +201,7 @@ func _clock() -> void:
 func _to_the_end() -> void:
 	var round_now := game.game_round
 	await _play_hole()
+	_check("the news is over by the time the scores come up", not game.hud.turn.telling())
 	_check("then the scores come up", game.state == Sandbox.State.BOARD and game.hud._board.visible and not round_now._last_page)
 	await _picture("board")
 	await _press(JOY_BUTTON_A)

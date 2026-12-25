@@ -8,6 +8,8 @@ const COLORS: Array[Color] = [
 	Color("fbfaf5"), Color("f0b429"), Color("5aa2e8"), Color("ee6fa8"),
 	Color("62c274"), Color("a98be0"), Color("ef7d3c"), Color("4fd0c5")]
 const MOST := 8
+## How many of your goes start with a picture of the controls.
+const LESSONS := 2
 ## How long to look at the ball once it has stopped, and at one that went in.
 const LINGER := 1.0
 const LINGER_IN := 3.0
@@ -27,6 +29,8 @@ class Player:
 	var ball: Ball
 	var tag: Label3D
 	var shots := 0
+	## How many times they have taken the controller this round.
+	var goes := 0
 	var thought := 0.0
 	var panic := Sandbox.PANIC_TIME
 	var yaw := 0.0
@@ -153,6 +157,7 @@ func _new_ball(player: Player) -> void:
 	player.ball = made
 	player.tag = Build.label(game, Vector3.ZERO, player.name, 40)
 	player.tag.modulate = player.color
+	player.tag.font = MenuStyle.font(700)
 	# The same size however far away the ball is.
 	player.tag.fixed_size = true
 	player.tag.pixel_size = 0.0007
@@ -207,6 +212,7 @@ func _give_turn(index: int, again: bool) -> void:
 	game._firm = player.firm
 	game._lost_since_hit = true
 	game._last_numbers = ""
+	game._aimed = false
 	game.camera.orbit = 0.0
 	game.camera.snap_to(player.ball.global_position)
 	if player.ball.planet:
@@ -220,6 +226,7 @@ func _give_turn(index: int, again: bool) -> void:
 
 ## The player has the controller and is ready to go.
 func ready_up() -> void:
+	current().goes += 1
 	game.state = Sandbox.State.AIMING
 
 
@@ -243,14 +250,11 @@ func holed(which: Ball) -> void:
 	_finish(player)
 	game.sounds.play("holed", 0.9)
 	game._rumble(0.6, 0.5)
-	var line := "%s is in, for %d." % [player.name, player.shots]
-	if player.shots == 0:
-		line = "%s gets a hole in 0 without touching the ball." % player.name
-	elif not (mine and live):
-		line = "%s is in, for %d. It wasn't even their go." % [player.name, player.shots]
-	elif player.shots == 1:
-		line = "%s gets a hole in one. Noted." % player.name
-	game.hud.toast(line, 4.0)
+	if game.state in [Sandbox.State.AIMING, Sandbox.State.PASSING] and not mine:
+		# Somebody is busy, so don't cover up their power.
+		game.hud.toast("%s is in, for %d. It wasn't even their go." % [player.name, player.shots], 4.0)
+	else:
+		_tell(player, Verdicts.score(player.shots), Verdicts.holed(player.shots, mine and live))
 	if mine:
 		_end_mine()
 
@@ -261,8 +265,19 @@ func out_of_time() -> void:
 	player.shots = game.shots
 	player.too_slow = true
 	_finish(player)
-	game.hud.toast("Too slow. Plus %d, and that's %s out on %d." % [Sandbox.TOO_SLOW, player.name, player.shots], 5.0)
+	_tell(player, "Out on %d" % player.shots, "Too slow. That's %d extra, for thinking." % Sandbox.TOO_SLOW)
 	_end_mine()
+
+
+func _tell(player: Player, headline: String, line: String) -> void:
+	var next := ""
+	for i in range(1, players.size() + 1):
+		var after := players[(now + i) % players.size()]
+		if not after.done:
+			next = after.name
+			break
+	game.hud.toast("", 0.0)
+	game.hud.turn.tell({"name": player.name, "color": player.color, "headline": headline, "line": line, "next": next})
 
 
 func _finish(player: Player) -> void:
@@ -372,8 +387,14 @@ func rows() -> Array[Dictionary]:
 		all.append({
 			"name": player.name, "color": player.color, "shots": here,
 			"total": player.total() + (0 if player.done else here),
-			"now": player == current(), "done": player.done, "slow": player.too_slow})
+			"look": _look(player), "now": player == current(), "done": player.done, "slow": player.too_slow})
 	return all
+
+
+func _look(player: Player) -> Dictionary:
+	var look := Looks.whole(player.look, players.find(player))
+	look.color = player.color
+	return look
 
 
 ## Best first. Players on the same total keep the order they were entered in.
@@ -436,6 +457,7 @@ func hide_board() -> void:
 
 
 func _scoreboard() -> void:
+	game.hud.clear()
 	game.state = Sandbox.State.BOARD
 	_last_page = false
 	var record_now := record()

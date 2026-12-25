@@ -1,26 +1,30 @@
 class_name Hud
 extends CanvasLayer
-## Power slider, shot numbers, button help and the live tuning panel.
+## Power, the clock, messages, and the live tuning panel. What goes with one player's
+## go, such as their flag and everyone's shots, is in `turn`.
 
 signal restart_pressed
 signal menu_pressed
 
 const INK := Color("22262d")
 const PAPER := Color("f3f1ea")
+const S := preload("res://scripts/menu/style.gd")
 const HEAT: Array[Color] = [Color("7cc48a"), Color("e8c14f"), Color("e8903f"), Color("dd4b3e")]
 
 var power_bar: PowerBar
+var turn: TurnScreen
 var panel: PanelContainer
 var crosshair: Label
 var _shot: Label
 var _numbers: Label
 var _help: Label
 var _clock: Label
+var _clock_box: PanelContainer
+var _clock_note: Label
 var _panic: Label
-var _players: VBoxContainer
-var _players_shown: Array[Dictionary] = []
 var _board: PanelContainer
 var _toast: Label
+var _toast_box: PanelContainer
 var _toast_left := 0.0
 var _news: Label
 var _restart: Button
@@ -29,22 +33,58 @@ var _first: Control
 
 
 class PowerBar extends Control:
-	## A smooth slider drawn as four even sections.
+	## A smooth slider drawn as four even sections, with what to press on either side.
+	const NAMES: Array[String] = ["Tap", "Putt", "Whack", "Regret"]
+	const STICK := 24.0
+	var pad := true:
+		set(value):
+			if value != pad:
+				pad = value
+				queue_redraw()
 	var fill := 0.0:
 		set(value):
 			if value != fill:
 				fill = value
 				queue_redraw()
+	var _shake := 0.0
+
+	## For when there is no power yet: look here.
+	func nudge() -> void:
+		_shake = 1.0
+
+	func _process(delta: float) -> void:
+		if _shake > 0.0:
+			_shake = maxf(0.0, _shake - delta * 2.0)
+			queue_redraw()
 
 	func _draw() -> void:
+		var off := sin(_shake * 28.0) * 14.0 * _shake
+		draw_set_transform(Vector2(off, 0))
+		var middle := size.y / 2.0
+		Glyphs.box(self, Rect2(Vector2.ZERO, size), S.INK, 22)
+		var stick := Glyphs.stick_width(STICK, false, pad)
+		Glyphs.stick(self, Vector2(24 + stick / 2.0, middle), STICK, false, pad)
+		var ready_to_go := 1.0 if fill > 0.0 else 0.35
+		var word := Glyphs.width("Hit", 30, S.font(800))
+		var button := Glyphs.hit_width(29.0, pad)
+		var right := size.x - 26.0
+		draw_set_transform(Vector2(off, 0))
+		Glyphs.words(self, Vector2(right, middle + 11), "Hit", 30, Color(S.PAPER, ready_to_go), HORIZONTAL_ALIGNMENT_RIGHT, S.font(800))
+		right -= word + 14.0 + button
+		Glyphs.hit(self, Vector2(right + button / 2.0, middle), 29.0, pad)
+		if fill <= 0.0:
+			# Not yet.
+			Glyphs.box(self, Rect2(right - 2, middle - 31, button + 4, 62), Color(S.INK, 0.6), 0)
+		var left := 24.0 + stick + 24.0
 		var gap := 8.0
-		var width := (size.x - gap * (PowerCurve.SECTIONS - 1)) / PowerCurve.SECTIONS
+		var wide := (right - 24.0 - left - gap * (PowerCurve.SECTIONS - 1)) / PowerCurve.SECTIONS
 		for section in PowerCurve.SECTIONS:
-			var left := section * (width + gap)
+			var bar := Rect2(left + section * (wide + gap), 24, wide, 38)
 			var full := clampf(fill * PowerCurve.SECTIONS - section, 0.0, 1.0)
-			draw_rect(Rect2(left - 3, -3, width + 6, size.y + 6), Color(Hud.INK, 0.8))
-			draw_rect(Rect2(left, 0, width, size.y), Color(1, 1, 1, 0.14))
-			draw_rect(Rect2(left, 0, width * full, size.y), Hud.HEAT[section])
+			draw_rect(bar, Color(1, 1, 1, 0.14))
+			draw_rect(Rect2(bar.position, Vector2(wide * full, bar.size.y)), Hud.HEAT[section])
+			Glyphs.words(self, Vector2(bar.get_center().x, 95), NAMES[section], 22, S.PAPER if full > 0.0 else Color("8f959f"),
+				HORIZONTAL_ALIGNMENT_CENTER, S.font(700))
 
 
 func _ready() -> void:
@@ -55,23 +95,39 @@ func _ready() -> void:
 
 	power_bar = PowerBar.new()
 	root.add_child(power_bar)
-	_anchor(power_bar, 0.5, 1.0, Rect2(-330, -62, 660, 30))
+	power_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(power_bar, 0.5, 1.0, Rect2(-540, -142, 1080, 114))
 	_shot = _text(root, 30, HORIZONTAL_ALIGNMENT_CENTER)
-	_anchor(_shot, 0.5, 1.0, Rect2(-500, -116, 1000, 42))
+	_anchor(_shot, 0.5, 1.0, Rect2(-500, -196, 1000, 42))
 	_numbers = _text(root, 21, HORIZONTAL_ALIGNMENT_LEFT)
 	_anchor(_numbers, 0.0, 0.0, Rect2(28, 22, 520, 160))
 	_help = _text(root, 18, HORIZONTAL_ALIGNMENT_LEFT)
 	_help.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_help.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	_anchor(_help, 0.0, 1.0, Rect2(28, -400, 430, 374))
-	_clock = _text(root, 44, HORIZONTAL_ALIGNMENT_RIGHT)
-	_anchor(_clock, 1.0, 0.0, Rect2(-268, 14, 240, 60))
+	_anchor(_help, 0.0, 1.0, Rect2(28, -560, 430, 400))
+	_clock_box = S.panel(root, S.INK, 14, 20, 8)
+	_clock_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clock_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_anchor(_clock_box, 1.0, 0.0, Rect2(-28, 24, 0, 0))
+	var clock_line := S.line(_clock_box, 12)
+	clock_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clock = S.text(clock_line, "", 38, 800)
+	_clock_note = S.text(clock_line, "starts\nwhen you do", 18, 500, S.QUIET)
+	_clock_note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_clock_note.add_theme_constant_override("line_spacing", -2)
 	_panic = _text(root, 150, HORIZONTAL_ALIGNMENT_CENTER)
 	_anchor(_panic, 0.5, 0.0, Rect2(-200, 190, 400, 200))
 	_panic.modulate = HEAT[3]
+	_panic.add_theme_font_override("font", S.title_font())
+	_panic.add_theme_constant_override("outline_size", 24)
 	_panic.visible = false
-	_toast = _text(root, 40, HORIZONTAL_ALIGNMENT_CENTER)
-	_anchor(_toast, 0.5, 0.0, Rect2(-600, 120, 1200, 120))
+	turn = TurnScreen.new()
+	root.add_child(turn)
+	_toast_box = S.panel(root, S.INK, 14, 24, 10)
+	_toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_anchor(_toast_box, 0.5, 0.0, Rect2(0, 92, 0, 0))
+	_toast = S.text(_toast_box, "", 28, 700)
 	crosshair = _text(root, 34, HORIZONTAL_ALIGNMENT_CENTER)
 	crosshair.text = "+"
 	crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -79,10 +135,6 @@ func _ready() -> void:
 	crosshair.visible = false
 	_news = _text(root, 21, HORIZONTAL_ALIGNMENT_CENTER)
 	_anchor(_news, 0.5, 0.0, Rect2(-500, 22, 1000, 32))
-	_players = VBoxContainer.new()
-	_players.add_theme_constant_override("separation", 0)
-	root.add_child(_players)
-	_anchor(_players, 0.0, 0.0, Rect2(28, 22, 420, 300))
 	_board = PanelContainer.new()
 	_board.add_theme_stylebox_override("panel", _backing())
 	var middle := CenterContainer.new()
@@ -97,7 +149,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_toast_left -= delta
-	_toast.modulate.a = clampf(_toast_left * 2.0, 0.0, 1.0)
+	_toast_box.modulate.a = clampf(_toast_left * 2.0, 0.0, 1.0)
+	_toast_box.visible = _toast_left > 0.0 and not _toast.text.is_empty()
 
 
 func set_shot(text: String) -> void:
@@ -112,13 +165,17 @@ func set_help(text: String) -> void:
 	_help.text = text
 
 
-## Thinking time left, in seconds. Below zero hides it. It fades while it isn't running.
-func set_clock(left: float, running: bool) -> void:
-	_clock.visible = left >= 0.0 and not panel.visible
+## Thinking time left, in seconds. Below zero hides it. It fades while it isn't running,
+## and says so while it is `waiting` for somebody to take the controller.
+func set_clock(left: float, running: bool, waiting := false) -> void:
+	_clock_box.visible = left >= 0.0 and not panel.visible
 	var seconds := ceili(left)
 	_clock.text = "%d:%02d" % [seconds / 60, seconds % 60]
 	_clock.modulate = PAPER if seconds > 30 else (HEAT[1] if seconds > 10 else HEAT[3])
-	_clock.modulate.a = 1.0 if running or seconds == 0 else 0.45
+	_clock_note.visible = waiting
+	_clock_box.modulate.a = 1.0 if running or waiting or seconds == 0 else 0.55
+	# It only ever grows by itself.
+	_clock_box.size = Vector2.ZERO
 
 
 ## The last few seconds for one shot, in the middle of the screen. 0 hides it.
@@ -127,22 +184,11 @@ func set_panic(seconds: int) -> void:
 	_panic.text = str(seconds)
 
 
-## Everyone's shots on this hole and in total, down the side of the screen.
-func set_players(rows: Array[Dictionary]) -> void:
-	if rows == _players_shown:
-		return
-	_players_shown = rows
-	for old in _players.get_children():
-		_players.remove_child(old)
-		old.queue_free()
-	for row in rows:
-		var made := _text(_players, 30 if row.now else 22, HORIZONTAL_ALIGNMENT_LEFT)
-		var after := "  out" if row.slow else ("  in" if row.done else "")
-		made.text = "%s  %d%s" % [row.name, row.shots, after]
-		if row.total != row.shots:
-			made.text += "   (%d in all)" % row.total
-		made.add_theme_color_override("font_color", row.color)
-		made.modulate.a = 0.6 if row.done else 1.0
+## Takes away anything that belongs to the moment, such as when the scores come up.
+func clear() -> void:
+	toast("", 0.0)
+	turn.hush()
+	turn.taken()
 
 
 ## The scores, as rows of words with the headings first, and something to say below.
@@ -171,7 +217,6 @@ func show_board(title: String, table: Array, colors: Array[Color], words: String
 		said.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		said.custom_minimum_size.x = 760
 	_board.visible = true
-	toast("", 0.0)
 
 
 func hide_board() -> void:
@@ -184,6 +229,7 @@ func hide_board() -> void:
 func toast(text: String, seconds := 2.2) -> void:
 	_toast.text = text
 	_toast_left = seconds
+	_toast_box.size = Vector2.ZERO
 
 
 ## A line that stays until something changes, such as a new version being ready.

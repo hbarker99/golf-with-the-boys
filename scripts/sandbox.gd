@@ -122,6 +122,8 @@ var _departure: Node
 var _leaves_in := 0.0
 var _time := 0.0
 var _last_numbers := ""
+## Whether anybody has aimed since this go began, so they know how.
+var _aimed := false
 
 
 func _ready() -> void:
@@ -550,7 +552,8 @@ func _drop_round() -> void:
 	if game_round == null:
 		return
 	game_round.hide_board()
-	hud.set_players([])
+	hud.clear()
+	hud.turn.rows = []
 	game_round.clear()
 	remove_child(game_round)
 	game_round.queue_free()
@@ -722,7 +725,8 @@ func launch_spin(speed: float) -> float:
 
 func hit_ball() -> void:
 	if slider <= 0.0:
-		hud.toast("Give it some power first.", 1.2)
+		hud.toast("Give it some power first. %s." % ("Left stick, to the right" if _using_pad else "Hold D"), 2.0)
+		hud.power_bar.nudge()
 		return
 	_before = {
 		"at": ball.global_position, "up": ball.up, "north": ball.north, "yaw": aim_yaw,
@@ -840,12 +844,9 @@ func _on_holed(which: Ball) -> void:
 	ball_holed.emit(which.look, which.global_position, which.up)
 	sounds.play("holed", 0.9)
 	_rumble(0.6, 0.5)
-	var line := "In, for %d." % shots
-	if shots == 0:
-		line = "A hole in 0. You weren't even involved."
-	elif shots == 1:
-		line = "Hole in one. Noted."
-	hud.toast(line, 5.0)
+	var line := Verdicts.score(shots)
+	var say := Verdicts.holed(shots, shots > 0)
+	hud.turn.tell({"name": menu.purse.names[0], "color": ball.color, "headline": line, "line": say})
 	_departure = Ride.find_any(course, files.names())
 	if _departure:
 		_leaves_in = LEAVES_AFTER
@@ -1192,6 +1193,8 @@ func _process(delta: float) -> void:
 		# Ease in, so small nudges of the stick make small changes.
 		var flipped := -1.0 if ball.up.y < 0.0 and not ball.planet else 1.0
 		aim_yaw = wrapf(aim_yaw - signf(aim.x) * aim.x * aim.x * 95.0 * pace * flipped * delta, -180.0, 180.0)
+		if absf(aim.x) > 0.3:
+			_aimed = true
 		if club == Club.WEDGE:
 			loft = clampf(loft - signf(aim.y) * aim.y * aim.y * 50.0 * pace * delta, MIN_LOFT, MAX_LOFT)
 		else:
@@ -1278,7 +1281,21 @@ func _show() -> void:
 		var side := ball.up if absf(direction.dot(ball.up)) < 0.99 else Vector3.RIGHT
 		_aim_line.look_at(ball.global_position + direction, side)
 	hud.power_bar.fill = slider
-	hud.power_bar.visible = not state in [State.PLACING, State.PASSING, State.BOARD]
+	hud.power_bar.visible = state == State.AIMING and not hud.panel_open()
+	hud.power_bar.pad = _using_pad
+	var turn := hud.turn
+	turn.pad = _using_pad
+	turn.ball_at = camera.unproject_position(ball.global_position)
+	turn.aim_at = camera.unproject_position(ball.global_position + aim_direction() * LINE_END)
+	if state in [State.AIMING, State.PASSING]:
+		# Old news by now, and it would be in the way.
+		turn.hush()
+	turn.hint_aim(ready_to_hit and not _aimed and not hud.panel_open())
+	if state == State.PASSING:
+		var player := game_round.current()
+		turn.hand_over(player.name, player.color, player.goes < Round.LESSONS)
+	else:
+		turn.taken()
 
 	match state:
 		State.PLACING:
@@ -1286,23 +1303,24 @@ func _show() -> void:
 		State.HOLED:
 			hud.set_shot("" if game_round else "%s to go again from the tee" % _hit_button() + (", or wait for your lift" if _departure else ""))
 		State.PASSING:
-			hud.set_shot("%s, you're up. %s when you've got the controller." % [game_round.current().name, _hit_button()])
+			hud.set_shot("")
 		State.WATCHING:
 			hud.set_shot("")
 		State.BOARD:
-			hud.set_shot("%s %s" % [_hit_button(), game_round.board_hint()])
+			# The proper score screen says so itself.
+			hud.set_shot("" if score_screen else "%s %s" % [_hit_button(), game_round.board_hint()])
 		_:
 			if club == Club.WEDGE:
 				hud.set_shot("Wedge   %d° loft" % roundi(loft))
 			else:
-				hud.set_shot("Putter   flat")
+				hud.set_shot("")
 	hud.set_numbers("" if game_round else "Shots: %d\n%s" % [shots, _last_numbers])
 	if game_round:
 		var rows: Array[Dictionary] = []
 		if state != State.BOARD:
 			rows = game_round.rows()
-		hud.set_players(rows)
-	hud.set_clock(time_left() if has_clock() and state != State.BOARD else -1.0, thinking())
+		turn.rows = rows
+	hud.set_clock(time_left() if has_clock() and state != State.BOARD else -1.0, thinking(), state == State.PASSING)
 	hud.set_panic(ceili(panic) if thinking() and time_left() <= 0.0 else 0)
 	hud.set_help(_help_text())
 
@@ -1313,11 +1331,8 @@ func _hit_button() -> String:
 
 func _help_text() -> String:
 	if game_round:
-		if state == State.BOARD:
-			return ""
-		if _using_pad:
-			return "Left stick left/right  power\nRight stick  aim (hold LB for fine)\nA  hit\nD-pad  look around\nLT/RT  zoom\nMenu  main menu"
-		return "A/D  power\nArrow keys  aim (hold Shift for fine)\nSpace  hit\nRight mouse, wheel  look around\nEsc  main menu"
+		# Their flag comes with everything they need.
+		return ""
 	if state == State.PLACING:
 		if _using_pad:
 			return "Left stick  move\nRight stick  turn\nD-pad left/right  jump between areas\nA  drop the ball here"
