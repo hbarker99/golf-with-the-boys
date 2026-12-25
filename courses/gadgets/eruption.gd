@@ -100,6 +100,22 @@ func board(color: Color, _from: Vector3) -> void:
 	_aboard.append(color)
 
 
+## The sky outside, which only turns up in this ride. Kept, so that it is the same one.
+func looks_later() -> Array[Material]:
+	return [_outside_paint()] as Array[Material]
+
+
+static var _outside: ShaderMaterial
+
+
+static func _outside_paint() -> ShaderMaterial:
+	if _outside == null:
+		_outside = ShaderMaterial.new()
+		_outside.shader = Shader.new()
+		_outside.shader.code = SKY
+	return _outside
+
+
 func leave(camera: Camera3D) -> void:
 	_camera = camera
 	_time = 0.0
@@ -245,10 +261,7 @@ func _build_outside() -> void:
 	add_child(_set)
 	_set.global_position = PEAK
 	var dome := Build.sphere_mesh(420.0, 24)
-	var paint := ShaderMaterial.new()
-	paint.shader = Shader.new()
-	paint.shader.code = SKY
-	var sky := Build.mesh(_set, dome, Vector3.ZERO, paint)
+	var sky := Build.mesh(_set, dome, Vector3.ZERO, _outside_paint())
 	sky.set_meta("ps1", "keep")
 	sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var sun := OmniLight3D.new()

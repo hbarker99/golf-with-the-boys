@@ -117,6 +117,10 @@ func looks_later() -> Array:
 
 Plain `StandardMaterial3D` colours, see-through or glowing, are already covered.
 
+Things a ride makes when it sets off count too: build them hidden at the start, or hand their paint over.
+
+Gadget code stays loaded from one hole to the next, so whatever it keeps in a `static var` does too. Keep shaders, textures and models that several holes share there, and only the first hole has to load them. Never keep anything there that belongs to one game, such as nodes or damage.
+
 ## Ready for online
 
 Online, one computer will run the game and everyone else will see what it says. New
