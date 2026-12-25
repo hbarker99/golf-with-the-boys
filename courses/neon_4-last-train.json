@@ -72,6 +72,7 @@
 		{"id":"hall-back","type":"box","at":[-11.75,12.5,59.0],"size":[14.5,11,2],"color":"2a1452","locked":true},
 		{"id":"glass","type":"script","at":[0,0,0],"file":"metro_glass.gd","panes":[[-4.65,13.5,49,0.3,7,18],[-9.05,10.6,40.15,9.099999999999998,1.2,0.3],[-11.75,17,47,14.5,0.3,22]],"locked":true},
 		{"id":"lift-sign","type":"script","at":[-11.75,14.6,57.85],"file":"street_sign.gd","turn":[0,180,0],"text":"LIFT ↑","color":"2fd8ff","high":1.6,"locked":true},
-		{"id":"ride","type":"script","at":[0,0,0],"file":"neon_ride.gd","kind":"lift","to":"neon_5-rooftops","cup":[-8.15,10,53.3],"tee":[-8,0.3,52],"tee_turn":0,"locked":true}
+		{"id":"ride","type":"script","at":[0,0,0],"file":"neon_ride.gd","kind":"lift","to":"neon_5-rooftops","cup":[-8.15,10,53.3],"tee":[-8,0.3,52],"tee_turn":0,"locked":true},
+		{"id":"look","type":"script","at":[0,0,0],"file":"city_look.gd","model":"train","locked":true}
 	]
 }
