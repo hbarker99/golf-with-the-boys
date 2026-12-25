@@ -114,14 +114,17 @@ float noise(vec2 p) {
 	return textureLod(dots, (floor(p) + f * f * (3.0 - 2.0 * f) + 0.5) / 128.0, 0.0).r;
 }
 vec3 street(vec3 p, vec3 d, float blur) {
-	vec3 sky = HAZE * (0.55 - 0.4 * d.y);
+	// Down the street there are lanterns and the glow of everything further on.
+	float low = 1.0 - smoothstep(0.05, 0.75, d.y);
+	float strings = 0.5 + 0.5 * sin((p.z + d.z / max(d.y, 0.05) * 9.0) * 0.45);
+	vec3 sky = HAZE * (0.4 + 2.2 * low) + mix(PINK, vec3(1.0, 0.5, 0.08), strings) * 0.35 * low * strings;
 	if (abs(d.x) < 0.002) { return sky; }
 	float side = sign(d.x);
 	float far = (side * 21.0 - p.x) / d.x;
 	vec3 q = p + d * far;
 	float along = side < 0.0 ? (115.0 - q.z) / 230.0 : (q.z + 115.0) / 230.0;
 	float down = clamp((40.96 - q.y) / 41.33, 0.02, 0.98);
-	float in_it = smoothstep(0.0, 0.03, along) * (1.0 - smoothstep(0.97, 1.0, along)) * (1.0 - smoothstep(36.0, 41.0, q.y));
+	float in_it = smoothstep(0.0, 0.16, along) * (1.0 - smoothstep(0.84, 1.0, along)) * (1.0 - smoothstep(36.0, 41.0, q.y));
 	vec3 there = textureLod(sides, vec2(along, (side < 0.0 ? 0.0 : 0.5) + down * 0.5), log2(1.0 + blur * far * 1.6)).rgb;
 	there = mix(there, HAZE, (1.0 - exp(-max(0.0, far - 18.0) / 120.0)) * 0.85);
 	return mix(sky, there * 1.7, in_it);
