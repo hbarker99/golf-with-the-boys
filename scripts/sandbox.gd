@@ -179,6 +179,7 @@ func _ready() -> void:
 	menu = MainMenu.new()
 	add_child(menu)
 	menu.course_picked.connect(_pick_course)
+	menu.isle_made.connect(func(isle: Isle) -> void: _draw_isle.call_deferred(isle))
 	menu.closed.connect(_leave_menu)
 	menu.clock_switched.connect(_switch_clock)
 	menu.round_picked.connect(start_round)
@@ -523,6 +524,8 @@ func _draw_first(holes: Array) -> void:
 		cover.say("Hole %d of %d" % [i + 1, fresh.size()])
 		cover.drop()
 		_build_world()
+		go_to_spot(0)
+		camera.snap_to(ball.global_position)
 		await cover.drawn
 	cover.keep = false
 	files.open_course(before, false)
@@ -530,7 +533,11 @@ func _draw_first(holes: Array) -> void:
 
 ## A hole counts as new again when the game or any of its files change.
 func _hole_key(hole: String) -> String:
-	return "%s %s %s %s" % [ProjectSettings.get_setting("application/config/version"), files.print_of(hole),
+	return "%s %s" % [files.print_of(hole), _build_and_card()]
+
+
+func _build_and_card() -> String:
+	return "%s %s %s" % [ProjectSettings.get_setting("application/config/version"),
 		RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version()]
 
 
@@ -539,10 +546,25 @@ func _is_drawn(hole: String) -> bool:
 
 
 func _remember_drawn() -> void:
-	var key := _hole_key(files.current)
-	if _drawn.get(files.current) == key:
+	_remember(files.current, _hole_key(files.current))
+
+
+## The island behind the menus holds the game up the first time as well. Once it is made
+## and filled, but before there is a picture of it.
+func _draw_isle(isle: Isle) -> void:
+	if not cover.can_draw():
 		return
-	_drawn[files.current] = key
+	var key := _build_and_card()
+	isle.draw_first(_drawn.get("the island") == key)
+	cover.wait_for(isle.warmup)
+	await isle.warmup.finished
+	_remember("the island", key)
+
+
+func _remember(what: String, key: String) -> void:
+	if _drawn.get(what) == key:
+		return
+	_drawn[what] = key
 	var file := FileAccess.open(DRAWN_PATH, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(_drawn))

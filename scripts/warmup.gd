@@ -45,8 +45,9 @@ func _ready() -> void:
 
 
 ## `world` holds everything that can be seen, and `course` what the camera may look through.
-## `at` is where the ball is, and `known` whether this course has been drawn before.
-func start(world: Node3D, course: Node3D, at: Vector3, peek: Peek, sun: DirectionalLight3D, known := false) -> void:
+## `at` is where the ball is, and `known` whether this course has been drawn before. Something
+## that isn't a course, such as the island behind the menus, has no `course` and no `peek`.
+func start(world: Node, course: Node3D, at: Vector3, peek: Peek, sun: DirectionalLight3D, known := false) -> void:
 	if active:
 		stop()
 	_sun = sun
@@ -57,7 +58,7 @@ func start(world: Node3D, course: Node3D, at: Vector3, peek: Peek, sun: Directio
 	_at_once = 1 if _careful else 4
 	_jobs.clear()
 	_now.clear()
-	_samples = _make_samples(course)
+	_samples = _make_samples(course) if course else Node3D.new()
 	world.add_child(_samples)
 	_samples.global_position = at
 	for each: CPUParticles3D in world.find_children("*", "CPUParticles3D", true, false):
@@ -73,7 +74,7 @@ func start(world: Node3D, course: Node3D, at: Vector3, peek: Peek, sun: Directio
 		if each is GeometryInstance3D:
 			var size: AABB = each.global_transform * each.get_aabb()
 			box = size if box.size == Vector3.ZERO else box.merge(size)
-		if each is MeshInstance3D and course.is_ancestor_of(each):
+		if peek and each is MeshInstance3D and course.is_ancestor_of(each):
 			peek.study(each)
 	# Once with the lights as they are, and once with those that only flash now and then.
 	var met := {}
@@ -87,7 +88,7 @@ func start(world: Node3D, course: Node3D, at: Vector3, peek: Peek, sun: Directio
 			var lights := _lights_on(shape)
 			if _is_new(met, shape, looks, lights):
 				_jobs.append([shape, null, flashing])
-			if shape is MeshInstance3D and course.is_ancestor_of(shape):
+			if peek and shape is MeshInstance3D and course.is_ancestor_of(shape):
 				for look in looks:
 					var clear := Peek._see_through(look) if look else null
 					if clear and _is_new(met, shape, [clear] as Array[Material], lights):

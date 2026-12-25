@@ -110,6 +110,9 @@ var detail := "High":
 		msaa_3d = Viewport.MSAA_DISABLED if value == "Low" else (Viewport.MSAA_2X if value == "Medium" else Viewport.MSAA_4X)
 		if is_inside_tree():
 			_fit()
+## Draws everything here once, bit by bit, the first time.
+var warmup := Warmup.new()
+var _sun: DirectionalLight3D
 var _camera := Camera3D.new()
 var _air := Environment.new()
 var _sky := ShaderMaterial.new()
@@ -174,6 +177,7 @@ func _ready() -> void:
 		_strollers.append({"ball": Build.mesh(self, Build.sphere_mesh(0.36), Vector3.ZERO, Build.material(tint)), "along": i / 5.0, "fly": -1.0})
 	add_child(_camera)
 	_camera.far = 400.0
+	add_child(warmup)
 
 
 func _light() -> void:
@@ -198,6 +202,7 @@ func _light() -> void:
 	holder.environment = _air
 	add_child(holder)
 	var sun := DirectionalLight3D.new()
+	_sun = sun
 	add_child(sun)
 	sun.look_at_from_position(Vector3(34, 46, 38), Vector3.ZERO)
 	sun.light_color = Color("ffe9c4")
@@ -251,6 +256,11 @@ func wake(on: bool) -> void:
 	get_tree().root.disable_3d = on
 	if on:
 		_fit()
+
+
+## `known` is whether this graphics card has drawn the island before.
+func draw_first(known: bool) -> void:
+	warmup.start(self, null, Vector3.ZERO, null, _sun, known)
 
 
 ## As sharp as the window, not as the page, which is stretched to fit.

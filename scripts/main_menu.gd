@@ -13,6 +13,8 @@ signal round_picked(options: Dictionary)
 ## Somebody's ball looks different now, or a setting has changed.
 signal looks_changed
 signal settings_changed
+## The island is only made when it is first needed, and it is empty until the next frame.
+signal isle_made(isle: Isle)
 
 const S := preload("res://scripts/menu/style.gd")
 const FLAGS: Array[String] = ["Local", "Online", "Your ball", "Results", "Settings", "Quit"]
@@ -136,6 +138,7 @@ func isle() -> Isle:
 		_isle.detail = purse.settings.detail
 		_picture.texture = _isle.get_texture()
 		_isle.looks = _playing_looks()
+		isle_made.emit(_isle)
 	return _isle
 
 

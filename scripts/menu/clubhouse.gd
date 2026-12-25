@@ -6,6 +6,10 @@ extends Node
 
 ## A party is made for a ball one metre big. The one being played with is smaller.
 const PARTY := 0.4
+## The course is drawn at most this many lines high, and stretched if the window has more.
+## On a sharp laptop screen that saves a quarter of the time and hardly shows. Words and
+## menus stay as sharp as the screen.
+const LINES := 1350.0
 
 var game: Sandbox
 var purse: Purse
@@ -31,6 +35,7 @@ func begin(on: Sandbox) -> void:
 	game.menu.looks_changed.connect(_change_clothes)
 	game.menu.settings_changed.connect(_settle)
 	_change_clothes()
+	get_tree().root.size_changed.connect(_fit)
 	_settle()
 
 
@@ -68,4 +73,10 @@ func _settle() -> void:
 	game.tour.on = purse.settings.tour != "Never"
 	var root := get_tree().root
 	root.msaa_3d = {"Low": Viewport.MSAA_DISABLED, "Medium": Viewport.MSAA_2X, "High": Viewport.MSAA_4X}[purse.settings.detail]
-	root.scaling_3d_scale = 0.7 if purse.settings.detail == "Low" else 1.0
+	_fit()
+
+
+func _fit() -> void:
+	var root := get_tree().root
+	var share := minf(1.0, LINES / maxf(1.0, root.size.y))
+	root.scaling_3d_scale = share * (0.7 if purse.settings.detail == "Low" else 1.0)

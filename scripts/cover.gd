@@ -8,6 +8,9 @@ extends CanvasLayer
 const HIDDEN_FRAMES := 3
 const HIDDEN_STEPS := 4
 const FADE := 0.35
+## The real view gets a few pictures behind the sheet as well, because some graphics cards
+## put off part of the work until then.
+const SETTLING_FRAMES := 3
 ## The words only come up if you have to wait this long, in seconds.
 const WORDS_AFTER := 0.5
 ## Something is wrong if it gets no further for this many pictures. Then play on.
@@ -16,7 +19,7 @@ const STUCK_AFTER := 200
 ## Everything on the course has been drawn once.
 signal drawn
 
-enum {CLEAR, OWED, HIDDEN, WARMING, KEPT, FADING}
+enum {CLEAR, OWED, HIDDEN, WARMING, SETTLING, KEPT, FADING}
 
 ## Draws everything once. Set by the sandbox: the course has to be known by then.
 var warm := Callable()
@@ -26,6 +29,8 @@ var warmup := Warmup.new()
 var keep := false
 
 var _state := CLEAR
+## Something other than the course that is being drawn for the first time.
+var _other: Warmup
 var _sheet: ColorRect
 var _words: VBoxContainer
 var _bar: ProgressBar
@@ -71,9 +76,8 @@ func _ready() -> void:
 	add_child(warmup)
 	warmup.finished.connect(func() -> void:
 		if _state == WARMING:
-			_state = KEPT if keep else FADING
-			say("")
-			drawn.emit())
+			_state = SETTLING
+			_frames = SETTLING_FRAMES)
 
 
 ## Goes black straight away, before anything after this call has run.
@@ -91,9 +95,20 @@ func owe() -> void:
 	warmup.stop()
 
 
+## Stays black, with the bar, until `other` has drawn whatever it was started on. The course
+## carries on where it was after that.
+func wait_for(other: Warmup) -> void:
+	_other = other
+	_sheet.modulate.a = 1.0
+	_waited = 0.0
+	_bar.value = 0.0
+	_stuck = 0
+	_small.text = "Only the first game takes this long."
+
+
 ## Whether nothing can be seen yet.
 func down() -> bool:
-	return _state in [HIDDEN, WARMING, KEPT]
+	return _other != null or _state in [HIDDEN, WARMING, SETTLING, KEPT]
 
 
 ## Without a screen there is nothing to draw on.
@@ -130,7 +145,26 @@ func _behind_menu() -> bool:
 	return get_tree().root.disable_3d
 
 
+## The words and the bar while something is drawn for the first time.
+func _follow(what: Warmup, delta: float) -> void:
+	_waited += delta
+	_words.visible = _words.visible or _waited > WORDS_AFTER
+	_stuck = 0 if what.part != _bar.value else _stuck + 1
+	_bar.value = what.part
+	if _stuck > STUCK_AFTER:
+		what.stop()
+
+
 func _process(delta: float) -> void:
+	if _other:
+		if _other.active:
+			_follow(_other, delta)
+			return
+		_other = null
+		_words.visible = false
+		say("")
+		if _state == CLEAR:
+			_state = FADING
 	if down() and _behind_menu() and not keep:
 		# The menu came up, so the course can wait until it goes away again.
 		owe()
@@ -139,6 +173,8 @@ func _process(delta: float) -> void:
 		OWED:
 			if not _behind_menu():
 				_hide()
+			elif _sheet.modulate.a > 0.0:
+				_fade(delta)
 		HIDDEN:
 			_frames -= 1
 			if _frames <= 0 and Engine.get_physics_frames() >= _step:
@@ -149,14 +185,19 @@ func _process(delta: float) -> void:
 				else:
 					_state = FADING
 		WARMING:
-			_waited += delta
-			_words.visible = _words.visible or _waited > WORDS_AFTER
-			_stuck = 0 if warmup.part != _bar.value else _stuck + 1
-			_bar.value = warmup.part
-			if _stuck > STUCK_AFTER:
-				warmup.stop()
+			_follow(warmup, delta)
+		SETTLING:
+			_frames -= 1
+			if _frames <= 0:
+				_state = KEPT if keep else FADING
+				say("")
+				drawn.emit()
 		FADING:
 			_words.visible = false
-			_sheet.modulate.a = move_toward(_sheet.modulate.a, 0.0, minf(delta, 0.05) / FADE)
+			_fade(delta)
 			if _sheet.modulate.a == 0.0:
 				_state = CLEAR
+
+
+func _fade(delta: float) -> void:
+	_sheet.modulate.a = move_toward(_sheet.modulate.a, 0.0, minf(delta, 0.05) / FADE)
