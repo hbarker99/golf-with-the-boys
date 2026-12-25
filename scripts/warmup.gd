@@ -250,4 +250,15 @@ func _make_samples(course: Node3D) -> Node3D:
 	var shape := Build.box_mesh(Vector3.ONE * 0.1)
 	for look in looks:
 		Build.mesh(all, shape, Vector3.ZERO, look)
+	# What a gadget lays over the whole picture, such as the view from under water.
+	var flat := CanvasLayer.new()
+	flat.layer = -1
+	all.add_child(flat)
+	for each: CanvasItem in course.find_children("*", "CanvasItem", true, false):
+		if each.material is ShaderMaterial:
+			var patch := ColorRect.new()
+			patch.material = each.material
+			patch.size = Vector2(8, 8)
+			patch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			flat.add_child(patch)
 	return all
