@@ -24,6 +24,9 @@ var _road: Array[Vector3] = []
 var _out: Array[Vector3] = []
 var _gaps: Array = []
 var _rim := 62.0
+## The wall that closes the crater behind the tee, under the upper road, from there round
+## to the start of the first lap: each has its points from the lava up.
+var _behind: Array[PackedVector3Array] = []
 
 
 func setup(piece: Piece) -> void:
@@ -42,6 +45,7 @@ func setup(piece: Piece) -> void:
 		_strip(bones, body, _rows(from, to, _deck), FLOOR, "stone")
 		_strip(bones, body, _rows(from, to, _above), ROCK if from / CHUNK % 3 else ROCK.darkened(0.12), "rock")
 		_strip(bones, body, _rows(from, to, _under), ROCK, "stone")
+	_close(bones, body)
 	_fill(body)
 	_lips(bones, body)
 
@@ -91,6 +95,32 @@ func _above(i: int) -> PackedVector3Array:
 		var bulge := (1.4 + sin(angle * 9.0 + step * 1.7) + 0.6 * sin(angle * 23.0 - step * 2.3)) * sin(part * PI)
 		row.append(from.lerp(to, part) + _out[i] * bulge)
 	return row
+
+
+## Before the road comes round above its own start there is no lap under it to lean on, so
+## here the wall comes up out of the lava, and stands well back to leave room for the camera.
+func _close(bones: RefCounted, body: StaticBody3D) -> void:
+	var last := _over(0)
+	if last < 0:
+		return
+	var from := last
+	while from > 0 and _road[from].y - _road[0].y > 15.5:
+		from -= 1
+	var start := _curl(0, STEPS)
+	for j in range(from, last + 1):
+		var part := float(j - from) / (last - from)
+		var top := _at(j, CURL_FROM + CURL, 0.0)
+		var out := Vector3(top.x, 0, top.z)
+		var far := lerpf(out.length() + 0.5, Vector2(start.x, start.z).length(), smoothstep(0.0, 0.5, part))
+		out = out.normalized()
+		var bend := out * far + Vector3.UP * start.y
+		var row := PackedVector3Array([out * far])
+		for step in 7:
+			var up := step / 6.0
+			row.append(bend.lerp(top, up) + out * (3.0 * smoothstep(0.0, 0.4, part) * (1.0 - part) + 1.4) * sin(up * PI))
+		_behind.append(row)
+	for k in range(0, _behind.size() - 1, CHUNK):
+		_strip(bones, body, _behind.slice(k, k + CHUNK + 1), ROCK, "rock")
 
 
 func _under(i: int) -> PackedVector3Array:

@@ -3310,15 +3310,15 @@
    "notch": 1.4,
    "grace": 2,
    "top": 26,
-   "radius": 60,
-   "narrows": 0.25
+   "radius": 63,
+   "narrows": 0.1
   },
   {
    "id": "tee-wall",
    "type": "box",
    "at": [
     -38.915,
-    8.4,
+    6.45,
     33.322
    ],
    "locked": true,
@@ -3329,6 +3329,27 @@
    ],
    "size": [
     17,
+    1.7,
+    1
+   ],
+   "color": "74506a"
+  },
+  {
+   "id": "tee-wall-bank",
+   "type": "box",
+   "at": [
+    -43.397,
+    8.4,
+    37.16
+   ],
+   "locked": true,
+   "turn": [
+    0,
+    35.09,
+    0
+   ],
+   "size": [
+    5.2,
     5.6,
     1
    ],
