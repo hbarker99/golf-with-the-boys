@@ -68,6 +68,7 @@ func _dress() -> void:
 		return
 	_crater = piece.get_child(0)
 	_columns()
+	_eggs()
 	_rim()
 	_heads()
 	_braziers()
@@ -143,17 +144,49 @@ func _columns() -> void:
 			var to: Vector3 = from + up * (long + 2.5)
 			_basalt.column(i / LOT, from, to, thick)
 		s += 1.7
-	# The wall behind the tee, all the way down to the lava.
-	var tee: Piece = _course.pieces.get("tee-wall")
-	if tee:
-		var size := tee.size(Vector3.ONE)
-		for each: MeshInstance3D in tee.find_children("*", "MeshInstance3D", true, false):
+	_behind_tee()
+
+
+## Stumps on the low wall behind the tee, as high as it is, and the far wall behind them.
+func _behind_tee() -> void:
+	for id: String in ["tee-wall", "tee-wall-bank"]:
+		var wall: Piece = _course.pieces.get(id)
+		if wall == null:
+			continue
+		var size := wall.size(Vector3.ONE)
+		for each: MeshInstance3D in wall.find_children("*", "MeshInstance3D", true, false):
 			each.visible = false
-		for row in 2:
-			for i in int(size.x / 1.5) + 5:
-				var tall := tee.position.y + [size.y / 2.0 + _dice.randf_range(0.1, 2.2), _dice.randf_range(24.0, 30.0)][row] as float
-				var place := tee.global_transform * Transform3D(Basis(), Vector3((i - 1.5) * 1.5 - size.x / 2.0, 0, 0.4 + 2.0 * row))
-				_basalt.column("tee", Vector3(place.origin.x, 0, place.origin.z), Vector3(place.origin.x, tall, place.origin.z), 1.0)
+		var many := ceili(size.x / 1.5)
+		for i in many + 1:
+			var place := wall.global_transform * Vector3((float(i) / many - 0.5) * (size.x - 1.0), size.y / 2.0, 0.4)
+			_basalt.column(id, Vector3(place.x, 0, place.z), place + Vector3.UP * _dice.randf_range(0.02, 0.3), 1.0)
+	var rows: Array = _crater._behind
+	if rows.is_empty():
+		return
+	var back := []
+	for i in rows.size():
+		var row: PackedVector3Array = rows[i]
+		var out := Vector3(row[0].x, 0, row[0].z).normalized()
+		var moved := PackedVector3Array()
+		for point in row:
+			moved.append(point + out * 3.4)
+		back.append(moved)
+		for k in 3:
+			# The outer ones are further apart, because the wall is round.
+			var foot: Vector3 = row[0] + out * [0.6, 1.8, 3.0][k]
+			var bend: Vector3 = row[1] + out * [0.6, 1.8, 3.0][k]
+			if k == 0 and i % 2 == 0:
+				_basalt.column(["behind", i / LOT], foot, foot + Vector3.UP * _dice.randf_range(4.0, 10.0), 1.05)
+			elif k > 0:
+				_basalt.column(["behind", i / LOT], foot, bend, 1.1)
+				if k == 1:
+					var middle := row[4] + out * 1.8
+					_basalt.column(["behind", i / LOT], bend + Vector3.DOWN, middle + (middle - bend).normalized() * _dice.randf_range(-1.0, 1.0), 1.1)
+				else:
+					var middle := row[4] + out * 2.6
+					_basalt.column(["behind", i / LOT], middle + (bend - middle) * 0.3, row[7] + out * 2.6 + Vector3.UP, 1.1)
+	_backing(back)
+
 
 ## The plain rock above the road is only in the way of the columns.
 func _crater_wall(shown: bool) -> void:
@@ -176,6 +209,60 @@ func _backing(rows: Array) -> void:
 					tool.add_vertex(corner)
 		tool.generate_normals()
 		_bones.mesh(self, tool.commit(), Transform3D(), Color("2c2438"), "rock")
+
+
+## The round lumps on the bank are eggs that have rolled down from the lair. They stay as
+## round as the lumps, so what you see is what the ball hits.
+func _eggs() -> void:
+	var shells := [Color("4f9a72"), Color("b8485a"), Color("d8b070")]
+	var count := 0
+	for piece: Piece in _course.pieces.values():
+		if not str(piece.data.get("id", "")).begins_with("lump-"):
+			continue
+		for each: MeshInstance3D in piece.find_children("*", "MeshInstance3D", true, false):
+			each.visible = false
+		var turn := Basis(Vector3.RIGHT.rotated(Vector3.UP, count * 2.1), 0.5 + 0.2 * (count % 3))
+		_bones.mesh(self, _egg(), Transform3D(turn * Basis.from_scale(Vector3.ONE * piece.number("radius", 2.0)), piece.global_position), shells[count % 3], "painted")
+		_bones.ball(self, piece.global_position, piece.number("radius", 2.0) * 0.95, shells[count % 3].darkened(0.6), "plain")
+		count += 1
+
+
+var _shell: ArrayMesh
+
+
+## Rows of scales that overlap like roof tiles, one metre in radius.
+func _egg() -> ArrayMesh:
+	if _shell:
+		return _shell
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	const ROWS := 9
+	var on := func(down: float, round_: float, far: float) -> Vector3:
+		return Vector3(sin(down) * cos(round_), cos(down), sin(down) * sin(round_)) * far
+	for row in ROWS:
+		var top := PI * row / ROWS
+		var low := PI * (row + 1.5) / ROWS
+		var many := maxi(5, roundi(15.0 * sin(PI * (row + 0.6) / ROWS)))
+		for i in many:
+			var middle := TAU * (i + 0.5 * (row % 2)) / many
+			var wide := TAU / many * 0.54
+			var tip: Vector3 = on.call(minf(low, PI), middle, 1.04)
+			var ridge: Vector3 = on.call(lerpf(top, low, 0.45), middle, 1.04)
+			var start: Vector3 = on.call(top, middle, 0.96)
+			for side: float in [-1.0, 1.0]:
+				var high: Vector3 = on.call(top, middle + side * wide, 0.95)
+				var edge: Vector3 = on.call(minf(lerpf(top, low, 0.62), PI), middle + side * wide, 0.985)
+				for face: Array in [[start, high, ridge], [high, edge, ridge], [edge, tip, ridge]]:
+					if side < 0.0:
+						face.reverse()
+					for corner: Vector3 in face:
+						# Dark where a scale comes out from under the one above it.
+						tool.set_color(Color.WHITE * (0.45 if corner == start or corner == high else (0.8 if corner == edge else 1.25)))
+						tool.add_vertex(corner)
+	tool.generate_normals()
+	_shell = tool.commit()
+	return _shell
 
 
 func _rim() -> void:
@@ -292,6 +379,24 @@ func _cave() -> void:
 			for each: MeshInstance3D in piece.find_children("*", "MeshInstance3D", true, false):
 				each.material_override = Build.material(Color("5a5068"))
 				each.set_meta("ps1", "rock")
+				each.visible = id == "cave-roof"
+	# Columns for walls, with their fronts where the walls that the ball hits are.
+	for side: float in [-1.0, 1.0]:
+		var face := 1.35 + side * 8.25
+		for i in 13:
+			var ahead := 1.5 + 1.45 * i
+			for row in 2:
+				var foot: Vector3 = place.call(ahead + 0.7 * row, face + side * (0.98 + 1.2 * row), -2.0)
+				var high := _dice.randf_range(3.2, 6.0) if row == 0 else _dice.randf_range(8.0, 10.5)
+				_basalt.column(["cave", side], foot, foot + Vector3.UP * (high + 2.0), 1.0)
+			# Gold that has slid down along the foot of them.
+			for k in 5:
+				var spot: Vector3 = place.call(ahead + _dice.randf() * 1.4, face - side * _dice.randf_range(0.1, 1.1) * (0.4 + 0.05 * i), 0.09)
+				_add("spilt", _tapered(0.34, 0.34, 0.08), Transform3D(Basis.from_euler(Vector3(_dice.randf_range(-0.12, 0.12), _dice.randf() * TAU, _dice.randf_range(-0.12, 0.12))), spot), GOLD if k % 3 else DARK_GOLD, "metal")
+	for i in 13:
+		for row in 2:
+			var foot: Vector3 = place.call(18.98 + 1.2 * row, -7.4 + 1.46 * i + 0.7 * row, -2.0)
+			_basalt.column("cave", foot, foot + Vector3.UP * (2.0 + (_dice.randf_range(4.0, 8.0) if row == 0 else 12.0)), 1.0)
 	for i in 15:
 		var turn := PI * i / 14.0
 		var across := 1.4 - cos(turn) * 11.4

@@ -53,6 +53,15 @@ func setup(piece: Piece) -> void:
 				block.append(_at(k, side * (_half + THICK), -0.04))
 				block.append(_at(k, side * (_half + THICK), -1.2))
 		_solid(block)
+	# The green isn't quite square to the road, so the floor goes on a little way under it.
+	var last := _road.size() - 1
+	_quad(top, _at(last, -_half - THICK, 0), _at(last, _half + THICK, 0), _past(-_half - THICK), _past(_half + THICK))
+	var ledge := PackedVector3Array()
+	for across: float in [-_half - THICK, _half + THICK]:
+		for at: Vector3 in [_at(last, across, 0), _past(across)]:
+			ledge.append(at + Vector3.DOWN * 0.04)
+			ledge.append(at + Vector3.DOWN * 1.2)
+	_solid(ledge)
 	var shape := ConcavePolygonShape3D.new()
 	shape.backface_collision = true
 	shape.set_faces(top)
@@ -95,6 +104,12 @@ func _wall(hall: Array) -> void:
 ## `across` is metres to the right of the middle.
 func _at(i: int, across: float, up: float) -> Vector3:
 	return _road[i] + _out[i] * across + Vector3.UP * up
+
+
+## A place just past the end of the road.
+func _past(across: float) -> Vector3:
+	var last := _road.size() - 1
+	return _at(last, across, 0.0) + (_road[last] - _road[last - 1]).normalized() * 1.1
 
 
 func _low(i: int, across: float) -> Vector3:
@@ -155,6 +170,7 @@ func _lay() -> void:
 		old.queue_free()
 	var him: Node = _course.pieces[_dragon].get_child(0) if _course.pieces.has(_dragon) and _wait <= 0 else null
 	var cells := int(_half * 2.0)
+	var green: Piece = _course.pieces.get("green")
 	for from in range(0, _road.size() - 1, CHUNK):
 		var clean := PackedVector3Array()
 		var burnt := PackedVector3Array()
@@ -163,11 +179,28 @@ func _lay() -> void:
 				var left := -_half + k
 				var middle := _at(i, left + 0.5, 0.35).lerp(_at(i + 1, left + 0.5, 0.35), 0.5)
 				var seen: bool = him != null and him.call("reaches", i) and him.call("sees", middle)
-				_quad(burnt if seen else clean, _at(i, left, 0), _at(i, left + 1, 0), _at(i + 1, left, 0), _at(i + 1, left + 1, 0))
+				_quad(burnt if seen else clean, _sunk(green, _at(i, left, 0)), _sunk(green, _at(i, left + 1, 0)), _sunk(green, _at(i + 1, left, 0)), _sunk(green, _at(i + 1, left + 1, 0)))
 			for side: int in [-1, 1]:
 				_quad(clean, _at(i, side * _half, 0), _at(i, side * (_half + THICK), 0), _at(i + 1, side * _half, 0), _at(i + 1, side * (_half + THICK), 0))
 		_show(_floor, clean, FLOOR, "stone")
 		_show(_floor, burnt, BURNT, "stone")
+	var end := PackedVector3Array()
+	var last := _road.size() - 1
+	for k in cells + 2:
+		var from := clampf(-_half - 1.0 + k, -_half - THICK, _half)
+		var to := clampf(-_half + k, -_half, _half + THICK)
+		_quad(end, _sunk(green, _at(last, from, 0)), _sunk(green, _at(last, to, 0)), _sunk(green, _past(from)), _sunk(green, _past(to)))
+	_show(_floor, end, FLOOR, "stone")
+
+
+## The floor there, but just out of sight where the green lies over the end of the road.
+func _sunk(green: Piece, at: Vector3) -> Vector3:
+	if green:
+		var on := green.global_transform.affine_inverse() * at
+		var size := green.size(Vector3.ONE)
+		if absf(on.x) < size.x / 2.0 and absf(on.z) < size.z / 2.0:
+			at.y -= 0.08
+	return at
 
 
 ## Things have moved, so see again what is safe. It waits a moment for them to be there.
