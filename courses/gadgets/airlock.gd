@@ -42,6 +42,8 @@ void fragment() {
 }
 """
 
+static var _shaft: ShaderMaterial
+
 var _course: Course
 var _to := Vector3.ZERO
 var _out := Vector3.ZERO
@@ -54,6 +56,15 @@ var _lamp: StandardMaterial3D
 var _outside := {}
 
 
+## Paint that the ride to this hole needs ready before it sets off.
+static func looks_ahead(_from: Course) -> Array:
+	if _shaft == null:
+		_shaft = ShaderMaterial.new()
+		_shaft.shader = Shader.new()
+		_shaft.shader.code = SHAFT
+	return [_shaft]
+
+
 func setup(piece: Piece) -> void:
 	_course = piece.course
 	_to = Piece.to_vector(piece.data.get("to"), piece.global_position)
@@ -64,10 +75,7 @@ func setup(piece: Piece) -> void:
 	_late = piece.number("late", 0.0)
 	collision_mask = Build.LOOSE
 	Build.collision(self, Build.box_shape(Vector3(WIDE * 2.0, 0.5, DEEP * 2.0)), Vector3.UP * 0.25)
-	var shaft := ShaderMaterial.new()
-	shaft.shader = Shader.new()
-	shaft.shader.code = SHAFT
-	Build.mesh(self, Build.box_mesh(Vector3(WIDE * 2.0, 0.02, DEEP * 2.0)), Vector3.UP * 0.012, shaft).set_meta("clay_done", true)
+	Build.mesh(self, Build.box_mesh(Vector3(WIDE * 2.0, 0.02, DEEP * 2.0)), Vector3.UP * 0.012, looks_ahead(_course)[0]).set_meta("clay_done", true)
 	_lamp = Build.material(Color("63d06a"), 1.0)
 	var looks := _course.gadget("clay_look.gd")
 	var frame: Mesh = looks.model(_course, "hatch")

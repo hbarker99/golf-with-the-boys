@@ -56,6 +56,22 @@ void fragment() {
 """
 
 
+static var _shader: Shader
+static var _clay: Texture2D
+
+
+## Paint that the ride to this hole needs ready before it sets off.
+static func looks_ahead(from: Course) -> Array:
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = DISC
+		_clay = _load_clay(from)
+	var look := ShaderMaterial.new()
+	look.shader = _shader
+	look.set_shader_parameter("clay", _clay)
+	return [look]
+
+
 func setup(piece: Piece) -> void:
 	_course = piece.course
 	_radius = piece.number("radius", _radius)
@@ -69,11 +85,8 @@ func setup(piece: Piece) -> void:
 	slab.radius = _radius
 	slab.height = 2.0
 	Build.collision(floor_body, slab, Vector3.DOWN)
-	_look = ShaderMaterial.new()
-	_look.shader = Shader.new()
-	_look.shader.code = DISC
+	_look = looks_ahead(_course)[0]
 	_look.set_shader_parameter("radius", _radius)
-	_look.set_shader_parameter("clay", _clay())
 	var disc := Build.cylinder_mesh(_radius, 2.0)
 	disc.radial_segments = 96
 	Build.mesh(self, disc, Vector3.DOWN, _look)
@@ -90,8 +103,8 @@ func setup(piece: Piece) -> void:
 	Build.mesh(self, ring, Vector3.UP * 0.05, Build.material(Color("ffd9a0"), 1.2))
 
 
-func _clay() -> Texture2D:
-	var path := _course.gadget_folder.path_join("../textures/clay.png").simplify_path()
+static func _load_clay(from: Course) -> Texture2D:
+	var path := from.gadget_folder.path_join("../textures/clay.png").simplify_path()
 	var picture := Image.load_from_file(path) if FileAccess.file_exists(path) else null
 	if picture == null:
 		picture = Image.create(4, 4, false, Image.FORMAT_RGBA8)

@@ -117,7 +117,7 @@ func looks_later() -> Array:
 
 Plain `StandardMaterial3D` colours, see-through or glowing, are already covered.
 
-Things a ride makes when it sets off count too: build them hidden at the start, or hand their paint over.
+Things a ride makes when it sets off count too: build them hidden at the start, or hand their paint over. `planet_ride.gd` does this for the hole it flies to: a gadget on a planets hole with a shader of its own returns that paint from `static func looks_ahead(course: Course) -> Array`, and keeps the shader in a `static var` so that it is the same one.
 
 Gadget code stays loaded from one hole to the next, so whatever it keeps in a `static var` does too. Keep shaders, textures and models that several holes share there, and only the first hole has to load them. Never keep anything there that belongs to one game, such as nodes or damage.
 

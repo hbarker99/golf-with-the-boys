@@ -103,16 +103,39 @@ func _go(state: int) -> void:
 
 # --- The next hole ----------------------------------------------------------
 
-func _open_stage() -> void:
+func _read_next() -> Dictionary:
 	var path := _course.gadget_folder.path_join("../%s.json" % to).simplify_path()
 	var parser := JSON.new()
 	if not FileAccess.file_exists(path) or parser.parse(FileAccess.get_file_as_string(path)) != OK or not parser.data is Dictionary:
+		return {}
+	return parser.data
+
+
+## The game draws these before anyone plays. Otherwise the picture would freeze when the
+## next hole appears, while the graphics card works out paint that this one doesn't have.
+func looks_later() -> Array:
+	var looks := []
+	var met := {}
+	for each: Dictionary in _read_next().get("pieces", []):
+		var file := str(each.get("file", ""))
+		if file == "" or met.has(file):
+			continue
+		met[file] = true
+		var gadget := _course.gadget(file)
+		if gadget and gadget.get_script_method_list().any(func(way: Dictionary) -> bool: return way.name == "looks_ahead"):
+			looks.append_array(gadget.looks_ahead(_course))
+	return looks
+
+
+func _open_stage() -> void:
+	var next := _read_next()
+	if next.is_empty():
 		return
 	_stage = Course.new()
 	_stage.gadget_folder = _course.gadget_folder
 	_stage.visible = false
 	add_child(_stage)
-	_stage.data = parser.data
+	_stage.data = next
 	for each: Dictionary in _stage.data.get("pieces", []):
 		if not str(each.get("file", "")) in ["planet_ride.gd", "black_hole_ride.gd"]:
 			_to_build.append(each)
