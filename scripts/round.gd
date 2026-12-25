@@ -372,7 +372,8 @@ func _next_turn() -> void:
 func _process(_delta: float) -> void:
 	for player in players:
 		if is_instance_valid(player.tag) and is_instance_valid(player.ball):
-			player.tag.visible = not player.done and game.state != Sandbox.State.BOARD \
+			# Not while the controller changes hands either: that is about one name only.
+			player.tag.visible = not player.done and not game.state in [Sandbox.State.BOARD, Sandbox.State.PASSING] \
 				and player.ball.global_position.distance_to(game.ball.global_position) > NAME_GAP
 			player.tag.global_position = player.ball.global_position + player.ball.up * 0.9
 
