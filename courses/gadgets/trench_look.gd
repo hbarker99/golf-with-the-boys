@@ -19,7 +19,7 @@ void vertex() {
 }
 // There is hardly any light down here, so what there is comes with the paint.
 vec3 dim(vec3 n) {
-	return vec3(0.16, 0.30, 0.72) * max(0.0, dot(n, normalize(vec3(-0.75, 0.55, 0.35)))) + vec3(0.20, 0.10, 0.42) * max(0.0, dot(n, normalize(vec3(-0.1, -0.5, 0.8)))) + vec3(0.02, 0.04, 0.10);
+	return 0.32 * (vec3(0.16, 0.30, 0.72) * max(0.0, dot(n, normalize(vec3(-0.75, 0.55, 0.35)))) + vec3(0.20, 0.10, 0.42) * max(0.0, dot(n, normalize(vec3(-0.1, -0.5, 0.8)))) + vec3(0.02, 0.04, 0.10));
 }
 vec3 rock(vec3 n, float fine) {
 	vec2 p = abs(n.y) > 0.6 ? world.xz : (abs(n.x) > abs(n.z) ? world.zy : world.xy);
@@ -79,9 +79,9 @@ void fragment() {
 	}
 	vec3 color = mix(bare, grass, lawn);
 	ALBEDO = whale > 0.5 ? color : mix(bare * vec3(0.45, 0.80, 1.45), grass, lawn);
-	EMISSION = color * dim(n) * mix(0.9, 0.5 + 0.5 * whale, lawn) + color * vec3(0.30, 0.24, 0.12) * whale * lawn;
-	if (whale < 0.5) EMISSION += bare * (1.0 - lawn) * vec3(0.05, 0.13, 0.34) * (0.4 + max(0.0, n.x));
-	if (whale > 0.5) EMISSION = mix(bare * (vec3(0.15, 0.23, 0.35) * (1.0 + 2.2 * max(0.0, dot(n, normalize(vec3(-0.6, 0.7, 0.3)))))), EMISSION, lawn);
+	EMISSION = color * dim(n) * mix(0.9, 0.5 + 0.5 * whale, lawn) + color * vec3(0.13, 0.11, 0.06) * whale * lawn;
+	if (whale < 0.5) EMISSION += bare * (1.0 - lawn) * vec3(0.02, 0.05, 0.12) * (0.4 + max(0.0, n.x));
+	if (whale > 0.5) EMISSION = mix(bare * 0.5 * (vec3(0.15, 0.23, 0.35) * (1.0 + 2.2 * max(0.0, dot(n, normalize(vec3(-0.6, 0.7, 0.3)))))), EMISSION, lawn);
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.12;
 }
@@ -113,7 +113,7 @@ void fragment() {
 	vec2 off = fract(cell) - 0.5 - 0.5 * (vec2(hash(floor(cell)), hash(floor(cell) + 7.0)) - 0.5);
 	vec3 spot = spots * smoothstep(0.13, 0.08, length(off) / (0.6 + 0.8 * hash(floor(cell) + 5.0))) * step(0.55, hash(floor(cell) + 3.0));
 	ALBEDO = color;
-	EMISSION = spot + color * (own + own * 2.2 * max(0.0, dot(n, normalize(vec3(-0.6, 0.7, 0.3))))) + vec3(0.05, 0.16, 0.40) * rim;
+	EMISSION = spot + 0.5 * color * (own + own * 2.2 * max(0.0, dot(n, normalize(vec3(-0.6, 0.7, 0.3))))) + vec3(0.03, 0.10, 0.26) * rim;
 	ROUGHNESS = 0.45;
 	SPECULAR = 0.4;
 }

@@ -1163,7 +1163,7 @@ func _run_whale(time: float) -> void:
 			_shake = 0.18
 			_course.cannon_fired.emit(home.origin + Vector3.DOWN * 25.0)
 		var light := smoothstep(0.8, 4.4, gone)
-		_tint(Color("030a1c").lerp(Color("0f5c94"), smoothstep(0.0, 0.5, light)).lerp(Color("49c4d8"), smoothstep(0.5, 1.0, light)), lerpf(60.0, 38.0, light))
+		_tint(Color("030a1c").lerp(Color("0f5c94"), smoothstep(0.0, 0.5, light)).lerp(Color("49c4d8"), smoothstep(0.5, 1.0, light)), 38.0)
 		_paint_set(_air, "ambient_light_energy", lerpf(0.14, 0.6, light))
 		_paint_set(_sun, "light_energy", lerpf(0.12, 0.8, light))
 		_paint_set(_sun, "light_color", Color("6f95d8").lerp(Color("fff3d8"), light))
