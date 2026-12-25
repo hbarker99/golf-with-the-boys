@@ -141,8 +141,8 @@ void fragment() {
 	ALPHA = (0.10 + 0.45 * pow(rim, 2.5) + 0.35 * exp(-(up + 4.65) * 0.9)) * smoothstep(4.65, 3.0, up);
 }
 """
-const HAZE := Color("2c3fae")
-const ABOVE := Color("3f7fe6")
+const HAZE := Color("1e2a86")
+const ABOVE := Color("3a70d8")
 const PINK := Color("ff4fc4")
 const GLOWS: Array[Color] = [Color("ff5dc0"), Color("7a6bff"), Color("2ff0e0"), Color("ff9a4a"), Color("b56bff"), Color("35d6ff")]
 
@@ -184,7 +184,7 @@ func _dress() -> void:
 		return
 	var wet := _gadget("underwater")
 	if wet:
-		_paint.ripples = wet.leave_to_fog()
+		_paint.ripples = wet.leave_to_fog(0.2)
 	_bed = _course.gadget("sea_bed.gd").new()
 	_bed.start(self, _paint, _course.gadget("reef_look.gd"), 8)
 	_grow_reef()

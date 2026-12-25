@@ -164,8 +164,8 @@ void fragment() {
 	ALPHA = far * far * far * 0.42 * power;
 }
 """
-const HAZE := Color("11528c")
-const ABOVE := Color("2f9ad0")
+const HAZE := Color("0b3c6e")
+const ABOVE := Color("2480b8")
 const LAMPS: Array[Vector3] = [Vector3(-6, 6.7, 3.5), Vector3(6, 6.7, 3.5), Vector3(0, 6.9, -6)]
 
 var _course: Course
@@ -268,7 +268,7 @@ func _grow_reef() -> void:
 	if _air:
 		# The sea is only outside, so what is near stays clear.
 		var fog := {"fog_enabled": true, "fog_mode": Environment.FOG_MODE_DEPTH, "fog_light_color": HAZE, "fog_light_energy": 1.0,
-			"fog_sun_scatter": 0.0, "fog_density": 0.96, "fog_depth_begin": 24.0, "fog_depth_end": 150.0, "fog_depth_curve": 0.8, "fog_sky_affect": 0.0}
+			"fog_sun_scatter": 0.0, "fog_density": 0.96, "fog_depth_begin": 18.0, "fog_depth_end": 105.0, "fog_depth_curve": 0.8, "fog_sky_affect": 0.0}
 		for key: String in fog:
 			_fog[key] = _air.get(key)
 			_air.set(key, fog[key])

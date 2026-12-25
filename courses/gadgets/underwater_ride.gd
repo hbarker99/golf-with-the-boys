@@ -813,7 +813,7 @@ func _run_manta(time: float) -> void:
 	var level := Basis.looking_at((-ray.basis.z).slide(Vector3.UP).normalized())
 	var behind := ray.origin + level * Vector3(3.4, 4.6, 9.6)
 	_see(wait.lerp(behind, chase), (ray.origin).lerp(ray * Vector3(0, 0, -4), chase), lerpf(68.0, 62.0, chase))
-	_tint(Color("2697b8").lerp(Color("3440ae"), smoothstep(SCOOP + 2.4, _length - 0.6, time)), lerpf(52.0, 30.0, smoothstep(SCOOP + 2.4, _length, time)))
+	_tint(Color("0f5f8a").lerp(Color("1e2a86"), smoothstep(SCOOP + 2.4, _length - 0.6, time)), lerpf(44.0, 30.0, smoothstep(SCOOP + 2.4, _length, time)))
 	_cover(_length - 1.4, _length - 0.25, Color("4a55c4"))
 
 
@@ -942,7 +942,7 @@ func _run_taxi(time: float) -> void:
 	var chase := smoothstep(0.4, 2.0, gone)
 	var last_eye := wait + Vector3(1.8, -0.4, -1.0)
 	_see(last_eye.lerp(body.origin + Vector3(-9.0, 2.6, 3.2), chase), (_cup + Vector3.UP * 2.7).lerp(body.origin, smoothstep(0.0, 1.0, gone)), 62.0)
-	_tint(Color("3440ae").lerp(Color("155a8c"), smoothstep(1.2, 3.6, gone)), lerpf(52.0, 38.0, smoothstep(1.2, 3.6, gone)))
+	_tint(Color("1e2a86").lerp(Color("155a8c"), smoothstep(1.2, 3.6, gone)), lerpf(44.0, 38.0, smoothstep(1.2, 3.6, gone)))
 	_cover(_length - 1.4, _length - 0.25, Color("2a6fa8"))
 
 

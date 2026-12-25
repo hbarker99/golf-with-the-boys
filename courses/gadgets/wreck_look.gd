@@ -55,8 +55,8 @@ void fragment() {
 	EMISSION = vec3(0.6, 0.85, 0.95) * 0.16 * pow(1.0 - max(0.0, dot(NORMAL, VIEW)), 3.0);
 }
 """
-const HAZE := Color("2f9fbf")
-const ABOVE := Color("9fe9f2")
+const HAZE := Color("0f5f8a")
+const ABOVE := Color("4fb4cc")
 ## The crack in the sea bed, at the middle of the course.
 const NEAR_EDGE := -94.5
 const FAR_EDGE := -117.0
@@ -98,7 +98,7 @@ func _dress() -> void:
 		return
 	var wet := _gadget("underwater")
 	if wet:
-		_paint.ripples = wet.leave_to_fog()
+		_paint.ripples = wet.leave_to_fog(0.2)
 	_bed = _course.gadget("sea_bed.gd").new()
 	_bed.start(self, _paint, _course.gadget("reef_look.gd"), 5)
 	_grow_reef()
