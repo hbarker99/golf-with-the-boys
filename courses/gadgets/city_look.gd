@@ -10,11 +10,31 @@ extends Node3D
 ##
 ## Pieces named in `keep` stay to be seen. All others are in the model already.
 
-enum {PLAIN, NEON, METAL, GLOSS, WALL, ADVERT, PAINT, TURF}
+enum {PLAIN, NEON, METAL, GLOSS, WALL, ADVERT, PAINT, TURF, TILE}
 
-const KINDS := {"plain": PLAIN, "neon": NEON, "metal": METAL, "gloss": GLOSS, "ad": ADVERT}
+const KINDS := {"plain": PLAIN, "neon": NEON, "metal": METAL, "gloss": GLOSS, "ad": ADVERT, "tile": TILE}
+## Which places are out in the rain, and which have streets' reflections: one from each side.
+const WET_PLACES := ["street", "roofs"]
+const TWO_SIDED := ["street", "train"]
 const MOST_BALLS := 8
 const DROPS := 1100
+
+## Where flying taxis go: from, to, and metres a second.
+const ROUTES := {
+	"street": [
+		[Vector3(-4.5, 12, 115), Vector3(-4.5, 12, -115), 9.0], [Vector3(5.5, 20.5, -115), Vector3(5.5, 20.5, 115), 11.0],
+		[Vector3(-6.5, 17.1, 115), Vector3(-6.5, 17.1, -115), 13.0], [Vector3(4.5, 13.7, -115), Vector3(4.5, 13.7, 115), 9.0],
+		[Vector3(-5.5, 22.2, 115), Vector3(-5.5, 22.2, -115), 11.0], [Vector3(6.5, 18.8, -115), Vector3(6.5, 18.8, 115), 13.0]],
+	"roofs": [
+		[Vector3(-130, -5, 34.5), Vector3(150, -5, 34.5), 14.0], [Vector3(29.8, -14, -140), Vector3(29.8, -14, 140), 12.0],
+		[Vector3(150, 15, -33), Vector3(-130, 12, -33), 13.0], [Vector3(-26, 8, 140), Vector3(-26, 11, -140), 11.0],
+		[Vector3(-130, 20, -18), Vector3(150, 17, 14), 15.0], [Vector3(78, 9, -140), Vector3(74, 9, 140), 12.0]],
+}
+const DRONES := {
+	"street": [Vector3(-3, 6.4, 14), Vector3(-6, 5.8, -30)],
+	"roofs": [Vector3(-5, 5.5, 34), Vector3(30, 8, -20)],
+	"train": [Vector3(12, 5.6, 16), Vector3(-13, 5.4, -20)],
+}
 
 const COMMON := """
 const vec3 PINK = vec3(1.0, 0.08, 0.35);
@@ -30,7 +50,7 @@ vec3 lit(vec3 kept) {
 // Far things fade into the glow of the city.
 vec3 far_off(vec3 color, vec3 at, vec3 eye) {
 	float far = distance(at, eye);
-	float much = (1.0 - exp(-max(0.0, far - 18.0) / 120.0)) * 0.85;
+	float much = (1.0 - exp(-max(0.0, far - 18.0) / 120.0)) * 0.85 * (1.0 - 0.9 * smoothstep(55.0, 90.0, at.y));
 	return mix(color, HAZE * (1.0 - 0.7 * smoothstep(10.0, 90.0, at.y)), much);
 }
 // What something shiny sees when it doesn't matter where it is.
@@ -89,19 +109,53 @@ void fragment() {
 		float near = 1.0 - smoothstep(8.0, 26.0, distance(world, CAMERA_POSITION_WORLD));
 		float mown = smoothstep(-0.1, 0.1, sin(world.z * 2.1));
 		seen = mix(vec3(0.02, 0.17, 0.06), vec3(0.05, 0.30, 0.10), 0.35 + 0.35 * mown + 0.3 * near * (blades - 0.5));
+	} else if (kind == 8) {
+		// Glazed bricks, every other row half a brick along.
+		vec2 p = abs(n.x) > 0.6 ? world.zy : (abs(n.y) > 0.6 ? world.zx : world.xy);
+		p = p / vec2(0.9, 0.45);
+		p.x += 0.5 * mod(floor(p.y), 2.0);
+		vec2 edge = abs(fract(p) - 0.5);
+		float away = distance(world, CAMERA_POSITION_WORLD);
+		vec2 soft = fwidth(p) + 0.01;
+		float joint = max(smoothstep(0.48 - soft.x, 0.49, edge.x), smoothstep(0.47 - soft.y, 0.48, edge.y)) * (1.0 - smoothstep(14.0, 38.0, away));
+		float own = fract(sin(dot(floor(p), vec2(12.9, 78.2))) * 43758.5);
+		vec3 tipped = normalize(n + (vec3(own, fract(own * 57.0), fract(own * 131.0)) - 0.5) * 0.10);
+		seen = light * (0.8 + 0.4 * own) * (1.0 - 0.6 * joint) + anywhere(reflect(-eye, tipped)) * (0.12 + 0.6 * skim) * (1.0 - joint);
 	}
 	ALBEDO = far_off(seen, world, CAMERA_POSITION_WORLD);
 }
 """
 
-## Wet ground. It has flat pictures of both sides of the street to look at, so that every
-## sign and window is in the right puddle.
+## Glass. It only adds light, so whatever is behind it can be seen.
+const PANE := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, blend_add, depth_draw_never, shadows_disabled;
+COMMON
+varying vec3 world;
+varying vec3 facing;
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	facing = MODEL_NORMAL_MATRIX * NORMAL;
+}
+void fragment() {
+	vec3 n = normalize(facing);
+	vec3 eye = normalize(CAMERA_POSITION_WORLD - world);
+	n = dot(n, eye) < 0.0 ? -n : n;
+	float streak = smoothstep(0.6, 1.0, sin(dot(world, vec3(1.3, 0.8, 1.3)))) * 0.03;
+	ALBEDO = vec3(0.35, 0.75, 1.0) * (0.025 + streak) + anywhere(reflect(-eye, n)) * (0.04 + 0.5 * pow(1.0 - max(0.0, dot(n, eye)), 4.0));
+}
+"""
+
+## Wet ground. In a street it has flat pictures of both sides to look at, so that every sign
+## and window is in the right puddle. In the open it has one picture of all there is around.
 const WET := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 uniform sampler2D sides : source_color, filter_linear_mipmap;
 uniform sampler2D dots : repeat_enable, filter_linear;
 uniform vec4 balls[8];
+uniform bool open = false;
+uniform bool dry = false;
 COMMON
 varying vec3 world;
 varying vec3 facing;
@@ -112,6 +166,10 @@ void vertex() {
 float noise(vec2 p) {
 	vec2 f = fract(p);
 	return textureLod(dots, (floor(p) + f * f * (3.0 - 2.0 * f) + 0.5) / 128.0, 0.0).r;
+}
+vec3 all_round(vec3 d, float blur) {
+	vec2 at = vec2(atan(d.x, -d.z) / 6.28319 + 0.5, 1.0 - asin(clamp(d.y, 0.0, 1.0)) / 1.5708);
+	return mix(textureLod(sides, at, 1.0 + blur * 6.0).rgb * 1.5, HAZE, 0.25);
 }
 vec3 street(vec3 p, vec3 d, float blur) {
 	// Down the street there are lanterns and the glow of everything further on.
@@ -136,17 +194,19 @@ void fragment() {
 	vec3 seen = light;
 	if (n.y > 0.5) {
 		float away = distance(world, CAMERA_POSITION_WORLD);
+		light *= open ? 0.6 : 1.0;
 		float near = 1.0 - smoothstep(12.0, 40.0, away);
 		float road = COLOR.a;
 		float big = noise(world.xz * 0.23) * 0.6 + noise(world.xz * 0.61 + 7.0) * 0.4;
-		float pool = smoothstep(0.42, 0.62, big);
+		float pool = dry ? 0.65 : smoothstep(0.42, 0.62, big);
 		float joint = 0.0;
 		if (road < 0.5) {
 			// Slabs, every other row half a slab along.
-			vec2 p = world.xz / 1.5;
-			p.x += 0.5 * mod(floor(p.y), 2.0);
+			float size = open ? 2.4 : (dry ? 1.6 : 1.5);
+			vec2 p = world.xz / size;
+			p.x += open || dry ? 0.0 : 0.5 * mod(floor(p.y), 2.0);
 			vec2 edge = abs(fract(p) - 0.5);
-			vec2 soft = fwidth(world.xz / 1.5) + 0.012;
+			vec2 soft = fwidth(world.xz / size) + 0.012;
 			joint = max(smoothstep(0.5 - soft.x - 0.012, 0.5 - 0.006, edge.x), smoothstep(0.5 - soft.y - 0.012, 0.5 - 0.006, edge.y)) * (1.0 - smoothstep(25.0, 60.0, away));
 			vec2 slab = floor(p);
 			light *= 0.85 + 0.3 * fract(sin(dot(slab, vec2(12.9, 78.2))) * 43758.5);
@@ -160,12 +220,13 @@ void fragment() {
 		float luck = fract(sin(dot(cell, vec2(41.3, 289.1))) * 9173.7);
 		float beat = fract(TIME * 1.1 + luck * 7.0);
 		vec2 to = fract(drops) - 0.5 - (vec2(fract(luck * 53.0), fract(luck * 97.0)) - 0.5) * 0.4;
-		float ring = sin((length(to) - beat * 0.45) * 42.0) * (1.0 - smoothstep(0.0, 0.09, abs(length(to) - beat * 0.45))) * (1.0 - beat) * near;
+		float ring = sin((length(to) - beat * 0.45) * 42.0) * (1.0 - smoothstep(0.0, 0.09, abs(length(to) - beat * 0.45))) * (1.0 - beat) * near * (dry ? 0.0 : 1.0);
 		vec2 rough = (vec2(noise(world.xz * 7.0), noise(world.xz * 7.0 + 31.0)) - 0.5) * mix(0.05, 0.008, pool);
 		vec3 up = normalize(n + vec3(rough.x, 0.0, rough.y) + vec3(to.x, 0.0, to.y) * ring * 0.25);
 		float skim = pow(1.0 - max(0.0, dot(up, eye)), 3.0);
 		float shine = mix(0.13, 0.42, pool) + mix(0.35, 0.5, pool) * skim;
-		vec3 back = street(world, reflect(-eye, up), mix(0.55, 0.05, pool));
+		vec3 to_see = reflect(-eye, up);
+		vec3 back = open ? all_round(to_see, mix(0.55, 0.05, pool)) : street(world, to_see, mix(0.55, 0.05, pool));
 		seen = light * (1.0 - 0.35 * pool) * (1.0 - 0.75 * joint) + back * shine * (1.0 - 0.7 * joint);
 		for (int i = 0; i < 8; i++) {
 			vec3 off = world - balls[i].xyz;
@@ -202,6 +263,18 @@ void fragment() {
 		float slip = step(0.985, fract(sin(floor(TIME * 9.0) * 12.9 + floor(world.y * 1.5)) * 4375.5));
 		ALBEDO = own * (UV.x < -0.5 ? 0.10 + 0.55 * edge * edge : 0.45) * (0.45 + 0.55 * line) * (1.0 - 0.6 * slip) * power;
 	}
+}
+"""
+
+const STEAM := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
+varying vec3 world;
+void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float thick = max(0.0, dot(NORMAL, VIEW));
+	float wisps = 0.7 + 0.3 * sin(world.x * 5.0 + TIME * 6.0) * sin(world.y * 6.0 - TIME * 4.0) * sin(world.z * 4.0);
+	ALBEDO = vec3(0.42, 0.50, 0.85) * 0.42 * thick * thick * wisps;
 }
 """
 
@@ -286,7 +359,8 @@ func _dress() -> void:
 	for part: String in _model(_name):
 		_add_part(self, _name, part)
 	_fill_the_sky()
-	_make_rain()
+	if _name in WET_PLACES:
+		_make_rain()
 	set_process(true)
 
 
@@ -337,10 +411,12 @@ func _look(kind: int, color := Color.WHITE, power := 1.0) -> ShaderMaterial:
 ## The paint for a material in one of the models.
 func _named(kind: String) -> ShaderMaterial:
 	if kind == "wet":
-		var look := _made_of(WET, {"sides": _pictures[_name + "-sides.jpg"], "dots": _pictures.dots})
+		var look := _made_of(WET, {"sides": _pictures[_name + "-sides.jpg"], "dots": _pictures.dots, "open": not _name in TWO_SIDED, "dry": not _name in WET_PLACES})
 		if not look in _wet:
 			_wet.append(look)
 		return look
+	if kind == "glass":
+		return _made_of(PANE, {})
 	if kind == "holo":
 		return _made_of(LIGHT, {"art": _pictures["neon-ads.jpg"], "power": 1.0})
 	if kind.begins_with("wall"):
@@ -465,11 +541,106 @@ func _dress_piece(id: String, piece: Piece, keep: bool) -> void:
 			_add_part(gadget, _name + "-parts", "vending")
 			_add_pool(gadget, Vector3(0, 0.03, 2.6), Vector2(6, 5), Color("a8e8ff"), 0.5)
 			gadget.child_entered_tree.connect(_dress_can)
+		"roof_cat.gd":
+			_dress_cat(gadget)
+		"roof_cradle.gd":
+			_swap(gadget, gadget, "cradle")
+		"roof_blimp.gd":
+			_swap(gadget, gadget._ship, "blimp")
+		"roof_vent.gd":
+			_swap(gadget, gadget, "vent")
+			for cloud: MeshInstance3D in gadget._clouds:
+				cloud.visible = true
+				cloud.material_override = _made_of(STEAM, {})
+		"metro_train.gd":
+			_dress_train(gadget)
+		"metro_inspector.gd":
+			_swap(gadget, gadget, "inspector")
+			gadget._arm.position = Vector3(-0.95, 2.8, 0)
+			_add_part(gadget._arm, _name + "-parts", "inspector-arm")
+			_add_part(gadget._hat, _name + "-parts", "inspector-hat")
+		"metro_gates.gd":
+			_dress_gates(gadget)
+		"metro_busker.gd":
+			_dress_busker(gadget)
+		"metro_escalator.gd":
+			_dress_escalator(gadget)
+		"metro_glass.gd":
+			for pane in _meshes(piece):
+				pane.material_override = _made_of(PANE, {})
+		"roof_awning.gd":
+			_repaint(piece)
 		_:
 			if keep:
 				_repaint(piece)
 			else:
 				_hide_all(piece)
+
+
+func _swap(old: Node, parent: Node3D, part: String) -> void:
+	_hide_all(old)
+	_add_part(parent, _name + "-parts", part)
+
+
+func _dress_train(line: Node3D) -> void:
+	for each: Label3D in line._boards:
+		each.modulate = Color("ffb020")
+		each.outline_modulate = Color("08070f")
+	var train: Node3D = line._train
+	_hide_all(train)
+	for i: int in line._cars:
+		var car := _add_part(train, _name + "-parts", "car")
+		car.position.z = -i * (line._long + 1.0)
+	for leaf: Dictionary in line._leaves:
+		var node: MeshInstance3D = leaf.node
+		node.mesh = null
+		node.visible = true
+		_add_part(node, _name + "-parts", "leaf")
+	if line._ghost:
+		_repaint(line._ghost)
+
+
+func _dress_gates(gates: Node3D) -> void:
+	_hide_all(gates)
+	for flap: Dictionary in gates._flaps:
+		flap.red.visible = flap.shut
+		flap.lamp.visible = not flap.shut
+		flap.red.material_override = _look(NEON, Color("ff3b4a"), 0.56)
+		flap.lamp.material_override = _look(NEON, Color("5dff6a"), 0.58)
+
+
+func _dress_busker(busker: Node3D) -> void:
+	_swap(busker, busker, "busker")
+	var woofer := _add_part(busker, _name + "-parts", "woofer")
+	woofer.position = Vector3(0, 1.25, -0.66)
+	woofer.rotation.y = PI
+	_hover.append({"node": woofer, "move": func(it: Node3D, _t: float) -> void: it.scale = busker._amp.scale})
+	_add_part(busker._player, _name + "-parts", "player")
+	busker._ring.mesh = null
+	busker._ring.visible = true
+	_add_part(busker._ring, _name + "-parts", "noise")
+
+
+## Forty steps that come down as fast as it pushes.
+func _dress_escalator(stairs: Node3D) -> void:
+	_hide_all(stairs)
+	var size: Vector3 = stairs._size
+	for i in 40:
+		_hover.append({"node": _add_part(stairs, _name + "-parts", "step"), "move": func(it: Node3D, t: float) -> void:
+			var up := 1.0 - fposmod(i / 40.0 + t * 0.09, 1.0)
+			it.position = Vector3(0, up * size.y, -up * size.z)
+			it.rotation.x = atan2(size.y, size.z)})
+
+
+func _dress_cat(cat: Node3D) -> void:
+	_hide_all(cat)
+	_add_part(cat._head, _name + "-parts", "cat-head")
+	_add_part(cat._arm, _name + "-parts", "cat-arm")
+	cat._hand.mesh = null
+	cat._hand.visible = true
+	# It waves with the pads to the front and comes down on them.
+	_hover.append({"node": _add_part(cat._hand, _name + "-parts", "cat-paw"), "move": func(it: Node3D, _t: float) -> void:
+		it.rotation.x = PI / 2.0 * (1.0 - smoothstep(0.5, 5.0, cat._height().x))})
 
 
 ## What gives when it is hit is only a lit hoop. The thing itself is in the model.
@@ -537,29 +708,21 @@ func _dress_green(piece: Piece) -> void:
 # --- What nobody can reach --------------------------------------------------------
 
 func _fill_the_sky() -> void:
-	# Taxis that have given up on roads: up one side and down the other.
-	for i in 6:
-		var node := _add_part(self, _name + "-parts", "flyer%d" % (1 + i % 2))
-		var side := -1.0 if i % 2 == 0 else 1.0
-		var high := 12.0 + (i * 5 % 7) * 1.7
-		var pace := 9.0 + i % 3 * 2.0
-		_hover.append({"node": node})
-		if side < 0.0:
-			# Up the course is towards -z.
-			_hover[-1].move = func(it: Node3D, t: float) -> void:
-				var z := 115.0 - fposmod(t * pace + i * 47.0, 230.0)
-				it.position = Vector3(-(4.5 + i % 3) + sin(t * 0.4 + i) * 0.8, high + sin(t * 0.9 + i * 2.0) * 0.4, z)
-				it.rotation = Vector3(0, 0, sin(t * 0.4 + i) * 0.06)
-		else:
-			_hover[-1].move = func(it: Node3D, t: float) -> void:
-				var z := fposmod(t * pace + i * 47.0, 230.0) - 115.0
-				it.position = Vector3(4.5 + i % 3 + sin(t * 0.4 + i) * 0.8, high + sin(t * 0.9 + i * 2.0) * 0.4, z)
-				it.rotation = Vector3(0, PI, sin(t * 0.4 + i) * 0.06)
-	for i in 2:
-		var node := _add_part(self, _name + "-parts", "drone%d" % (i + 1))
-		var home: Vector3 = [Vector3(-3, 6.4, 14), Vector3(-6, 5.8, -30)][i]
-		_hover.append({"node": node, "move": func(it: Node3D, t: float) -> void:
-			it.position = home + Vector3(sin(t * 0.31 + i) * 3.0, sin(t * 1.3 + i) * 0.35, cos(t * 0.23 + i) * 6.0)
+	# Taxis that have given up on roads.
+	var ways: Array = ROUTES.get(_name, [])
+	for i in ways.size():
+		var from: Vector3 = ways[i][0]
+		var way: Vector3 = ways[i][1] - from
+		var pace: float = ways[i][2]
+		var turn := atan2(-way.x, -way.z)
+		_hover.append({"node": _add_part(self, _name + "-parts", "flyer%d" % (1 + i % 2)), "move": func(it: Node3D, t: float) -> void:
+			var sway := Vector3(sin(t * 0.4 + i) * 0.8, sin(t * 0.9 + i * 2.0) * 0.4, 0.0).rotated(Vector3.UP, turn)
+			it.position = from + way.normalized() * fposmod(t * pace + i * 47.0, way.length()) + sway
+			it.rotation = Vector3(0, turn, sin(t * 0.4 + i) * 0.06)})
+	var homes: Array = DRONES.get(_name, [])
+	for i in homes.size():
+		_hover.append({"node": _add_part(self, _name + "-parts", "drone%d" % (i % 2 + 1)), "move": func(it: Node3D, t: float) -> void:
+			it.position = homes[i] + Vector3(sin(t * 0.31 + i) * 3.0, sin(t * 1.3 + i) * 0.35, cos(t * 0.23 + i) * 6.0)
 			it.rotation.y = sin(t * 0.27 + i) * 0.9})
 
 

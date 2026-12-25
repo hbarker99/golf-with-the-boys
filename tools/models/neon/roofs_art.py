@@ -20,9 +20,26 @@ r = random.Random(5)
 for i in range(150):
     a = r.random() * math.tau; q = r.uniform(130, 330); x, z = 25 + q * math.cos(a), q * math.sin(a); w = r.uniform(14, 26); top = r.uniform(-15, 34) * (1 + (q > 200) * .5) + (40 if r.random() < .08 else 0); tower(x, z, w, w * r.uniform(.8, 1.2), -70, top, W[i % 4], (1.7, 2.2), trim=ALL[i % 6] if r.random() < .5 else None, seed=i + 60)
 box(25, -62, 0, 900, 1, 900, plain("120822", .8)); [line([(x, -60, -420), (x, -60, 420)], .9, neon(c, 3)) for x, c in ((-30, ORG), (28, PINK), (78, ORG), (130, PINK))]; [line([(-420, -60, z), (420, -60, z)], .9, neon(c, 3)) for z, c in ((-36, ORG), (33, PINK), (90, ORG), (-110, PINK))]
-moon(-60, 95, -330, 26) if SHOT == "cat" else moon(10, 104, -330, 22)
-for i in range(130): a = r.uniform(-math.pi, 0); e = r.uniform(.12, .8); ball(1500 * math.cos(a) * math.cos(e), 1500 * math.sin(e), 1500 * math.sin(a) * math.cos(e), r.uniform(1.0, 2.6), neon(r.choice(("ffffff", "ffd8f0", "c8e0ff")), 3), None, 6)
+moon(-60, 95, -330, 26) if SHOT == "cat" else moon(10, 104, -330, 22) if SHOT != "game" else ball(-40, 104, -330, 24, neon("ffe9c8", 3), n=64)
+for i in range(130): a = r.uniform(-math.pi, 0); e = r.uniform(.12, .8); STAR = 480 if SHOT == "game" else 1500; a *= 2 if SHOT == "game" else 1; ball(STAR * math.cos(a) * math.cos(e), STAR * math.sin(e), STAR * math.sin(a) * math.cos(e), STAR / 1500 * r.uniform(1.0, 2.6), neon(r.choice(("ffffff", "ffd8f0", "c8e0ff")), 3), None, 6)
 
+FUR, GOLD, REDDISH = plain("fff6ec", .16, 0, 1.0, .08), plain("ffc02a", .28, .45, .8), plain("e8203a", .2, 0, 1.0)
+def cat_head():
+    fur, pink, ink = FUR, plain("ff7ab0", .3, 0, .6), plain("1a0c20", .2, 0, 1)
+    ball(0, 0, 0, (3.35, 2.85, 3.0), fur, n=64)
+    for s in (-1, 1):
+        prism([(-.55, 0), (.55, 0), (.16, 2.3), (-.16, 2.3)], .1, fur) if False else None
+        with at(s * 1.95, 1.85, .1, 0, 0, s * 16): lathe([(1.25, -.4), (1.05, .5), (.5, 1.65), (.12, 2.05), (0, 2.1)], fur, n=36); ball(0, .62, .62, (.62, .95, .42), pink)
+        pts = [(s * 1.3 + .62 * math.cos(a), .32 + .52 * math.sin(a), 2.93 - .12 * abs(math.cos(a)) - (.1 if s * math.cos(a) > 0 else 0)) for a in [math.pi * k / 16 for k in range(17)]]; line(pts, .13, ink); ball(s * 2.15, -.55, 2.35, (.55, .34, .2), pink)
+        for k in range(3): line([(s * 1.55, -.62 + k * .3, 2.75), (s * 2.7, -.75 + k * .42, 2.5), (s * 3.9, -.95 + k * .62, 2.2)], .045, ink, smooth=True)
+        line([(0, -.42, 3.08), (s * .28, -.82, 3.02), (s * .68, -.72, 2.96), (s * .8, -.52, 2.92)], .085, ink, smooth=True)
+    ball(0, -.22, 3.05, (.3, .2, .16), pink)
+def cat_paw():
+    """The paw that waves."""
+    fur, pink, red = FUR, plain("ff7ab0", .3, 0, .6), REDDISH
+    line([(-2.9, 5.6, .8), (-4.6, 5.9, 1.8), (-5.4, 7.2, 2.6)], 1.08, fur, smooth=True); ball(-5.5, 8.0, 2.75, (1.45, 1.6, 1.25), fur)
+    [ball(-5.5 + k * .72, 9.25 - abs(k) * .22, 3.0, (.5, .55, .6), fur) for k in (-1, 0, 1)]; ball(-5.5, 7.75, 3.85, (.62, .5, .25), pink); [ball(-5.5 + k * .62, 8.62 - abs(k) * .16, 3.72, (.24, .27, .2), pink) for k in (-1, 0, 1)]; line([(-5.35 + 1.24 * math.cos(a), 6.9 + .25 * math.sin(a), 2.5 + 1.2 * math.sin(a)) for a in [i * math.tau / 30 for i in range(30)]], .2, red, True)
+    for k in range(3): r_ = 6.4 + k * 0; line([(-7.4 - k * .55, 8.6 + 1.1 * math.sin(a) * (1 + k * .25), 2.6) if False else (-5.5 - (2.3 + k * .6) * math.cos(a), 8.2 + (2.3 + k * .6) * math.sin(a), 2.8) for a in [-.45 + i * .9 / 12 for i in range(13)]], .07, neon(CYAN, 6 - k * 1.6))
 def cat(x, z, turn=0):
     """Lucky. Eight metres of plaster and confidence. Its paw comes down every three seconds."""
     fur, gold, red = plain("fff6ec", .16, 0, 1.0, .08), plain("ffc02a", .28, .45, .8), plain("e8203a", .2, 0, 1.0); pink = plain("ff7ab0", .3, 0, .6); ink = plain("1a0c20", .2, 0, 1)
@@ -38,21 +55,11 @@ def cat(x, z, turn=0):
             # A coin, worth ten million, or not
             with at(1.9, 3.1, 4.35, 10, -10, -12): ball(0, 0, 0, (1.35, 1.95, .24), gold, n=56); line([(1.12 * math.cos(a), 1.68 * math.sin(a), .19) for a in [i * math.tau / 50 for i in range(50)]], .06, gold, True); text("LUCK", 0, .28, .22, .62, plain("8a1420", .3), deep=.04); text("(NO REFUNDS)", 0, -.42, .23, .2, plain("8a1420", .3), deep=.03)
             line([(3.1, 5.4, .8), (3.7, 4.2, 2.2), (3.1, 3.2, 4.2)], 1.0, fur, smooth=True); ball(2.95, 3.1, 4.45, (.95, .9, .85), fur)
-            with at(0, 9.6, 0, 0, 3):
-                ball(0, 0, 0, (3.35, 2.85, 3.0), fur, n=64)
-                for s in (-1, 1):
-                    prism([(-.55, 0), (.55, 0), (.16, 2.3), (-.16, 2.3)], .1, fur) if False else None
-                    with at(s * 1.95, 1.85, .1, 0, 0, s * 16): lathe([(1.25, -.4), (1.05, .5), (.5, 1.65), (.12, 2.05), (0, 2.1)], fur, n=36); ball(0, .62, .62, (.62, .95, .42), pink)
-                    pts = [(s * 1.3 + .62 * math.cos(a), .32 + .52 * math.sin(a), 2.93 - .12 * abs(math.cos(a)) - (.1 if s * math.cos(a) > 0 else 0)) for a in [math.pi * k / 16 for k in range(17)]]; line(pts, .13, ink); ball(s * 2.15, -.55, 2.35, (.55, .34, .2), pink)
-                    for k in range(3): line([(s * 1.55, -.62 + k * .3, 2.75), (s * 2.7, -.75 + k * .42, 2.5), (s * 3.9, -.95 + k * .62, 2.2)], .045, ink, smooth=True)
-                    line([(0, -.42, 3.08), (s * .28, -.82, 3.02), (s * .68, -.72, 2.96), (s * .8, -.52, 2.92)], .085, ink, smooth=True)
-                ball(0, -.22, 3.05, (.3, .2, .16), pink)
-            # The paw that waves
-            line([(-2.9, 5.6, .8), (-4.6, 5.9, 1.8), (-5.4, 7.2, 2.6)], 1.08, fur, smooth=True); ball(-5.5, 8.0, 2.75, (1.45, 1.6, 1.25), fur)
-            [ball(-5.5 + k * .72, 9.25 - abs(k) * .22, 3.0, (.5, .55, .6), fur) for k in (-1, 0, 1)]; ball(-5.5, 7.75, 3.85, (.62, .5, .25), pink); [ball(-5.5 + k * .62, 8.62 - abs(k) * .16, 3.72, (.24, .27, .2), pink) for k in (-1, 0, 1)]; line([(-5.35 + 1.24 * math.cos(a), 6.9 + .25 * math.sin(a), 2.5 + 1.2 * math.sin(a)) for a in [i * math.tau / 30 for i in range(30)]], .2, red, True)
-            for k in range(3): r_ = 6.4 + k * 0; line([(-7.4 - k * .55, 8.6 + 1.1 * math.sin(a) * (1 + k * .25), 2.6) if False else (-5.5 - (2.3 + k * .6) * math.cos(a), 8.2 + (2.3 + k * .6) * math.sin(a), 2.8) for a in [-.45 + i * .9 / 12 for i in range(13)]], .07, neon(CYAN, 6 - k * 1.6))
+            if SHOT != "game":     # there they are models of their own
+                with at(0, 9.6, 0, 0, 3): cat_head()
+                cat_paw()
     ring(x - 7, 2.24, z + 5, 1.95, .09, neon(PINK, 9)); ring(x - 7, 2.24, z + 5, 1.35, .06, neon(PINK, 7)); lamp(x - 7, 3, z + 5, 60, PINK)
-    for q, w, c in (((x - 9, 3.4, z + 11), 3600, "ffd0e4"), ((x + 9, 3, z + 10), 2200, "ffe0b8")): panel(*q, (x, 9, z), 3, 3, w, c); box(q[0], 2.5, q[2], .9, .6, .7, BLACK, .08)
+    for q, w, c in (((x - 9, 3.4, z + 11), 3600, "ffd0e4"), ((x + 9, 3, z + 10), 2200, "ffe0b8")): panel(*q, (x, 9, z), 3, 3, w, c); SHOT == "game" or box(q[0], 2.5, q[2], .9, .6, .7, BLACK, .08)
 def blimp(x, y, z, turn, size=1.0):
     with at(x, y, z, turn, size=size):
         skin = plain("7a3ad0", .3, .1, .8); lathe([(.05, -9), (1.2, -8.4), (2.6, -6.6), (3.5, -3.8), (3.9, 0), (3.7, 3.4), (2.9, 6.6), (1.5, 8.6), (.05, 9.2)], skin, 0, 0, 0, 40, Matrix.Rotation(math.radians(90), 4, "Y"))
@@ -68,11 +75,11 @@ def cradle(x, y, z, turn=0):
         for s in (-1, 1): [line([(-3.8, k, s * 2.75), (3.8, k, s * 2.75)], .07, plain(YEL, .3, .3)) for k in (.5, 1.0)]; [line([(k, 0, s * 2.75), (k, 1.05, s * 2.75)], .07, plain(YEL, .3, .3)) for k in (-3.8, -1.9, 0, 1.9, 3.8)]; line([(-3.8, -.1, s * 2.82), (3.8, -.1, s * 2.82)], .06, neon(YEL, 7)); [line([(k, 0, s * 2.7), (k, 34, s * 2.7)], .05, STEEL) for k in (-3.7, 3.7)]
         person(-2.0, .05, -1.2, "2f7cff", 40, hat=YEL, high=1.35); cyl(-.4, .38, -1.6, .34, .6, plain(CYAN, .3), .42); [ball(-.4 + .2 * math.cos(k), .72 + .08 * (k % 3), -1.6 + .2 * math.sin(k), .17, plain("ffffff", .2, 0, 1)) for k in range(8)]; line([(-1.35, .2, -.7), (-1.6, 2.9, -.5)], .05, plain("b07a40", .5)); box(-1.62, 2.95, -.5, 1.1, .16, .2, plain("2a2a3a", .5), .05)
 def aircon(x, y, z, w, h, d):
-    box(x, y + h / 2, z, w, h, d, plain("8a88b8", .45, .3), .1); [box(x, y + .3 + k * .22, z + d / 2 + .02, w * .86, .07, .06, plain("3a3860", .5)) for k in range(int(h / .26))]; cyl(x, y + h + .06, z, min(w, d) * .36, .14, plain("22203a", .4, .5), bevel=.04); [box(x, y + h + .15, z, min(w, d) * .62, .04, .14, STEEL, turn=k * 60) for k in range(3)]; line([(x - w / 2, y + h * .5, z), (x - w / 2 - .8, y + h * .5, z), (x - w / 2 - .8, y, z)], .12, STEEL)
+    box(x, y + h / 2, z, w, h, d, plain("8a88b8", .45, .3), .1); [box(x, y + .3 + k * .22, z + d / 2 + .02, w * .86, .07, .06, plain("3a3860", .5)) for k in range(int(h / .26))]; cyl(x, y + h + .06, z, min(w, d) * .36, .14, plain("22203a", .4, .5), bevel=.04); [box(x, y + h + .15, z, min(w, d) * .62, .04, .14, STEEL, turn=k * 60) for k in range(3)]; SHOT == "game" or line([(x - w / 2, y + h * .5, z), (x - w / 2 - .8, y + h * .5, z), (x - w / 2 - .8, y, z)], .12, STEEL)
 def awning(x, y, z, h):
     for i in range(11): q = x - 4 + i * 8 / 11; m = plain(h if i % 2 else "fff4f0", .55); sheet([(q, y + .8, z - 3.7), (q, y - .3, z + 3.7), (q + 8 / 11, y - .3, z + 3.7), (q + 8 / 11, y + .8, z - 3.7)], m)
     line([(x - 4, y - .35, z + 3.75), (x + 4, y - .35, z + 3.75)], .08, neon(h, 6))
-for x, y, z, h in ((-1.5, -7, 34.5, PINK), (11, -7, 34.5, LIME), (8, -6, 2, ORG), (22, -6, 2, CYAN), (30, -9, -2.5, ORG), (30, -9, -18, LIME)): awning(x, y, z, h)
+for x, y, z, h in () if SHOT == "game" else ((-1.5, -7, 34.5, PINK), (11, -7, 34.5, LIME), (8, -6, 2, ORG), (22, -6, 2, CYAN), (30, -9, -2.5, ORG), (30, -9, -18, LIME)): awning(x, y, z, h)
 # The sign that fell over and became a bridge
 prism([(5.5, 0), (-5.5, 1.0), (-5.5, .55), (5.5, -.45)], 5, plain("3a1408", .4, 0, .6), .06, 4.6, .02, 34.6); line([(2.2, .1, 40), (7, .1, 40), (7, 1.12, 29.2), (2.2, 1.12, 29.2)], .1, neon(ORG, 8), True)
 for i, q in enumerate("NOODLES"): z = 39.0 - i * 1.5; text(q, 4.6, .14 + (40 - z) * .0935, z, 1.9, neon(ORG, 5 if q != "D" else .25), deep=.05, turn=0, tip=-84.7)
@@ -90,19 +97,18 @@ def dish(x, z):
         for a in (.5, 2.6, 4.71): line([(9.1 * math.cos(a), 3.1, 9.1 * math.sin(a)), (0, 10.8, 0)], .13, STEEL)
         lathe([(.2, -.8), (.75, -.5), (.85, .1), (.4, .6), (0, .7)], plain("ffffff", .3, 0, .8), 0, 10.9, 0); ball(0, 9.95, 0, .3, neon(RED, 14)); lamp(0, 9.4, 0, 260, "ffb0c0", .4); [ring(0, 9.2 - k * 1.5, 0, .5 + k * .5, .04, neon(CYAN, 6 - k)) for k in range(4)]
         lamp(0, 4.6, 2, 160, "d8ffe8", 1)
-box(50, .3, -16, 18.8, .3, 18.8, felt("felt-dish", G1, G2))
-dish(50, -16)
-prism([(2.85, 0), (-2.85, 1.0), (-2.85, .7), (2.85, -.05)], 4.4, plain("6a62b8", .4, .3), .03, 50, 2.22, -2.9); [line([(50 + s * 2.2, 2.35, -.1), (50 + s * 2.2, 3.35, -5.8)], .08, neon(VIO, 8)) for s in (-1, 1)]
+if SHOT != "game": box(50, .3, -16, 18.8, .3, 18.8, felt("felt-dish", G1, G2))
+if SHOT != "game": dish(50, -16); prism([(2.85, 0), (-2.85, 1.0), (-2.85, .7), (2.85, -.05)], 4.4, plain("6a62b8", .4, .3), .03, 50, 2.22, -2.9); [line([(50 + s * 2.2, 2.35, -.1), (50 + s * 2.2, 3.35, -5.8)], .08, neon(VIO, 8)) for s in (-1, 1)]
 for z in (24, 0, -20): panel(12, 34, z, (12, 0, z), 26, 22, 5200, ("ff9ad8", "9aa8ff", "c08aff")[int(z) % 3])
 panel(50, 34, -8, (50, 0, -10), 26, 26, 4200, "a0c8ff")
 # ---- The cyberpunk of it all
 TOWERS = [p for p in json.load(open(os.path.expanduser(os.environ.get("GAME", "~/g")) + "/courses/neon_5-rooftops.json"))["pieces"] if p["id"].startswith("tower-") and not p["id"].endswith("-top")]
-EYE = Vector((13, 0, 5)) if SHOT == "cat" else Vector((55, 0, 7))
+EYE = Vector((13, 0, 5)) if SHOT == "cat" else Vector((25, 0, 2)) if SHOT == "game" else Vector((55, 0, 7))
 for k, p in enumerate(TOWERS):
     (x, y, z), (w, h, d) = p["at"], p["size"]; top = y + h / 2; spire(x, z, w * .7, top, ALL[k % 6], k)
-    if z > 0: continue
+    if z > 0 and SHOT != "game": continue
     # Whichever side faces you gets the advert.
-    dx, dz = EYE.x - x, EYE.z - z; t, ox, oz = (0, 0, d / 2) if abs(dz) > abs(dx) else ((90, w / 2, 0) if dx > 0 else (-90, -w / 2, 0)); name = ("soup", "kevin", "eyes", "mum", "nan", "oxygen", "sleep", "insure", "buy")[k % 9]; ww = w * (.9 if name in WIDE_ADS else .5); advert(name, x + ox * 1.03, top - ww * (.36 if name in WIDE_ADS else 1.1) - 1.5, z + oz * 1.03, ww, t, ALL[(k + 2) % 6], 1.8, light=False)
+    dx, dz = EYE.x - x, EYE.z - z; t, ox, oz = ((0, 0, d / 2) if dz > 0 else (180, 0, -d / 2)) if abs(dz) > abs(dx) else ((90, w / 2, 0) if dx > 0 else (-90, -w / 2, 0)); name = ("soup", "kevin", "eyes", "mum", "nan", "oxygen", "sleep", "insure", "buy")[k % 9]; ww = w * (.9 if name in WIDE_ADS else .5); advert(name, x + ox * 1.03, top - ww * (.36 if name in WIDE_ADS else 1.1) - 1.5, z + oz * 1.03, ww, t, ALL[(k + 2) % 6], 1.8, light=False)
 for i, (a, b) in enumerate((((-120, 12, -75), (160, 16, -80)), ((160, 24, -100), (-120, 28, -92)), ((-130, 4, -62), (170, 2, -66)), ((-40, 34, -160), (190, 30, -120)))): lane(a, b, 40, i, 1.1)
 for x, y, z, w, h, c in ((10, -8, -95, 260, 60, "d030b0"), (60, 0, -140, 340, 90, "2080e0"), (-60, 6, -190, 340, 100, "c02a90")): haze(x, y, z, w, h, c, .42)
 rain(((-10, 72), (2, 30), (-46, -5)), 4200, thick=.009)

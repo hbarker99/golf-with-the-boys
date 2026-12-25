@@ -19,9 +19,11 @@ kit.fog = lambda m, *a: m
 import cyber
 ball_ = kit.ball
 def ball(x, y, z, r, m, turn=None, n=14):
-    big = max(r) if isinstance(r, tuple) else r; return ball_(x, y, z, r, m, turn, 6 if big < .12 else 8 if big < .3 else 12 if big < .9 else 18)
+    big = max(r) if isinstance(r, tuple) else r; return ball_(x, y, z, r, m, turn, 6 if big < .12 else 8 if big < .3 else 12 if big < .9 else 18 if n < 60 else 36)
 kit.ball = cyber.ball = ball; cyber.rain = cyber.haze = kit.haze = lambda *a, **k: None
-PARTS = getattr(__import__(SCRIPT), "PARTS", None); say("built")     # with PARTS, a {name: x}, it is cut up into those
+THE = __import__(SCRIPT); PARTS = getattr(THE, "PARTS", None); say("built")     # with PARTS, a {name: x}, it is cut up into those
+def stretch(x, y, z): return "far" if abs(x) > 40 or z < -105 else ("l" if x < -9 else "r" if x > 9 else "m") + str(int((z + 120) // 30))
+stretch = getattr(THE, "stretch", stretch)       # which part of the place something is in: "far..." is made of bigger pieces
 import bpy
 from mathutils import Vector
 scene = bpy.context.scene
@@ -44,7 +46,10 @@ def kind_of(m):
     if n.startswith("plain-"): _, h, rough, metal, coat, soft = n.split("-", 5); return "metal" if float(metal) > .5 else "gloss" if float(coat) > .4 or float(rough) < .25 else "plain", max(.0, 1 - float(rough)), False
     if n.startswith("holo-"): return "holo", 1, True
     if n.startswith("ad-"): return "ad", 1, True
-    if re.match(r"w\d$", n): return "wall" + n[1], 1, False
+    if re.match(r"[wr]\d$", n): return "wall" + n[1], 1, False
+    if n.startswith("glass-"): return "glass", 1, True
+    if n in ("tiles", "tilesb", "band", "vault"): return "tile", 1, False
+    if n == "floor" or n.startswith("felt-"): return "wet", 0, False
     if n in ("tarmac", "slabs"): return "wet", 1 if n == "tarmac" else 0, False
     return "plain", .5, False
 def first(m):
@@ -64,7 +69,7 @@ for o in list(scene.objects):
     if mt not in mats: mats.append(mt); kinds.append(kind_of(mt))
     kind = kinds[mats.index(mt)]
     b = bmesh.new(); b.from_mesh(me)
-    c = sum((v.co for v in b.verts), Vector()) / len(b.verts); far = not PARTS and abs(c.x) > 40 or not PARTS and c.y > 105
+    c = sum((v.co for v in b.verts), Vector()) / len(b.verts); area = "" if PARTS else stretch(c.x, c.z, -c.y); far = area.startswith("far")
     if not kind[2]:
         fine = .7 if PARTS else .9 if kind[0] == "wet" else 9 if far else FINE if kind[0] != "metal" else 4
         for _ in range(8):
@@ -77,7 +82,7 @@ for o in list(scene.objects):
     for v in b.verts: P.append(v.co[:])
     for f in b.faces:
         F.append([v.index + start for v in f.verts]); FM.append(i); SM.append(f.smooth); m = f.calc_center_median()
-        CH.append(min(PARTS, key=lambda n: abs(PARTS[n] - c.x)) if PARTS else "far" if far else ("l" if c.x < -9 else "r" if c.x > 9 else "m") + str(int((-m.y + 120) // 30)) if kind[0] != "holo" else "holo")
+        CH.append(min(PARTS, key=lambda n: abs(PARTS[n] - c.x)) if PARTS else "holo" if kind[0] == "holo" else area if far else stretch(c.x, m.z, -m.y))
         for l in f.loops:
             q = l[uv].uv if uv else (0, 0); UV.append((box[0] + q[0] * box[2], box[1] + q[1] * box[3]) if box else (q[0], q[1]) if kind[0] != "holo" else (-1, -1))
     start += len(b.verts); b.free(); bpy.data.meshes.remove(me)
@@ -122,6 +127,7 @@ if SAMPLES < 0:
         if k not in seen: g = by[t.find(where[i, :3])[1]]; seen[k] = kept[g[int(np.argmin(((kept[g, 3:6] - where[i, 3:]) ** 2).sum(1)))], 6:]
         v[i] = seen[k]
 elif SAMPLES: np.save(KEPT, np.concatenate([where, v], 1))
+v = v * getattr(THE, "BRIGHT", 1)
 out = np.sqrt(np.clip(v * 2, 0, 1)); out[keeps] = np.sqrt(np.clip(own[keeps], 0, 1)); alpha = np.array([k[1] for k in kinds], "f4")[lm]
 say("light: middle", np.median(v[~keeps]).round(3), "top tenth", np.quantile(v[~keeps], .9).round(3), "top", np.quantile(v[~keeps], .999).round(3))
 # ---- Cut it into stretches and save it.
@@ -136,6 +142,6 @@ bpy.ops.object.select_all(action="DESELECT"); [ob.select_set(True) for ob in mad
 bpy.ops.export_scene.gltf(filepath=f"{DEST}/{NAME}.glb", use_selection=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True, export_texcoords=True, export_yup=True)
 if not PARTS: sheet_of_ads(DEST + "/ads.jpg")
 for k in K:
-    if k.startswith("wall"):
+    if k.startswith("wall") and any(m.name == "w" + k[4:] for m in mats):
         i = next(m for m in mats if m.name == "w" + k[4:]).node_tree.nodes; i = next(x.image for x in i if x.type == "TEX_IMAGE" and x.image.name.endswith("-lit")); i.filepath_raw = f"{DEST}/{k}.png"; i.file_format = "PNG"; i.save()
 say("saved", os.path.getsize(f"{DEST}/{NAME}.glb") // 1000, "kB", len(made), "stretches")
