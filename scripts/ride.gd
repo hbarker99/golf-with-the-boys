@@ -17,6 +17,10 @@ enum Part { NONE, RIDING, WAITING, LANDING }
 var active: bool:
 	get: return _part != Part.NONE
 
+## The next hole is there, and the picture is gliding to the ball.
+var landing: bool:
+	get: return _part == Part.LANDING
+
 var _part := Part.NONE
 var _time := 0.0
 var _skipped := false
@@ -77,6 +81,14 @@ func start(what: Node, title: String, small: String, then: Callable) -> void:
 
 func _on_arrived() -> void:
 	_arrived = true
+
+
+## Whatever hides this place goes see-through. Null when there is no such place, which is
+## up to the ride: it can have an `in_sight` for when it comes down behind a wall.
+func in_sight() -> Variant:
+	if active and not landing and is_instance_valid(_what):
+		return _what.get("in_sight")
+	return null
 
 
 ## Takes effect on the next frame, so that the same press can't take a shot as well.

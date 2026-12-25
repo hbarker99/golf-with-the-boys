@@ -13,6 +13,9 @@ extends Node3D
 
 signal arrived
 
+## The tee, once the camera comes down behind it, since there can be a wall in between.
+var in_sight: Variant = null
+
 ## Coin chutes and drains are far below everything, where nothing else is in the picture.
 const BELOW := Vector3(0, -500, 0)
 const PAINTS := ["ff4fa0", "2fd8ff", "ffd21f", "5dff6a", "9a5cff", "ff8a2a"]
@@ -139,6 +142,7 @@ func _process(delta: float) -> void:
 	_shade(Color.BLACK, 0.0)
 	call("_run_" + _kind, _time)
 	_film()
+	in_sight = _tee if _time >= float(LENGTHS[_kind]) - 1.4 else null
 	if _time >= float(LENGTHS[_kind]) and not _said.has("arrived"):
 		_said["arrived"] = true
 		arrived.emit()

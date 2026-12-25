@@ -172,6 +172,8 @@ func leave(camera: Camera3D) -> void:             # off it goes. The camera is y
 
 In a round it leaves after the scoreboard, but only when `to` really is the next hole. An empty `to` leaves after the last hole, before the final scores. Playing alone, it leaves a few seconds after your ball goes in. Players can skip it, and it gets cut off after 30 seconds.
 
+A ride that comes down to the tee from behind a wall can also have `var in_sight: Variant = null`. Set it to the tee's place for the last second or so, and whatever hides the tee goes see-through, as it does when you play. The game does this by itself when a tour comes down to the ball.
+
 ## Notes from the game
 
 The game writes to `notes/`, next to this folder. Git ignores it.
