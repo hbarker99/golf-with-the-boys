@@ -318,7 +318,12 @@ func flag_rect(i: int) -> Rect2:
 
 
 func tee_spot(i: int, up := 0.0) -> Vector3:
-	return Vector3(FIRST.x + (i - (looks.size() - 1) / 2.0) * 1.8, FIRST.y + up, FIRST.z)
+	return Vector3(FIRST.x + (i - (looks.size() - 1) / 2.0) * 1.8 * _crowd(), FIRST.y + up, FIRST.z)
+
+
+## How much smaller everyone has to be to fit. Eight fit as they are.
+func _crowd() -> float:
+	return minf(1.0, 8.6 / maxi(1, looks.size()))
 
 
 # --- Every frame ----------------------------------------------------------
@@ -345,7 +350,7 @@ func _move_camera(delta: float) -> void:
 		at += Vector3(sin(_time * 0.3) * 0.18, sin(_time * 0.23) * 0.1, 0)
 	# Further back for a crowd, or the panel covers the last of them.
 	if view == "finish":
-		at += Vector3(0.6, 0.3, 2.4) * maxi(0, looks.size() - 5)
+		at += Vector3(0.6, 0.3, 2.4) * clampi(looks.size() - 5, 0, 3)
 	_now = [at, spot[1], spot[2], spot[3]]
 	if _flight < 1.0:
 		_flight = minf(1.0, _flight + delta / 1.1)
@@ -448,10 +453,12 @@ func _run_tee(delta: float) -> void:
 		if not here:
 			continue
 		_line[i].wear(looks[i])
-		var up := 0.62
+		var crowd := _crowd()
+		_line[i].scale = Vector3.ONE * 0.62 * crowd
+		var up := 0.62 * crowd
 		if _columns[i].visible:
 			var tall := lerpf(0.1, lerpf(0.7, 5.6, heights[i]), smoothstep(0.4, 2.2, finish_time))
-			_columns[i].scale.y = tall
+			_columns[i].scale = Vector3(crowd, tall, crowd)
 			(_columns[i].get_child(0) as Node3D).scale.y = 1.0 / tall
 			_columns[i].position = tee_spot(i, tall / 2.0)
 			up += tall

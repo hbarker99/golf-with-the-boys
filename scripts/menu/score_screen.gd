@@ -44,9 +44,12 @@ func show_hole(record: Dictionary) -> void:
 	var lead := int(players[0].total)
 	# Never so close together that one shot looks like nothing.
 	var worst := maxi(4, int(players[-1].total) - lead)
+	# A crowd has to stand closer together.
+	var high := 52.0 if players.size() <= 8 else 40.0
+	var lanes := S.column(column, 12 if players.size() <= 8 else 4)
 	for player: Dictionary in players:
-		var line := S.line(column, 0)
-		line.custom_minimum_size.y = 52
+		var line := S.line(lanes, 0)
+		line.custom_minimum_size.y = high
 		var who := S.line(line, 14)
 		who.custom_minimum_size.x = NAMES
 		var tied := players.filter(func(each: Dictionary) -> bool: return int(each.place) == int(player.place)).size() > 1
@@ -60,7 +63,7 @@ func show_hole(record: Dictionary) -> void:
 		lane.behind = int(player.total) - lead
 		lane.worst = worst
 		lane.alone = players.size() == 1
-		lane.custom_minimum_size = Vector2(LANE, 52)
+		lane.custom_minimum_size = Vector2(LANE, high)
 		line.add_child(lane)
 		S.text(line, "  %d%s" % [int(player.shots), ", too slow" if player.too_slow else ""], 22, 600, S.QUIET).custom_minimum_size.x = 120
 	var foot := S.line(column, 14)
@@ -81,6 +84,7 @@ func show_final(record: Dictionary) -> void:
 	var by_turn := players.duplicate()
 	by_turn.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.player) < int(b.player))
 	var looks: Array[Dictionary] = []
+	var many := players.size() > 8
 	var heights: Array[float] = []
 	var least := int(players[0].total)
 	var most := int(players[-1].total)
@@ -112,12 +116,13 @@ func show_final(record: Dictionary) -> void:
 		won = "%s, alone" % first[0].name
 	_wrapped(S.title(column, won, 42))
 	_wrapped(S.text(column, _verdict(players, first.size()), 20, 500, S.QUIET))
+	var list := S.column(column, 3 if many else 10)
 	for player: Dictionary in players:
-		var line := S.line(column, 14)
-		S.chip(line, _look(player), 32)
-		S.text(line, player.name, 24, 700)
+		var line := S.line(list, 14)
+		S.chip(line, _look(player), 22 if many else 32)
+		S.text(line, player.name, 19 if many else 24, 700)
 		S.gap(line)
-		S.text(line, str(int(player.total)), 26, 800)
+		S.text(line, str(int(player.total)), 20 if many else 26, 800)
 	var last: Dictionary = players[-1]
 	if players.size() > 1 and most > least and int(players[-2].total) < most:
 		var paper := S.panel(column, S.PAPER, 6, 22, 14)
@@ -164,6 +169,10 @@ func _start() -> void:
 func _look(player: Dictionary) -> Dictionary:
 	var i := int(player.player)
 	var look: Dictionary = purse.looks[i].duplicate() if i < purse.looks.size() else {}
+	# Better to ask them: some may be playing from somewhere else.
+	var game := get_parent().get("game") as Sandbox
+	if game and game.game_round and i < game.game_round.players.size():
+		look = game.game_round.players[i].look.duplicate()
 	look.color = player.color
 	return Looks.whole(look, i)
 
@@ -226,9 +235,10 @@ class Lane:
 		var x := LEFT + long * smoothstep(0.0, 1.0, _out) * behind / worst
 		if behind:
 			draw_line(Vector2(LEFT, y), Vector2(x, y), S.CORAL, 6.0, true)
-		draw_circle(Vector2(x, y), 20.0, S.INK, true, -1.0, true)
-		draw_set_transform(Vector2(x - 17, y - 17))
-		S.draw_ball(self, look, 17.0)
+		var r := minf(17.0, y - 5.0)
+		draw_circle(Vector2(x, y), r + 3.0, S.INK, true, -1.0, true)
+		draw_set_transform(Vector2(x - r, y - r))
+		S.draw_ball(self, look, r)
 		draw_set_transform(Vector2.ZERO)
 		var words := "%d behind" % behind if behind else "Leading"
 		var wide := S.font(700).get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x

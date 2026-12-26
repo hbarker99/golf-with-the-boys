@@ -4,7 +4,8 @@ class_name Looks
 
 const COLORS := {
 	"Bone": "fbfaf5", "Mustard": "f0b429", "Sky": "5aa2e8", "Pink": "ee6fa8", "Grass": "62c274",
-	"Lilac": "a98be0", "Orange": "ef7d3c", "Teal": "4fd0c5", "Red": "dd4b3e", "Coal": "2b2f37"}
+	"Lilac": "a98be0", "Orange": "ef7d3c", "Teal": "4fd0c5", "Red": "dd4b3e",
+	"Lime": "b8d430", "Plum": "7b3f8f", "Navy": "2f4fa8", "Coal": "2b2f37"}
 ## What each thing costs. Anything at 0 is yours from the start.
 const STOCK := {
 	"pattern": {"Plain": 0, "Band": 0, "Spots": 40, "Beach ball": 60, "Football": 80, "Lucky eight": 120, "Not amused": 150, "Eyeball": 200},
@@ -12,7 +13,8 @@ const STOCK := {
 	"hat": {"None": 0, "Flat cap": 0, "Traffic cone": 80, "Propeller": 120, "Rubber duck": 180, "Viking": 200, "Smaller ball": 300, "Crown": 1000},
 	"sink": {"A quiet nod": 0, "One sad popper": 0, "Confetti": 80, "Lost balloon": 120, "Small volcano": 220, "Fireworks": 300}}
 const NAMES: Array[String] = [
-	"Big Dave", "Shanks", "Gaz", "The Accountant", "Bogey", "Kevin", "Sandy", "Mulligan", "Uncle Rob", "Whoops", "Par Tea", "Divot"]
+	"Big Dave", "Shanks", "Gaz", "The Accountant", "Bogey", "Kevin", "Sandy", "Mulligan", "Uncle Rob", "Whoops", "Par Tea", "Divot",
+	"Nan", "Two Putts", "The Vicar", "Lefty", "Grandad", "Chip"]
 const PARTY: Array[Color] = [Color("e4513b"), Color("f0b429"), Color("5aa2e8"), Color("62c274"), Color("ee6fa8"), Color("fbfaf5")]
 const SKIN := """
 shader_type spatial;
@@ -86,8 +88,14 @@ static var _hats: Node
 ## A whole look, with anything missing or unknown filled in. `index` is the player.
 static func whole(look: Dictionary, index := 0) -> Dictionary:
 	var codes := COLORS.values()
+	# Everyone starts out in a colour of their own.
+	var second: String = COLORS.Coal if index % 2 else COLORS.Bone
+	if index == 0:
+		second = COLORS.Red
+	elif index == 11:
+		second = COLORS.Mustard
 	var made := {
-		"color": codes[index % 8], "second": codes[9] if index % 2 else codes[8 if index == 0 else 0],
+		"color": codes[index % 12], "second": second,
 		"pattern": "Band", "trail": "None", "hat": "None", "sink": "A quiet nod"}
 	for key: String in made:
 		var given := str(look.get(key, ""))

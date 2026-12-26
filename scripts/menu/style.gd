@@ -287,7 +287,7 @@ class Swatch:
 	var on := false
 
 	func _init() -> void:
-		custom_minimum_size = Vector2.ONE * 38
+		custom_minimum_size = Vector2(31, 38)
 		for state: String in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
 			add_theme_stylebox_override(state, StyleBoxEmpty.new())
 		mouse_entered.connect(grab_focus)
@@ -295,9 +295,9 @@ class Swatch:
 	func _draw() -> void:
 		var middle := size / 2.0
 		if has_focus():
-			draw_circle(middle, 21, GOLD, true, -1.0, true)
-			draw_circle(middle, 17, SLATE, true, -1.0, true)
+			draw_circle(middle, 18, GOLD, true, -1.0, true)
+			draw_circle(middle, 15, SLATE, true, -1.0, true)
 		if on:
-			draw_circle(middle, 17, PAPER, true, -1.0, true)
-		draw_circle(middle, 14, color, true, -1.0, true)
-		draw_circle(middle, 14, Color(1, 1, 1, 0.18), false, 1.0, true)
+			draw_circle(middle, 15, PAPER, true, -1.0, true)
+		draw_circle(middle, 12, color, true, -1.0, true)
+		draw_circle(middle, 12, Color(1, 1, 1, 0.18), false, 1.0, true)

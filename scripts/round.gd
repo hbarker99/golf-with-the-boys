@@ -1,13 +1,14 @@
 class_name Round
 extends Node
-## A proper game for 2 to 8 players: one shot each in turn, on one or more holes.
+## A proper game for 1 to 12 players: one shot each in turn, on one or more holes.
 ## The sandbox still does the hitting. This decides whose ball it is, keeps the
 ## scores, and passes the controller on.
 
 const COLORS: Array[Color] = [
 	Color("fbfaf5"), Color("f0b429"), Color("5aa2e8"), Color("ee6fa8"),
-	Color("62c274"), Color("a98be0"), Color("ef7d3c"), Color("4fd0c5")]
-const MOST := 8
+	Color("62c274"), Color("a98be0"), Color("ef7d3c"), Color("4fd0c5"),
+	Color("dd4b3e"), Color("b8d430"), Color("7b3f8f"), Color("2f4fa8")]
+const MOST := 12
 ## How many of your goes start with a picture of the controls.
 const LESSONS := 2
 ## How long to look at the ball once it has stopped, and at one that went in.
@@ -26,6 +27,8 @@ class Player:
 	var color := Color.WHITE
 	## What the ball wears. Only for looks. See Ball.look.
 	var look := {}
+	## Where they are playing from. Empty is right here. See Guests.
+	var device := ""
 	var ball: Ball
 	var tag: Label3D
 	var shots := 0
@@ -74,6 +77,7 @@ var _last_page := false
 ## `options` has the names, one per player, the holes as course files, and whether
 ## there is a clock and balls bump into each other. `looks` can have one dictionary
 ## per player, for how the ball looks. Its "color" is used for the name as well.
+## `devices` says where each of them is playing from.
 func begin(on: Sandbox, options: Dictionary) -> void:
 	game = on
 	clock = options.get("clock", true)
@@ -86,6 +90,9 @@ func begin(on: Sandbox, options: Dictionary) -> void:
 		var looks: Array = options.get("looks", [])
 		if i < looks.size():
 			player.look = looks[i]
+		var devices: Array = options.get("devices", [])
+		if i < devices.size():
+			player.device = str(devices[i])
 		player.color = Color(player.look.get("color", COLORS[i]))
 		players.append(player)
 	next_hole()

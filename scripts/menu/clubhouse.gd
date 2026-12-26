@@ -17,6 +17,8 @@ var scores := ScoreScreen.new()
 
 var _bits := Bits.new()
 var _round := 0
+var _turn := [-1, ""]
+var _here: Array = []
 
 
 ## Call once the menu is there, before it opens.
@@ -34,9 +36,31 @@ func begin(on: Sandbox) -> void:
 	game.hole_finished.connect(_pay)
 	game.menu.looks_changed.connect(_change_clothes)
 	game.menu.settings_changed.connect(_settle)
+	game.menu.guests.changed.connect(_count_devices)
 	_change_clothes()
 	get_tree().root.size_changed.connect(_fit)
 	_settle()
+
+
+func _process(_delta: float) -> void:
+	var turn := [game.turn_now(), game.turn_device()]
+	if turn != _turn:
+		_turn = turn
+		game.turn_changed.emit(turn[0], turn[1])
+
+
+## Nobody's game stops because somebody's internet did.
+func _count_devices() -> void:
+	var now := game.menu.guests.devices()
+	if game.game_round:
+		for player in game.game_round.players:
+			if player.device in _here and not player.device in now:
+				game.hud.toast("%s dropped out. Play for them here until they're back." % player.name, 5.0)
+				break
+			if player.device in now and not player.device in _here:
+				game.hud.toast("%s is back." % player.name, 3.0)
+				break
+	_here = now
 
 
 func _whole(look: Dictionary) -> Dictionary:

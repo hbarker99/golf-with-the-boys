@@ -79,6 +79,7 @@ func _ready() -> void:
 		await _alone()
 	game.score_screen = proper
 	await _paid()
+	await _crowd()
 	DirAccess.remove_absolute(Sandbox.OPTIONS_PATH)
 	print("FAILED: %d" % failed if failed else "ALL PASSED")
 	get_tree().quit(1 if failed else 0)
@@ -256,6 +257,95 @@ func _alone() -> void:
 	game.score_screen = null
 
 
+## Twelve people, most of them on other devices.
+func _crowd() -> void:
+	var menu := game.menu
+	var guests := menu.guests
+	var wants: Array[bool] = []
+	var sent: Array[String] = []
+	var turns_told: Array[Array] = []
+	guests.host_wanted.connect(func(on: bool) -> void: wants.append(on))
+	guests.kicked.connect(func(device: String) -> void: sent.append(device))
+	game.turn_changed.connect(func(player: int, device: String) -> void: turns_told.append([player, device]))
+	menu.purse.count = 2
+	menu._show_page("menu")
+	_focus("Online")
+	await _press(JOY_BUTTON_A)
+	_focus("Host a game")
+	await _press(JOY_BUTTON_A)
+	_check("the menu asks to host", wants == [true])
+	guests.open("https://golf.example/play", "PUTT")
+	_check("and shows how to join", _has("Copy the link") and _chosen() == "Who\u2019s playing?", _chosen())
+	var got := guests.arrive("d1", "Nan's house", [
+		{"name": "  Nan\n ", "look": {"color": "ff00zz", "hat": "Crown", "trail": "Smoke"}}, {"name": "Ann"}, 7, {}])
+	_check("names are tidied up", got.map(func(each: Dictionary) -> String: return each.name) == ["Nan", "Ann" if menu.purse.names[0] != "Ann" else "Ann 2", "Guest", "Guest 2"], got)
+	_check("guests only wear what is free or bought here", got[0].look.hat == "None" and got[0].look.trail == "Smoke" and got[0].look.color in Looks.COLORS.values(), got[0].look)
+	guests.arrive("d2", "Upstairs", range(4).map(func(i: int) -> Dictionary: return {"name": "Up %d" % i}))
+	got = guests.arrive("d3", "Pub", range(4).map(func(i: int) -> Dictionary: return {"name": "Pub %d" % i}))
+	_check("twelve is the most", got.size() == 2 and menu._everyone().size() == 12, got.size())
+	_check("sending the same list again changes nothing", guests.arrive("d1", "Nan's house", [{"name": "Nan"}, {"name": "Ann"}, {}, {}])[0].name == "Nan" and menu._everyone().size() == 12)
+	_check("the page has what it needs", JSON.parse_string(JSON.stringify(guests.catalogue())).stock.hat.size() == Looks.STOCK.hat.size())
+	await _press(JOY_BUTTON_A)
+	await _ticks(5)
+	await _picture("crowd")
+	_check("nobody else fits", _find("One more").disabled)
+	for i in 2:
+		_focus("One fewer")
+		await _press(JOY_BUTTON_A)
+	_check("nobody has to play here", menu.purse.count == 0 and menu._everyone().size() == 10)
+	_focus("One more")
+	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_A)
+	_focus("Pub 1")
+	await _press(JOY_BUTTON_A)
+	_check("a guest can be asked to leave", _has("Send them home"))
+	_focus("Send them home")
+	await _press(JOY_BUTTON_A)
+	_check("and goes", sent == ["d3"] and menu._page == "who" and menu._everyone().size() == 10, menu._page)
+	guests.arrive("d3", "Pub", [{"name": "Pub 0"}, {"name": "Pub 1"}])
+	_focus("Choose holes")
+	await _press(JOY_BUTTON_A)
+	for hole: String in ["First hole", "Second hole"]:
+		if not _find(hole).get_meta("on"):
+			_focus(hole)
+			await _press(JOY_BUTTON_A)
+	turns_told.clear()
+	_focus("Tee off, 2 holes")
+	await _press(JOY_BUTTON_A)
+	await _until(func() -> bool: return game.state == Sandbox.State.PASSING, 3.0)
+	await _ticks(5)
+	var round_now := game.game_round
+	_check("everybody is in", round_now.players.size() == 12 and round_now.players[2].device == "d1" and round_now.players[11].device == "d3")
+	_check("it starts here", turns_told.back() == [0, ""] and game.turn_device() == "", turns_told)
+	await _go_ahead()
+	await _hit(3.0, 0.0)
+	await _go_ahead()
+	await _hit(3.0, 0.0)
+	await _ticks(5)
+	_check("then it's a go somewhere else", turns_told.back() == [2, "d1"] and game.turn_device() == "d1", turns_told.back())
+	await _picture("away")
+	guests.leave("d1")
+	_check("losing them doesn't stop the game", game.turn_device() == "d1" and round_now.players.size() == 12 and game.hud._toast.text.contains("dropped out"), game.hud._toast.text)
+	await _go_ahead()
+	await _hit(3.0, 0.0)
+	_check("the controller here plays for them", round_now.players[2].shots == 1 and round_now.now == 3)
+	guests.arrive("d1", "Nan's house", [{"name": "Nan"}, {"name": "Ann"}, {}, {}])
+	_check("and they can come back", game.hud._toast.text.contains("is back") and guests.title("d1") == "Nan's house")
+	await _play_hole()
+	_check("nobody is up while the scores show", game.turn_now() == -1 and game.turn_device() == "")
+	await _ticks(90)
+	await _picture("standings12")
+	await _press(JOY_BUTTON_A)
+	await _play_hole()
+	_check("everyone has a score", (game.score_screen as ScoreScreen).paid == 120, game.score_screen.paid)
+	await _ticks(330)
+	await _picture("ending12")
+	await _press(JOY_BUTTON_A)
+	await _ticks(10)
+	guests.closed()
+	_check("closing sends everyone home", menu._everyone().size() == 2 and not guests.hosting)
+
+
 ## The real score screen, and what goes in the pot.
 func _paid() -> void:
 	var purse := game.menu.purse
@@ -298,7 +388,9 @@ func _leaving() -> void:
 	game._load_options()
 	_check("names and choices are remembered", game.round_options.names[0] == "Ann" and int(game.round_options.players) == 3)
 	var options := game.round_options.duplicate(true)
-	options.players = 8
+	options.players = 12
+	options.looks = []
+	options.names = range(12).map(func(i: int) -> String: return "P%d" % i)
 	options.bump = false
 	options.clock = false
 	game.menu._hide()
@@ -307,8 +399,8 @@ func _leaving() -> void:
 	var round_now := game.game_round
 	await _ticks(120)
 	var near := round_now.balls().filter(func(each: Ball) -> bool: return each.settled and each.global_position.length() < 4.0)
-	_check("eight players fit on the tee", near.size() == 8, near.size())
-	await _picture("eight")
+	_check("twelve players fit on the tee", near.size() == 12, near.size())
+	await _picture("twelve")
 	await _go_ahead()
 	_check("the clock can be off", not game.has_clock())
 	var other := round_now.players[1].ball
