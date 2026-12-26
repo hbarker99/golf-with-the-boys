@@ -1,0 +1,117 @@
+extends "res://tests/round.gd"
+## Hosts a game for four devices with three players each, and lets them play it to the end.
+## Build the two programs first, in tools/stream:
+##   go build -o /tmp/golfstream . && go build -o /tmp/golfbot ./bot
+## Run: GOLF_STREAM=/tmp/golfstream GOLF_BOT=/tmp/golfbot GOLF_STREAM_ARGS="-near -source test -encoder libx264" \
+##   godot --headless res://tests/stream.tscn -- --courses=/tmp/golf-stream/courses
+## In real time, because the devices are. With WAIT=1 it leaves room for one more, a real browser.
+
+var _bots: Array[int] = []
+
+
+func _exit_tree() -> void:
+	for each in _bots:
+		OS.kill(each)
+
+
+func _bot(id: String, players: int, more: PackedStringArray = []) -> void:
+	var link: PackedStringArray = game.menu.guests.address.split("/#c=")
+	_bots.append(OS.create_process(OS.get_environment("GOLF_BOT"),
+		PackedStringArray(["-url", link[0], "-code", link[1], "-id", id, "-players", str(players), "-for", "150s"]) + more))
+
+
+func _setting_up() -> void:
+	var guests := game.menu.guests
+	var broadcast: Broadcast = game.broadcast
+	var real := OS.has_environment("WAIT")
+	game._open_course("sandbox")
+	await _ticks(60)
+	game.open_menu()
+	guests.host_wanted.emit(true)
+	_check("it says what it is doing", not guests.hosting and not guests.news.is_empty())
+	await _until(func() -> bool: return guests.hosting, 10.0)
+	_check("hosting gives a link and a code", guests.hosting and guests.address.begins_with("http") and guests.code.length() == 5, guests.address)
+	print("LINK ", guests.address)
+	game.menu.purse.count = 0
+	for i in 3 if real else 4:
+		_bot("device%d" % i, 3, ["-drop", "14s"] if i == 1 else [])
+	await _until(func() -> bool: return guests.players().size() == (10 if real else 12) and guests.devices().size() == 4, 40.0)
+	_check("four devices and their players are in", guests.devices().size() == 4, guests.players().size())
+	if not real:
+		_bot("latecomer", 1)
+		await _ticks(240)
+		_check("a thirteenth player isn't", guests.players().size() == 12 and not "latecomer" in guests.devices())
+	await _picture("hosting")
+	game.menu._show_page("who")
+	_focus("Choose holes")
+	await _press(JOY_BUTTON_A)
+	_focus("Second hole")
+	await _press(JOY_BUTTON_A)
+	_focus("Tee off, 1 hole")
+	await _press(JOY_BUTTON_A)
+	await _until(func() -> bool: return game.state == Sandbox.State.PASSING, 10.0)
+	_check("everybody tees off", game.game_round != null and game.game_round.players.size() == guests.players().size())
+	_check("nobody here is needed", game.turn_device() != "", game.turn_device())
+	# The wrong device can't do anything.
+	broadcast._press("somebody", {"b": 1.0, "a": [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]})
+	_check("only whoever is up can press anything", not Input.is_action_pressed("hit") and Input.get_axis("power_down", "power_up") == 0.0)
+
+
+func _turns() -> void:
+	var round_now := game.game_round
+	var seen := {}
+	var away := [false, false]
+	var end := Time.get_ticks_msec() + 100 * 1000
+	var shown := 0
+	while Time.get_ticks_msec() < end and game.game_round and not (seen.size() == round_now.players.size() and away[1]):
+		await _ticks(10)
+		for each in round_now.players:
+			if each.goes > 0 or each.shots > 0:
+				seen[each.name] = true
+		var here := "device1" in game.menu.guests.devices()
+		away[0] = away[0] or not here
+		away[1] = away[1] or (away[0] and here)
+		if seen.size() > shown and seen.size() % 4 == 0:
+			shown = seen.size()
+			await _picture("turn%d" % shown)
+	_check("the device that dropped came back", away[1], away)
+	_check("every player had a go from their own device", seen.size() == round_now.players.size(), "%d of %d" % [seen.size(), round_now.players.size()])
+	game.menu.guests.kick("device0")
+	await _ticks(60)
+	_check("sent home", not "device0" in game.menu.guests.devices())
+	game.menu.guests.host_wanted.emit(false)
+	await _ticks(60)
+	_check("then it all stops", not game.broadcast.running() and not game.menu.guests.hosting and game.menu.guests.devices().is_empty())
+	_check("and nothing is left pressed", game.broadcast._held.is_empty() and game.broadcast._pushed.is_empty())
+
+
+func _balls() -> void:
+	pass
+
+
+func _clock() -> void:
+	pass
+
+
+func _to_the_end() -> void:
+	pass
+
+
+func _records() -> void:
+	pass
+
+
+func _leaving() -> void:
+	pass
+
+
+func _alone() -> void:
+	pass
+
+
+func _paid() -> void:
+	pass
+
+
+func _crowd() -> void:
+	pass
