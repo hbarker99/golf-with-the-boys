@@ -2,10 +2,11 @@ extends Node3D
 ## A giant head to putt into. The piece stands on the bottom lip, in the middle, and the head
 ## faces +z. `big` is half the head's height in metres.
 ##
-## A row of moustache bristles hangs in the way in, and sways: a ball that meets one bounces
-## off. Every ROUND seconds the head breathes in, which pulls rolling balls towards the
-## mouth, and then sneezes, which blows them back down the tongue. Balls lying still are left
-## alone. A giant vacuum cleaner goes to and fro across the lawn.
+## The moustache hangs in the way in like a big soft brush. It bends round a ball and slows it
+## down: a ball that comes in faster than about 10 gets through, and a slower one is pushed back
+## out. Every ROUND seconds the head breathes in, which pulls rolling balls towards the
+## mouth, and then sneezes, which blows them back down the tongue. While it breathes in the brush is easier
+## to get through. Balls lying still are left alone. A giant vacuum cleaner goes to and fro across the lawn.
 ##
 ## The model is kept out of the repository, in models/private-big-head.glb. Without it there is
 ## a plain block with a hole in it, which plays the same.
@@ -14,8 +15,44 @@ const ROUND := 15.0
 const IN_FROM := 8.0
 const SNEEZE := 11.6
 const SNEEZE_ENDS := 12.3
-const BRISTLES := 5
-const HAIR := Color(0.52, 0.31, 0.17)
+## The brush: half its width, where it is from front to back, and how it holds a ball up.
+const BRUSH_WIDE := 3.5
+const BRUSH_FRONT := 1.15
+const BRUSH_BACK := -0.35
+const BRUSH_HOLDS := 42.0
+const BRUSH_DRAGS := 0.35
+const DENTS := 4
+const BRUSH := """
+shader_type spatial;
+render_mode cull_disabled, shadows_disabled;
+// Where balls are in the brush, or just were: across, height, how far the hairs are pushed.
+uniform vec3 dents[4];
+uniform float lean;
+uniform float sway;
+varying vec3 paint;
+void vertex() {
+	// UV.y is how far down the hair this is.
+	float down = UV.y;
+	float loose = down * down;
+	paint = COLOR.rgb * mix(0.65, 1.15, down);
+	VERTEX.z -= lean * loose;
+	VERTEX.x += 0.16 * loose * sin(sway + UV.x * 1.7);
+	for (int i = 0; i < 4; i++) {
+		float off = VERTEX.x - dents[i].x;
+		float near = exp(-off * off * 1.6);
+		VERTEX.z += dents[i].z * near * loose;
+		VERTEX.x += sign(off) * 0.55 * near * loose * min(abs(dents[i].z), 1.0);
+		VERTEX.y += 0.35 * abs(dents[i].z) * near * loose;
+	}
+}
+void fragment() {
+	// Lit as one soft bush rather than hair by hair.
+	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 0.45, 0.9, 0.0)).xyz, 0.65));
+	ALBEDO = paint;
+	ROUGHNESS = 0.8;
+}
+"""
+const HAIR := Color(0.49, 0.345, 0.25)
 const SKIN := Color("e0a88e")
 ## Where the way in is in the head: how far below the middle, and how far forward.
 const LIP_DOWN := 0.90
@@ -23,7 +60,12 @@ const LIP_FORWARD := 0.70
 
 var _course: Course
 var _big := 11.0
-var _tufts: Array[AnimatableBody3D] = []
+var _brush: ShaderMaterial
+## Each is [across, height, push, speed of the push].
+var _dents := []
+var _next_dent := 0
+## Which dent each ball in the brush is making.
+var _inside := {}
 var _eyes: Array[Node3D] = []
 var _brows: Node3D
 var _tache: Node3D
@@ -73,7 +115,7 @@ func setup(piece: Piece) -> void:
 		for block: Array in [[-9.2, 6, 9, 14], [9.2, 6, 9, 14], [0, 13.5, 27.4, 17]]:
 			Build.box(self, Vector3(block[0], block[1], -7), Vector3(block[2], block[3], 14), SKIN)
 		Build.box(self, Vector3(0, 3, -13), Vector3(9.4, 6, 1), SKIN.darkened(0.5))
-	_hang_bristles()
+	_hang_brush()
 	_build_cleaner(piece, parts.get("cleaner"))
 	_build_puff()
 	var glow := OmniLight3D.new()
@@ -98,54 +140,57 @@ func _load() -> Dictionary:
 	return found
 
 
-## Each is a tuft of thick hairs, hung from the top lip.
-func _hang_bristles() -> void:
+## Several hundred hairs from the top lip down to the tongue, parted in the middle.
+func _hang_brush() -> void:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 4
-	var paint := StandardMaterial3D.new()
-	paint.vertex_color_use_as_albedo = true
-	paint.roughness = 0.8
-	var across := 0.36 * _big * 2.0
-	for i in BRISTLES:
-		var share := float(i) / (BRISTLES - 1) - 0.5
-		var tuft := AnimatableBody3D.new()
-		tuft.sync_to_physics = false
-		tuft.collision_layer = Build.SOLID
-		var top := 0.50 * _big
-		tuft.position = Vector3(share * across, top + 0.4, 0.55 - 2.6 * share * share * 4.0 * 0.45)
-		add_child(tuft)
-		# The gutter of the tongue is higher at the sides.
-		var long := top + 0.4 - 0.28 - 0.62 * pow(absf(share) * 2.0, 2.0) - 1.1 * pow(absf(share) * 2.0, 6.0)
-		var tool := SurfaceTool.new()
-		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for k in 9:
-			var turn := TAU * k / 8.0
-			var out := 0.0 if k == 8 else 0.24
-			var from := Vector3(cos(turn) * out * 1.3, 0, sin(turn) * out)
-			var to := Vector3(cos(turn) * out * 1.1 + dice.randf_range(-0.06, 0.06), -long + dice.randf_range(0.0, 0.45) * float(k < 8), sin(turn) * out * 0.8)
-			_hair(tool, from, to, 0.17, 0.05, HAIR.srgb_to_linear() * dice.randf_range(0.75, 1.25))
-		tool.generate_normals()
-		Build.mesh(tuft, tool.commit(), Vector3.ZERO, paint)
-		var shape := CapsuleShape3D.new()
-		shape.radius = 0.36
-		shape.height = long
-		Build.collision(tuft, shape, Vector3(0, -long / 2.0, 0))
-		tuft.set_meta("home", tuft.position)
-		_tufts.append(tuft)
+	var top := 0.50 * _big + 0.75
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const ACROSS := 30
+	const DEEP := 6
+	for row in DEEP:
+		for i in ACROSS:
+			var share := (i + dice.randf_range(0.1, 0.9)) / ACROSS * 2.0 - 1.0
+			var side := absf(share)
+			var z := lerpf(BRUSH_FRONT, BRUSH_BACK, float(row) / (DEEP - 1)) - 0.9 * share * share + dice.randf_range(-0.08, 0.08)
+			# Long in the middle, where the balls go, and sweeping out and up at the sides.
+			var ends := 0.20 + 0.45 * share * share + 2.6 * pow(side, 4.0) + dice.randf_range(0.0, 0.4)
+			var from := Vector3(share * 2.9, top + 0.1 * share * share, minf(z, 0.55) - 0.35)
+			var to := Vector3(share * (BRUSH_WIDE + 0.9 * side) + dice.randf_range(-0.10, 0.10), ends, z)
+			_hair(tool, from, to, 0.19, HAIR.srgb_to_linear() * dice.randf_range(0.80, 1.25), i)
+	tool.generate_normals()
+	_brush = ShaderMaterial.new()
+	_brush.shader = Shader.new()
+	_brush.shader.code = BRUSH
+	Build.mesh(self, tool.commit(), Vector3.ZERO, _brush)
+	for i in DENTS:
+		_dents.append([0.0, 0.0, 0.0, 0.0])
 
 
-static func _hair(tool: SurfaceTool, from: Vector3, to: Vector3, thick: float, thin: float, color: Color) -> void:
+## A long thin spike in four parts, so that it can bend, bulging out a little on the way down.
+static func _hair(tool: SurfaceTool, from: Vector3, to: Vector3, thick: float, color: Color, number: int) -> void:
 	color.a = 1.0
-	for s in 6:
-		var a := TAU * s / 6.0
-		var b := TAU * (s + 1) / 6.0
-		var p := from + Vector3(cos(a), 0, sin(a)) * thick
-		var q := from + Vector3(cos(b), 0, sin(b)) * thick
-		var u := to + Vector3(cos(a), 0, sin(a)) * thin
-		var v := to + Vector3(cos(b), 0, sin(b)) * thin
-		for at: Vector3 in [p, q, v, p, v, u, u, v, to + Vector3.DOWN * 0.12]:
-			tool.set_color(color)
-			tool.add_vertex(at)
+	const PARTS := 4
+	var corners := []
+	for k in PARTS + 1:
+		var down := float(k) / PARTS
+		# Out sideways first, then down.
+		var at := Vector3(lerpf(from.x, to.x, sin(down * PI / 2.0)), lerpf(from.y, to.y, down), lerpf(from.z, to.z, down) + 0.45 * sin(down * PI))
+		var wide := thick * (1.0 - 0.72 * pow(down, 3.0))
+		var ring := []
+		for s in 3:
+			var a := TAU * s / 3.0 + PI / 2.0
+			ring.append(at + Vector3(cos(a), 0, sin(a)) * wide)
+		corners.append(ring)
+	for k in PARTS:
+		for s in 3:
+			var t := (s + 1) % 3
+			for each: Array in [[k, s], [k, t], [k + 1, t], [k, s], [k + 1, t], [k + 1, s]]:
+				tool.set_color(color)
+				tool.set_uv(Vector2(number, float(each[0]) / PARTS))
+				tool.set_smooth_group(0)
+				tool.add_vertex(corners[each[0]][each[1]])
 
 
 func _build_cleaner(piece: Piece, shape: Mesh) -> void:
@@ -211,12 +256,7 @@ func _physics_process(delta: float) -> void:
 	var clock := _course.clock
 	var now := fposmod(clock, ROUND)
 	var air := breath(clock)
-	for i in _tufts.size():
-		var tuft := _tufts[i]
-		var home: Vector3 = tuft.get_meta("home")
-		# They lean the way the air goes, and wander side to side between breaths.
-		tuft.position = home + Vector3(0.50 * sin(clock * 1.15 + i * 0.75), 0, 0)
-		tuft.rotation = Vector3(0.10 * maxf(air, 0.0) - 0.5 * float(air < 0.0) * sin((now - SNEEZE) / (SNEEZE_ENDS - SNEEZE) * PI), 0, 0.05 * sin(clock * 1.15 + i * 0.75 + 0.6))
+	_brush_acts(delta, clock, now, air)
 	var push := 5.6 * sin(clock * 0.62)
 	# Up the sides of the lawn a little.
 	_cleaner.position = _cleaner_home + Vector3(push, 0, 0)
@@ -236,6 +276,46 @@ func _physics_process(delta: float) -> void:
 			ball.linear_velocity += global_basis * way * 7.0 * air * delta
 		elif air < 0.0 and at.z > -0.8:
 			ball.linear_velocity += global_basis.z * 26.0 * delta * (1.0 - at.z / 40.0)
+
+
+## The brush holds balls back, and its hairs swing back once they are through.
+func _brush_acts(delta: float, clock: float, now: float, air: float) -> void:
+	for ball: Ball in get_tree().get_nodes_in_group("balls"):
+		var at := to_local(ball.global_position)
+		var middle := -0.9 * pow(at.x / BRUSH_WIDE, 2.0)
+		var deep := at.z - middle
+		if ball.held or not ball.visible or absf(at.x) > BRUSH_WIDE or at.y > 0.5 * _big or at.y < -1.0 or deep > BRUSH_FRONT or deep < BRUSH_BACK:
+			_inside.erase(ball)
+			continue
+		if not _inside.has(ball):
+			_inside[ball] = _next_dent
+			_next_dent = (_next_dent + 1) % DENTS
+		var speed := ball.linear_velocity.length()
+		var holds := (BRUSH_HOLDS * (1.0 - 0.55 * maxf(air, 0.0)) + BRUSH_DRAGS * speed * speed) * delta
+		var way := -signf(deep + 0.05)
+		if speed > 1.5 + holds:
+			ball.linear_velocity -= ball.linear_velocity / speed * holds
+		else:
+			# Too slow: the hairs spring back and push it out the way it came, unless it is nearly through.
+			ball.unsettle()
+			ball.linear_velocity += global_basis.z * -way * 16.0 * delta
+		var dent: Array = _dents[_inside[ball]]
+		dent[0] = at.x
+		dent[1] = at.y
+		var pushed := clampf(ball.linear_velocity.dot(global_basis.z) * 0.12, -1.6, 1.6)
+		dent[2] = move_toward(dent[2], pushed, 14.0 * delta)
+		dent[3] = 0.0
+	var shown := PackedVector3Array()
+	for i in DENTS:
+		var dent: Array = _dents[i]
+		if not _inside.values().has(i):
+			dent[3] += (-90.0 * dent[2] - 5.0 * dent[3]) * delta
+			dent[2] += dent[3] * delta
+		shown.append(Vector3(dent[0], dent[1], dent[2]))
+	_brush.set_shader_parameter("dents", shown)
+	_brush.set_shader_parameter("sway", fposmod(clock * 1.3, TAU))
+	var sneeze := sin(clampf((now - SNEEZE) / 0.7, 0.0, 1.0) * PI)
+	_brush.set_shader_parameter("lean", 0.55 * maxf(air, 0.0) + 0.04 * sin(now * 38.0) * maxf(air, 0.0) - 1.7 * sneeze)
 
 
 ## The eyes follow the ball in play, and the brows go up before a sneeze.
