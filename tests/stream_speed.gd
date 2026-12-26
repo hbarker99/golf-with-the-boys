@@ -1,6 +1,7 @@
 extends Node
 ## How much the streaming costs: the same view without it, with four devices watching, and
 ## without it again. Needs a real graphics card. The two programs are those of tests/stream.gd.
+## Without --disable-vsync --max-fps 60 a hidden screen may hold everything back.
 ## Run: GOLF_STREAM=… GOLF_BOT=… GOLF_STREAM_ARGS="-near -source game" COURSE=seaside-pier_6-carousel \
 ##   godot res://tests/stream_speed.tscn
 
@@ -28,6 +29,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	var link := guests.address.split("/#c=")
 	for i in 4:
+		DirAccess.remove_absolute(_log(i))
 		_bots.append(OS.create_process(OS.get_environment("GOLF_BOT"), ["-url", link[0], "-code", link[1],
 			"-id", "watch%d" % i, "-players", "2", "-lazy", "-log", _log(i), "-for", "%ds" % int(LONG + 6)]))
 	await get_tree().create_timer(5.0).timeout

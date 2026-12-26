@@ -9,6 +9,14 @@ extends "res://tests/round.gd"
 var _bots: Array[int] = []
 
 
+func _ready() -> void:
+	if not FileAccess.file_exists(OS.get_environment("GOLF_STREAM")) or not FileAccess.file_exists(OS.get_environment("GOLF_BOT")):
+		print("Set GOLF_STREAM and GOLF_BOT to the two programs. See the top of this file.")
+		get_tree().quit(1)
+		return
+	super()
+
+
 func _exit_tree() -> void:
 	for each in _bots:
 		OS.kill(each)
