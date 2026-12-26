@@ -9,7 +9,27 @@ const SCALE := 1.6
 ## How each kind of tree colours the leaves: a plain green, a copper beech, a dark yew.
 const LEAVES := {"green": "vec3(0.60, 0.58, 0.55)", "copper": "vec3(0.52, 0.17, 0.24)", "yew": "vec3(0.26, 0.34, 0.27)", "chestnut": "vec3(0.62, 0.52, 0.40)"}
 
+## The castle's own stone is honey-coloured and clean, unlike the sooty street: how strong
+## its colours are, a tint, and how deep the joints.
+const HONEY := [1.0, Color(0.93, 0.89, 0.83), 0.02]
+
 var _course: Course
+
+
+func _ready() -> void:
+	# After lincoln_view.gd has set up the sky, which it also puts back at the end.
+	_warm.call_deferred()
+
+
+## The yard has walls and a gateway all round it, so far more of it is in the shade than on
+## the street. Sunlit grass and stone throw warm light back into it.
+func _warm() -> void:
+	var air := get_world_3d().environment if is_inside_tree() else null
+	if air == null:
+		return
+	air.ambient_light_color = Color(1.0, 0.95, 0.88)
+	air.ambient_light_sky_contribution = 0.4
+	air.ambient_light_energy = 1.7
 
 
 func setup(piece: Piece) -> void:
@@ -23,7 +43,9 @@ func setup(piece: Piece) -> void:
 	add_child(street)
 	street.set_physics_process(false)
 	for file: String in piece.data.get("buildings", []):
-		street._add_buildings(_course.gadget_folder.path_join("../models/" + file).simplify_path(), {})
+		var path := _course.gadget_folder.path_join("../models/" + file).simplify_path()
+		if street._add_buildings(path, {}):
+			_brighten(street._scenes[path])
 	_cathedral(street)
 	_trees(street, piece.data.get("trees", []))
 	var life: Node3D = _course.gadget("lincoln_life.gd").new()
@@ -39,6 +61,16 @@ func setup(piece: Piece) -> void:
 	life._dress_green.call_deferred()
 	life._bells = life._player("lincoln-bells.ogg", -15.0, false)
 	life._player("lincoln-street.ogg", -20.0, true)
+
+
+func _brighten(parts: Array) -> void:
+	for part: Array in parts:
+		for i in (part[0] as Mesh).get_surface_count():
+			var look := (part[0] as Mesh).surface_get_material(i) as ShaderMaterial
+			if look and float(look.get_shader_parameter("bumps")) > 0.0:
+				look.set_shader_parameter("strong", HONEY[0])
+				look.set_shader_parameter("tint", HONEY[1])
+				look.set_shader_parameter("bumps", HONEY[2])
 
 
 func _cathedral(street: Node3D) -> void:

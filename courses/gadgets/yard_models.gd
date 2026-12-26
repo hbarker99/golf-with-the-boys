@@ -73,9 +73,9 @@ void fragment() {
 	float joint = 1.0 - smoothstep(0.012, 0.035, min(gap.x, gap.y));
 	float own = some(floor(at) + 0.5);
 	float worn = smoothly(vec2(along * 0.3, here.y * 0.5)) * 0.6 + smoothly(vec2(along * 1.3, here.y * 0.6)) * 0.4;
-	vec3 stone = paint * mix(1.0, 0.72 + 0.5 * own, clear) * (0.72 + 0.5 * worn);
-	stone = mix(stone, paint * 0.42, joint * clear * 0.75);
-	ALBEDO = abs(normal.y) > 0.5 ? paint * 0.5 : stone;
+	vec3 stone = paint * mix(1.0, 0.86 + 0.28 * own, clear) * (0.86 + 0.28 * worn);
+	stone = mix(stone, paint * 0.62, joint * clear * 0.6);
+	ALBEDO = abs(normal.y) > 0.5 ? paint * 0.6 : stone;
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.2;
 }
@@ -102,7 +102,7 @@ void fragment() {
 	float weave = cos(along / STAKE * 3.14159 + line * 3.14159);
 	float round_ = 1.0 - pow(abs(fract(row) - 0.5) * 2.0, 2.0);
 	float clear = 1.0 - smoothstep(0.3, 1.0, fwidth(row));
-	vec3 rod = mix(vec3(0.20, 0.125, 0.06), vec3(0.42, 0.29, 0.15), some(vec2(line, own + 3.0 + floor(along / 1.3 + some(vec2(line, own))))));
+	vec3 rod = mix(vec3(0.30, 0.20, 0.105), vec3(0.54, 0.39, 0.215), some(vec2(line, own + 3.0 + floor(along / 1.3 + some(vec2(line, own))))));
 	float lit = (0.30 + 0.70 * round_) * (0.68 + 0.32 * weave);
 	rod *= mix(0.62, lit, clear) * (0.8 + 0.4 * smoothly(vec2(along * 14.0, line)));
 	float stake = abs(fract(along / STAKE + 0.5) - 0.5) * STAKE;
@@ -200,7 +200,7 @@ static func planks(size: Vector3, paint := Color("a87844"), wide := 0.34) -> Sha
 
 static func masonry(paint: Color, brick := false) -> ShaderMaterial:
 	var made := look(MASONRY).duplicate() as ShaderMaterial
-	made.set_shader_parameter("paint", paint)
+	made.set_shader_parameter("paint", paint.darkened(0.0 if brick else 0.1))
 	made.set_shader_parameter("block", Vector2(0.36, 0.12) if brick else Vector2(0.95, 0.48))
 	return made
 
