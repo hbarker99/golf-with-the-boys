@@ -232,8 +232,10 @@ function hear(message) {
 	case "catalogue": learn(message.list); break;
 	case "turn": turn = message; showTurn(); break;
 	case "stage":
-		if (touchy && !message.decides) note("The host\u2019s game is older than this page, so touch can\u2019t aim or set the power. It needs its update.");
-		stage = message.now; pressed(stage === "aim"); place(); break;
+		if (touchy && !message.bar) note("The host\u2019s game is older than this page, so some of the touch controls won\u2019t work. It needs its update.");
+		if (stage !== message.now) { stage = message.now; pressed(stage === "aim"); }
+		barAt = message.bar || barAt;
+		place(); break;
 	case "you": note(message.names.length < message.asked ? `There was only room for ${message.names.join(", ")}.` : ""); break;
 	// Quiet lines get cut, so answer. The host does the same.
 	case "beat": say({ t: "beat" }); break;
@@ -360,10 +362,27 @@ function place() {
 	film.classList.toggle("placed", !!doing);
 	const beside = shape > 0 ? (W - Math.min(W, H * shape)) / 2 : 0;
 	$("touch").style.setProperty("--strip", Math.max(84, Math.min(150, beside)) + "px");
-	if (!doing) { film.removeAttribute("style"); return; }
+	if (!doing) {
+		film.removeAttribute("style");
+		if (!(shape > 0)) return;
+		// As style.css puts it: whole, and in the middle or a bit higher.
+		const all = Math.min(W * film.videoHeight / film.videoWidth, H);
+		return placeBar((H - all) * (W < H ? 0.22 : 0.5), all * shape, all);
+	}
 	const high = Math.min(W / shape, H / (1 - mostTrim)), wide = high * shape;
 	const all = wide / (1 - 2 * bars);
 	put(film, (W - all) / 2, 0, all, high);
+	placeBar(0, wide, high);
+}
+
+// Where the game draws its power bar, as parts of its window: left, top, right, bottom. Ours
+// goes right on top of it, since that one is late. Big enough for a finger, and always on the screen.
+let barAt = [0.1625, 0.8667, 0.8375, 0.9689];
+function placeBar(top, wide, high) {
+	const [left, over, right, under] = barAt;
+	const w = Math.min(innerWidth - 16, Math.max(300, wide * (right - left))), h = Math.max(44, high * (under - over));
+	const middle = innerWidth / 2 + wide * ((left + right) / 2 - 0.5);
+	put($("power"), Math.max(8, Math.min(innerWidth - 8 - w, middle - w / 2)), Math.min(innerHeight - h - 6, top + high * over), w, h);
 }
 addEventListener("resize", place);
 $("picture").addEventListener("resize", place);
@@ -456,7 +475,7 @@ function showHelp() {
 	$("touch").hidden = !(mine() && touchy && kind !== "pad") || stage === "wait" || stage === "roll";
 	// Twice is enough.
 	$("help").textContent = !mine() || goes > 2 ? "" : touchy && kind !== "pad"
-		? (isReady ? "Drag the picture to aim. Slide Power up, then tap Hit. Two fingers look about." : "")
+		? (isReady ? "Drag to aim and look up or down. Pinch to zoom. Set the power on the bar, then tap Hit." : "")
 		: kind === "pad"
 		? "Left stick  power     Right stick  aim     A  hit     LB  slow, careful aim"
 		: "A / D  power     Arrows  aim     Space  hit     Shift  slow, careful aim";
@@ -489,7 +508,7 @@ function tick(now) {
 	}
 }
 
-Pads.slide($("power"));
+Pads.slide($("power"), $("levels"));
 let dialled = 0;
 Pads.onchange(() => {
 	const now = Pads.aim();
@@ -507,6 +526,8 @@ Pads.button($("hit"));
 $("hit").addEventListener("pointerup", () => { if (!stage) pressed(true); });
 Pads.look($("picture"));
 Pads.look($("film"));
+// An iPhone zooms the whole page otherwise.
+addEventListener("gesturestart", event => { if (joined) event.preventDefault(); }, { passive: false });
 
 $("mute").onclick = () => {
 	const sound = $("sound");

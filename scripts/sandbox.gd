@@ -801,6 +801,13 @@ func decide(right: float, power: float) -> void:
 		slider = clampf(power, 0.0, 1.0)
 
 
+## Also from a touch screen: so many degrees further up, and this many times twice as close.
+func look_about(up: float, closer: float) -> void:
+	if menu.active or editor.active or hud.panel_open():
+		return
+	camera.look(Vector2(0.0, -up), pow(2.0, -clampf(closer, -4.0, 4.0)) - 1.0)
+
+
 func _flipped() -> float:
 	return -1.0 if ball.up.y < 0.0 and not ball.planet else 1.0
 
