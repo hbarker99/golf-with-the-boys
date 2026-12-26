@@ -631,6 +631,8 @@ func _page_online() -> void:
 		S.title(ticket, guests.code, 64).add_theme_color_override("font_color", S.GOLD)
 	if not guests.news.is_empty():
 		S.text(ticket, guests.news, 18, 500, S.QUIET)
+	# The game keeps the computer awake, but not against a closed lid.
+	S.text(ticket, "Leave the laptop open and plugged in. If it nods off, so does the game.", 18, 600)
 	var there := S.column(S.panel(column, S.INK, 16, 28, 16), 6)
 	S.text(there, "Who\u2019s here" if guests.devices() else "Nobody yet. They may still be looking for their glasses.", 20, 700)
 	for device: String in guests.devices():
