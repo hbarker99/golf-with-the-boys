@@ -257,7 +257,7 @@ static func _read(path: String) -> bool:
 	return true
 
 
-## One lot for each eighth of the way round, so that those behind you needn't be drawn.
+## In lots by which way they are, and near or far, so that those behind you needn't be drawn.
 static func _trees(dots: Mesh, far: int) -> Array[MultiMesh]:
 	var arrays := dots.surface_get_arrays(0)
 	var places: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -265,7 +265,8 @@ static func _trees(dots: Mesh, far: int) -> Array[MultiMesh]:
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 	var ways := {}
 	for i in places.size():
-		var way := floori((atan2(places[i].z, places[i].x) + PI) / TAU * 8.0) % 8
+		var out := Vector2(places[i].x, places[i].z)
+		var way := floori((out.angle() + PI) / TAU * 16.0) % 16 + 16 * clampi(floori(log(maxf(out.length(), 1.0) / 500.0) / log(2.0)), 0, 5)
 		if not ways.has(way):
 			ways[way] = PackedInt32Array()
 		ways[way].append(i)
@@ -319,12 +320,12 @@ func _add(many: MultiMesh, look: Material) -> void:
 ## Roughly where a part ends up once it's pulled in, seen from any place on the street.
 static func _reach(many: MultiMesh) -> AABB:
 	var dots := PackedVector3Array()
-	if many.instance_count > 1:
-		for i in range(0, many.instance_count, 7):
+	if many.use_colors:   # trees
+		for i in range(0, many.instance_count, clampi(many.instance_count / 150, 1, 7)):
 			dots.append(many.get_instance_transform(i).origin)
 	else:
 		var corners: PackedVector3Array = many.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		for i in range(0, corners.size(), 97):
+		for i in range(0, corners.size(), clampi(corners.size() / 150, 1, 97)):
 			dots.append(corners[i])
 	var found := AABB()
 	var first := true
