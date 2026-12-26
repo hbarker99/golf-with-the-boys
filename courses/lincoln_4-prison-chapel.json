@@ -1,0 +1,187 @@
+{
+"name": "Lincoln test: Prison chapel",
+"testing": true,
+"clubs": [
+"putter"
+],
+"area": [
+-50,
+-14,
+100,
+66
+],
+"lost_below": -6,
+"lost_above": 60,
+"sky": {
+"top": "a9b6c2",
+"horizon": "dfe5ea",
+"bottom": "8d8a80",
+"ambient": "fff0de",
+"ambient_energy": 0.5,
+"sun": "ffe9cc",
+"sun_energy": 0.6,
+"sun_turn": [
+-58,
+28,
+0
+],
+"shadows": 110
+},
+"tour": [
+{
+"path": [
+[
+9,
+20,
+-3
+],
+[
+-4,
+22,
+4
+],
+[
+-14,
+21,
+14
+]
+],
+"look": [
+[
+0,
+8,
+28
+],
+[
+4,
+8,
+28
+],
+[
+10,
+9,
+26
+]
+],
+"seconds": 6
+},
+{
+"path": [
+[
+-24.43,
+19,
+29.11
+],
+[
+-11.24,
+16,
+27.82
+],
+[
+-3.34,
+12,
+23.77
+]
+],
+"look": [
+[
+0,
+13,
+-6
+],
+[
+0,
+12,
+-6
+],
+[
+0,
+8,
+-5
+]
+],
+"seconds": 6
+}
+],
+"spots": [
+[
+"Back of the chapel",
+[
+30.43,
+17.65,
+29.38
+],
+46
+],
+[
+"On the floor",
+[
+-11,
+0.5,
+6
+],
+-60
+],
+[
+"Behind the steps",
+[
+2.3,
+17.65,
+43.94
+],
+3
+]
+],
+"pieces": [
+{
+"id": "room",
+"type": "script",
+"file": "chapel_room.gd",
+"at": [
+0,
+0,
+0
+],
+"green": [
+-7,
+-5.6,
+14,
+13
+],
+"locked": true
+},
+{
+"id": "people",
+"type": "script",
+"file": "chapel_people.gd",
+"at": [
+0,
+0,
+0
+],
+"reads": 6,
+"looks": 3.5,
+"locked": true
+},
+{
+"id": "green",
+"type": "green",
+"at": [
+0.0,
+-1.3,
+0.9000000000000004
+],
+"size": [
+14,
+1.3,
+13
+],
+"cup": [
+-3.2,
+-2.4
+],
+"color": "4c7f3c",
+"locked": true
+}
+]
+}
