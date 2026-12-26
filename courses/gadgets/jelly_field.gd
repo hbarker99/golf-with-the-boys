@@ -8,6 +8,11 @@ extends Node3D
 ## reach, every how many seconds, where in that it starts], x and z of the push being how
 ## hard it blows that way. It rumbles for a moment first. `leaves` is the chance that this
 ## is a game where they all turn the same color, swim up and leave the field empty a while.
+##
+## With `table`, the id of the ship_deck.gd they are on, a ball can be hit hard here, as on
+## a real pinball table. A fast ball slips through the water, jellyfish fling it on faster
+## than it came, and the water above presses down like the glass, so that it stays in play.
+## From `until` on, a point of that road, the water slows fast balls down instead.
 
 const RUMBLE := 2.0
 const BLOW := 1.4
@@ -16,15 +21,32 @@ const TALL := 1.7
 const SHOVED := 4.5
 const BACK := 7.0
 const AWAY := 45.0
+## How much of the water's resistance a fast ball is spared, and from what speed.
+const SLIP := 0.6
+const FAST := Vector2(6.0, 14.0)
+## Past the end of the table: how much more the water resists, and from what speed.
+const THICK := 1.6
+const HURRY := Vector2(8.0, 16.0)
+## Off a jellyfish: how many times as fast as it left it, at least and at most how fast, and
+## how much of the way on down the field gets into where it goes.
+const FLING := 1.3
+const FLUNG := Vector2(19.0, 36.0)
+const ONWARD := 0.7
+## How high above the field the water starts to press down, and how hard at its start and at
+## its end, where flying on would carry a ball over everything that is left.
+const GLASS := 3.4
+const PRESS := Vector2(4.0, 11.0)
 
 
 class Jelly extends AnimatableBody3D:
 	var bell: Node3D
 	var paint: StandardMaterial3D
+	var struck := false
 	var _hit := 1.0
 
 	func bump() -> void:
 		_hit = 0.0
+		struck = true
 
 	func _physics_process(delta: float) -> void:
 		_hit = minf(1.0, _hit + delta * 1.8)
@@ -42,6 +64,8 @@ var _jellies: Array[Jelly] = []
 var _smoke: Array[CPUParticles3D] = []
 var _mouths: Array[StandardMaterial3D] = []
 var _leaves_at := INF
+var _road: Array = []
+var _until := 0
 
 
 func setup(piece: Piece) -> void:
@@ -54,6 +78,10 @@ func setup(piece: Piece) -> void:
 		_jellies.append(_make(float(line[5]), Color(line[7])))
 	for vent: Array in _vents:
 		_build_vent(vent)
+	var table: Piece = _course.pieces.get(str(piece.data.get("table", "")))
+	if table:
+		_road = table.data.get("road", [])
+		_until = mini(int(piece.number("until", 9999.0)), _road.size() - 2)
 	_move(0.0)
 
 
@@ -125,6 +153,8 @@ func _since(vent: Array, time: float) -> float:
 func _physics_process(_delta: float) -> void:
 	var time := _course.clock
 	_move(time)
+	if _road:
+		_play()
 	for i in _vents.size():
 		var vent: Array = _vents[i]
 		var since := _since(vent, time)
@@ -139,6 +169,73 @@ func _physics_process(_delta: float) -> void:
 			if share > 0.0 and not ball.held:
 				ball.unsettle()
 				ball.apply_central_force(Vector3(vent[3], 0, vent[4]) * share * ball.mass)
+
+
+## What makes it a pinball table.
+func _play() -> void:
+	var balls := get_tree().get_nodes_in_group("balls").filter(func(ball: Ball) -> bool: return not ball.held and not ball.settled)
+	for jelly in _jellies:
+		if jelly.struck:
+			jelly.struck = false
+			_fling(jelly, balls)
+	for ball: Ball in balls:
+		var i := _nearest(ball.global_position)
+		var foot := Vector3(_road[i][0], _road[i][1], _road[i][2])
+		var off := ball.global_position - foot
+		if i > _road.size() - 4 or absf(off.y) > 25.0 or Vector2(off.x, off.z).length() > 20.0:
+			continue
+		var speed := ball.linear_velocity
+		var push := Vector3(speed.x, 0, speed.z) * (Tuning.value("water_drag") * SLIP * smoothstep(FAST.x, FAST.y, speed.length()) if i < _until
+			else -THICK * smoothstep(HURRY.x, HURRY.y, speed.length()))
+		push += Vector3.DOWN * smoothstep(GLASS, GLASS + 1.5, off.y) * (lerpf(PRESS.x, PRESS.y, minf(1.0, float(i) / _until)) + maxf(0.0, speed.y) * 4.0)
+		ball.apply_central_force(push * ball.mass)
+
+
+func _fling(jelly: Jelly, balls: Array) -> void:
+	var hit: Ball = null
+	var near := INF
+	for ball: Ball in balls:
+		var far := Vector2(ball.global_position.x - jelly.global_position.x, ball.global_position.z - jelly.global_position.z).length()
+		if far < near:
+			near = far
+			hit = ball
+	if hit == null or near > 4.0:
+		return
+	var i := _nearest(hit.global_position)
+	if i >= _until:
+		return
+	var on := Vector3(_road[i + 1][0] - _road[i][0], 0, _road[i + 1][2] - _road[i][2]).normalized()
+	var away := Vector3(hit.linear_velocity.x, 0, hit.linear_velocity.z)
+	var way := away.normalized()
+	# Hardly ever back where you came from.
+	way = (way - on * minf(0.0, way.dot(on)) * 0.7 + on * ONWARD).normalized()
+	var out := hit.global_position - jelly.global_position
+	out.y = 0.0
+	out = out.normalized()
+	# Never back into the jellyfish it has just come off.
+	way = (way - out * minf(0.0, way.dot(out))).normalized()
+	hit.linear_velocity = way * clampf(away.length() * FLING, FLUNG.x, FLUNG.y) + Vector3.UP * minf(hit.linear_velocity.y, 1.5)
+	hit._last_velocity = hit.linear_velocity
+	hit.angular_velocity = Vector3.UP.cross(hit.linear_velocity) / Ball.RADIUS
+	hit._last_spin = hit.angular_velocity
+
+
+func _nearest(point: Vector3) -> int:
+	var best := 0
+	var near := INF
+	# Every fourth point first, and then the ones round the nearest of those.
+	for i in range(0, _road.size(), 4):
+		var far := point.distance_squared_to(Vector3(_road[i][0], _road[i][1], _road[i][2]))
+		if far < near:
+			near = far
+			best = i
+	var middle := best
+	for i in range(maxi(0, middle - 3), mini(_road.size(), middle + 4)):
+		var far := point.distance_squared_to(Vector3(_road[i][0], _road[i][1], _road[i][2]))
+		if far < near:
+			near = far
+			best = i
+	return best
 
 
 ## How much of a vent's blast gets to a place, from 0 to 1. It spreads out in front of it.
