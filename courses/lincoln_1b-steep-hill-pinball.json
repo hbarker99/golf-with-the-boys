@@ -1,6 +1,5 @@
 {
- "name": "Lincoln test: Steep Hill, pinball",
- "testing": true,
+ "name": "Lincoln 1: Steep Hill",
  "clubs": ["putter"],
  "area": [-32, -115, 75, 453],
  "lost_below": -62,

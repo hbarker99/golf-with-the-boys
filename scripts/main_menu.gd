@@ -39,6 +39,7 @@ const WORLDS := [
 	["planets", "Mini planets", ["mini-planets"]],
 	["office", "Office", ["office"]],
 	["water", "Underwater", ["underwater"]],
+	["lincoln", "Lincoln", ["lincoln_"]],
 	["other", "Everything else", [""]]]
 const ROWS := {"pattern": "Pattern", "trail": "Trail", "hat": "Hat", "sink": "When it goes in"}
 const DETAIL: Array[String] = ["Low", "Medium", "High"]
