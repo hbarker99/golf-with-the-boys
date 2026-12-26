@@ -1,8 +1,10 @@
 extends Node3D
 ## What makes Steep Hill feel lived in: smoke from the chimneys, little flags across the top of
 ## the street, pigeons that take off when a ball comes close, birds round the cathedral's
-## towers, and the sound of it all. Nothing here touches a ball. Places are under "life" in the
+## towers, and the sound of it all. Only the people touch a ball. Places are under "life" in the
 ## .ground file next to the course.
+## People stand about too, and they are solid. The stag do on the steep part doesn't end well if a
+## ball gets the one doing the carrying.
 
 const SOUNDS := "../sounds/"
 ## Birds that circle by themselves: the shader does all the moving.
@@ -51,6 +53,12 @@ var _bells: AudioStreamPlayer
 var _bells_in := 9.0
 var _wings: AudioStreamPlayer3D
 var _clock := 0.0
+## The two on the stag do: how long since they went over, and their friends.
+var _pair: Node3D
+var _friends: Node3D
+var _over := -1.0
+var _said := 0
+var _people: Array[Node3D] = []
 
 
 func setup(piece: Piece) -> void:
@@ -67,6 +75,7 @@ func setup(piece: Piece) -> void:
 	for i in life.cathedral.size():
 		_circle(_place(life.cathedral[i]), 16 if i == 0 else 9)
 	_flock(_course.gadget_folder.path_join("../models/" + str(piece.data.get("things", ""))).simplify_path(), life.pigeons)
+	_crowd(_course.gadget_folder.path_join("../models/" + str(piece.data.get("people", ""))).simplify_path(), life.get("people", []))
 	_bells = _player("lincoln-bells.ogg", -15.0, false)
 	_player("lincoln-street.ogg", -13.0, true)
 	var wings := _sound("lincoln-wings.ogg", false)
@@ -241,13 +250,97 @@ func _flock(path: String, places: Array) -> void:
 		_pigeons.append({"bird": bird, "body": body, "wings": wings, "home": bird.position, "seed": i * 1.37, "gone": -1.0, "way": Vector3.ZERO, "seen": 0.0})
 
 
+## Everyone in the street. Each is one mesh that carries its own colours.
+func _crowd(path: String, people: Array) -> void:
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	if people.is_empty() or not FileAccess.file_exists(path) or document.append_from_file(path, state) != OK:
+		return
+	var made := document.generate_scene(state)
+	var cloth := StandardMaterial3D.new()
+	cloth.vertex_color_use_as_albedo = true
+	cloth.roughness = 0.85
+	for i in people.size():
+		var who: Dictionary = people[i]
+		var model := made.find_child(who.kind, true, false) as MeshInstance3D
+		if model == null:
+			continue
+		var stood := StaticBody3D.new()
+		stood.position = _place(who.at)
+		stood.rotation.y = deg_to_rad(float(who.turn))
+		add_child(stood)
+		var shown := MeshInstance3D.new()
+		shown.mesh = model.mesh
+		shown.material_override = cloth
+		shown.scale = Vector3.ONE * _scale
+		stood.add_child(shown)
+		var size := model.mesh.get_aabb()
+		var wide := Vector3(maxf(0.36, size.size.x - 0.35), size.size.y, 0.36)
+		Build.collision(stood, Build.box_shape(wide * _scale), Vector3(size.get_center().x, size.size.y / 2.0, 0.0) * _scale)
+		match str(who.kind):
+			"stag_pair":
+				_pair = shown
+			"stag_friends":
+				_friends = shown
+			_:
+				_people.append(shown)
+	made.queue_free()
+
+
+## They go over sideways, and lie there for a while.
+func _stag(delta: float, balls: Array) -> void:
+	if _pair == null:
+		return
+	if _over < 0.0:
+		for ball: Node in balls:
+			var it := ball as Ball
+			if it and it.linear_velocity.length() > 2.0 and it.global_position.distance_to(_pair.global_position + Vector3.UP * 0.8) < 2.0:
+				_over = 0.0
+				_said = 0
+		return
+	_over += delta
+	var fall := clampf(_over / 0.75, 0.0, 1.0)
+	var back := smoothstep(13.0, 14.5, _over)
+	_pair.rotation.z = 1.42 * (fall * fall + 0.06 * sin(clampf(_over - 0.75, 0.0, 0.5) * TAU) * float(fall >= 1.0)) * (1.0 - back)
+	_pair.position.y = 0.28 * _scale * fall * (1.0 - back)
+	for line: Array in [[1.3, "I think that's my leg.", _pair, 1.5], [4.0, "Man up.", _friends, 3.3]]:
+		if _over > line[0] and _said < (1 if line[2] == _pair else 2):
+			_said += 1
+			if line[2]:
+				_say(line[2].get_parent(), line[1], line[3])
+	if _over > 15.0:
+		_over = -1.0
+		_pair.rotation.z = 0.0
+		_pair.position.y = 0.0
+
+
+func _say(who: Node3D, text: String, high: float) -> void:
+	var words := Label3D.new()
+	words.text = text
+	words.font_size = 64
+	words.outline_size = 18
+	words.pixel_size = 0.0075
+	words.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	words.position = Vector3(0, high, 0)
+	who.add_child(words)
+	var gone := words.create_tween()
+	gone.tween_interval(2.6)
+	gone.tween_property(words, "modulate:a", 0.0, 0.4)
+	gone.parallel().tween_property(words, "outline_modulate:a", 0.0, 0.4)
+	gone.tween_callback(words.queue_free)
+
+
 func _process(delta: float) -> void:
 	_clock += delta
+	for i in _people.size():
+		# Nobody stands quite still.
+		_people[i].rotation = Vector3(sin(_clock * 0.9 + i * 2.1) * 0.012, sin(_clock * 0.37 + i * 1.3) * 0.03, sin(_clock * 0.6 + i * 4.7) * 0.012)
 	_bells_in -= delta
 	if _bells and _bells_in < 0.0:
 		_bells_in = randf_range(150.0, 260.0)
 		_bells.play()
 	var balls := get_tree().get_nodes_in_group("balls")
+	_stag(delta, balls)
 	for each in _pigeons:
 		if each.gone < 0.0:
 			_peck(each, delta, balls)

@@ -131,7 +131,7 @@
 			],
 			"things": "lincoln-things.glb"
 		},
-		{"id": "life", "type": "script", "file": "lincoln_life.gd", "at": [0, 0, 0], "shapes": "lincoln_1-steep-hill.ground", "things": "lincoln-things.glb"},
+		{"id": "life", "type": "script", "file": "lincoln_life.gd", "people": "lincoln-people.glb", "at": [0, 0, 0], "shapes": "lincoln_1-steep-hill.ground", "things": "lincoln-things.glb"},
 		{
 			"id": "green",
 			"type": "green",
