@@ -136,6 +136,10 @@ gadgets should be ready for that:
    calls the second through `announce`.
 5. Never look at the camera, the controller or the window to decide anything.
 6. No more loose, rolling things than the hole needs.
+7. The clock can go back up to 0.35 s, when somebody on another device hits: their shot
+   counts as made when they saw it. So act on `due > last`, never on `due != last`. If that
+   isn't enough, `piece.course.rewound` is sent when it happens. For two steps after it, no
+   `AnimatableBody3D` can touch anything, and nothing goes back while a ball stands on one.
 
 ```gdscript
 var _course: Course

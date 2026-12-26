@@ -14,6 +14,8 @@ signal lost(ball: Ball, why: String)
 signal whoosh(at: Vector3)
 ## Something big moved, so the ball may need rescuing.
 signal shifted
+## The clock went back a moment.
+signal rewound
 
 var data := {}
 var pieces := {}
@@ -27,6 +29,9 @@ var calm := false
 ## its place from this, so that everyone sees it in the same place. It carries on when
 ## a piece is rebuilt.
 var clock := 0.0
+## The bodies that can't touch anything just now, with their layers and masks.
+var _ghosts := {}
+var _solid_in := 0
 
 var _gadgets := {}
 ## Gadget code outlives the course, so that the next hole doesn't have to read it all again,
@@ -46,6 +51,34 @@ func _ready() -> void:
 ## A parent goes before its children, so for every piece this is already the new time.
 func _physics_process(delta: float) -> void:
 	clock += delta
+	if _solid_in > 0:
+		_solid_in -= 1
+		if _solid_in == 0:
+			_back_to_solid()
+
+
+## Takes everything that runs on the clock back a moment, for a shot that somebody far away
+## made when that is what they saw.
+func rewind(seconds: float) -> void:
+	clock = maxf(0.0, clock - seconds)
+	# Something that jumps back counts as moving very fast, and would fire off whatever it is
+	# next to. So for the jump itself nothing that moves can touch anything.
+	for each: AnimatableBody3D in find_children("*", "AnimatableBody3D", true, false):
+		if not _ghosts.has(each) and each.collision_layer | each.collision_mask:
+			_ghosts[each] = [each.collision_layer, each.collision_mask]
+			each.collision_layer = 0
+			each.collision_mask = 0
+	_solid_in = 3
+	rewound.emit()
+
+
+func _back_to_solid() -> void:
+	for each: Variant in _ghosts:
+		# Unless it has made up its own mind since.
+		if is_instance_valid(each) and not each.collision_layer | each.collision_mask:
+			each.collision_layer = _ghosts[each][0]
+			each.collision_mask = _ghosts[each][1]
+	_ghosts.clear()
 
 
 ## Shows something that has just been decided, such as a pane breaking, by calling `what`

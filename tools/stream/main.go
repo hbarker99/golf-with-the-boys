@@ -41,16 +41,34 @@ func main() {
 	flag.StringVar(&p.target, "target", "", "the window's program, or the X display")
 	flag.StringVar(&p.encoder, "encoder", "h264_qsv,h264_nvenc,h264_amf,h264_mf,libx264", "ffmpeg's names for the encoders to try, in order")
 	flag.IntVar(&p.fps, "fps", 60, "")
-	tall := flag.Int("top", len(sizes)-1, "the best size to send, from 0 to 3")
+	tall := flag.Int("top", len(sizes)-1, "the best size to send, from 0 to 5")
 	near := flag.Bool("near", false, "only for this computer, for tests")
 	knock := flag.Bool("router", true, "ask the router to let the picture through while this runs")
 	round := flag.Bool("round", false, "send the picture through the tunnel when there is no straight way. Not allowed on Cloudflare's free one")
+	pass := flag.String("relay", "", "the file with the key for a relay, if it isn't relay.txt next to this program")
+	try := flag.Bool("try-relay", false, "only see whether the relay's key works, and say so in the log")
+	awful := flag.String("bad", "", "a bad line to try things on, with -near: see bad.go")
 	diary := flag.String("log", "", "a file to keep notes in")
 	flag.Parse()
 	if *diary != "" {
 		if file, err := os.Create(*diary); err == nil {
 			log.SetOutput(io.MultiWriter(file, os.Stderr))
 		}
+	}
+	if *try {
+		r, err := findRelay(*pass)
+		switch {
+		case err != nil:
+			log.Fatalf("relay: %v", err)
+		case r == nil:
+			log.Fatal("relay: there is no relay.txt")
+		case r.now() == nil:
+			os.Exit(1)
+		}
+		return
+	}
+	if err := endTogether(); err != nil {
+		log.Printf("ffmpeg may stay behind after a crash: %v", err)
 	}
 	// Not in the arguments, which other programs can read.
 	token := os.Getenv("GOLF_TOKEN")
@@ -108,8 +126,15 @@ func main() {
 	// Its own stream, or the browser holds the picture back to match the sound.
 	sound, err := webrtc.NewTrackLocalStaticRTP(soundKind(), "sound", "sound")
 	fail(err)
-	h, err := newHouse(strings.ToUpper(*code), ice, *near, way, to, sound)
+	h, err := newHouse(strings.ToUpper(*code), ice, *near, *awful, way, to, sound)
 	fail(err)
+	if !*near {
+		if h.relay, err = findRelay(*pass); err != nil {
+			log.Printf("relay: %v", err)
+		} else if h.relay != nil {
+			go h.relay.now()
+		}
+	}
 	h.film = newFilm(*rate)
 	h.round = *round
 

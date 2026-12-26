@@ -39,7 +39,8 @@ func _physics_process(_delta: float) -> void:
 	_ring.position.z = -0.8 - minf(part * 2.0, 1.0) * _reach
 	_ring.visible = part < 0.5
 	var now := int(floorf(_course.clock / _beat))
-	if now == _last:
+	# The clock can go back a moment, and that is no new beat.
+	if now <= _last:
 		return
 	_last = now
 	for ball: Ball in get_tree().get_nodes_in_group("balls"):

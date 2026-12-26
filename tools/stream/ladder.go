@@ -17,16 +17,24 @@ type size struct {
 	width, height, fps, kbit int
 }
 
-var sizes = []size{{960, 540, 30, 1200}, {1280, 720, 60, 3000}, {1600, 900, 60, 5500}, {1920, 1080, 60, 9000}}
+var sizes = []size{{640, 360, 30, 500}, {960, 540, 30, 1200}, {1280, 720, 30, 2000}, {1280, 720, 60, 3200}, {1600, 900, 60, 5500}, {1920, 1080, 60, 9000}}
 
 const (
-	first = 1 // where everybody starts, always being made
+	first    = 1 // where everybody starts, always being made
+	hdSixty  = 3 // the most that the game's own pictures are good for
+	forPhone = 4 // more than this can't be seen on a small screen
 
-	settle    = 2500 * time.Millisecond // after a change, what was still on its way has to clear
-	climbs    = 6 * time.Second         // how long all has to be well before trying a better one
+	settle    = 1500 * time.Millisecond // after a change, what was still on its way has to clear
+	climbs    = 3 * time.Second         // how long all has to be well before trying a better one
+	bigClimbs = 12 * time.Second        // and the same above 720p, where it is most often too much
 	mostClimb = 5 * time.Minute
 	tooLong   = 6 * time.Second // for a new size to show up
 	resting   = time.Minute     // for a size that didn't
+
+	// How long pictures wait somewhere on the way, on top of how long the way is. A phone's
+	// network doesn't lose what is too much for it. It keeps it, and everything gets later.
+	piling = 150 * time.Millisecond
+	clear  = 50 * time.Millisecond
 )
 
 type rung struct {
@@ -34,6 +42,29 @@ type rung struct {
 	feed *feed
 	// Didn't work, so not before this time.
 	until time.Time
+	// Last time it was started afresh for somebody.
+	started time.Time
+}
+
+// Every size comes from an ffmpeg with a clock of its own. The browser would take the
+// difference for a delay, and hold the picture back to match. So pictures carry the time at
+// which they got here instead, which is the same clock for all sizes.
+type wall struct {
+	began time.Time
+	from  uint32
+	now   uint32
+	any   bool
+}
+
+func (w *wall) stamp(packet *rtp.Packet) {
+	if !w.any || packet.Timestamp != w.from {
+		next := uint32(uint64(time.Since(w.began).Milliseconds()) * 90)
+		if w.any && int32(next-w.now) <= 0 {
+			next = w.now + 90
+		}
+		w.any, w.from, w.now = true, packet.Timestamp, next
+	}
+	packet.Timestamp = w.now
 }
 
 type ladder struct {
@@ -44,8 +75,11 @@ type ladder struct {
 
 func newLadder(h *house, p *picture, tall int) (*ladder, error) {
 	l := &ladder{house: h}
+	began := time.Now()
 	for i, each := range sizes {
+		own := &wall{began: began}
 		made, err := newFeed("picture "+string(rune('1'+i)), p.ffmpeg, 90000, func(port int) []string { return p.args(each, port) }, func(packet *rtp.Packet) {
+			own.stamp(packet)
 			for _, one := range h.watching() {
 				one.packet(i, packet)
 			}
@@ -122,15 +156,13 @@ func (l *ladder) steer(now time.Time) {
 
 func (l *ladder) judge(d *device, now time.Time) {
 	on, to := d.viewer.where()
-	if on < 0 {
-		return
-	}
 	if on != to {
-		if now.Sub(d.moved) > tooLong {
+		if now.Sub(d.moved) > tooLong && d.before != to {
 			// Nothing came. Stay with what works.
 			l.rungs[to].until = now.Add(resting)
-			d.viewer.move(on)
 			log.Printf("%s: no picture at %dx%d, so back", d.id, l.rungs[to].width, l.rungs[to].height)
+			d.moved = now
+			d.viewer.move(d.before, false)
 		}
 		return
 	}
@@ -140,28 +172,69 @@ func (l *ladder) judge(d *device, now time.Time) {
 		return
 	}
 	best := l.top()
+	if d.small {
+		best = min(best, forPhone)
+	}
+	wait := d.patience
+	if on >= hdSixty {
+		wait = max(wait, bigClimbs)
+	}
+	// Pictures that stop coming are the worst way of being late.
+	seen := d.lateAt
+	if seen.Before(d.calm) {
+		seen = d.calm
+	}
+	stuck := l.rungs[on].feed.steady() && now.Sub(seen) > 2500*time.Millisecond
 	next := on
 	switch {
 	case on > best:
 		next = best
-	case d.loss > 0.25:
+	case d.loss > 0.25 || d.late > 4*piling || stuck:
 		next = max(0, on-2)
-	case d.loss > 0.08 || slow:
+	case d.loss > 0.08 || d.late > piling || slow:
 		next = max(0, on-1)
-	case d.loss < 0.01 && on < best && now.Sub(d.moved) > d.patience && now.After(l.rungs[on+1].until):
+	case d.loss < 0.02 && d.late < clear && on < best && now.Sub(d.moved) > wait && now.After(l.rungs[on+1].until):
 		next = on + 1
 	}
 	if next == on {
+		if d.late > 2*piling || stuck {
+			// Nothing lighter to go to, but a pause still lets the pile clear.
+			log.Printf("%s: %d ms behind, so a pause", d.id, d.late.Milliseconds())
+			d.viewer.move(on, true)
+			l.fresh(on)
+			d.late, d.calm = 0, now.Add(settle)
+		}
 		return
 	}
 	if next < on && d.climbed && now.Sub(d.moved) < 40*time.Second {
 		// It was only just all right before that, so wait longer before trying again.
-		d.patience = min(d.patience*3, mostClimb)
+		d.patience = min(max(d.patience, climbs)*3, mostClimb)
 	}
-	log.Printf("%s: loses %.0f%%, to %dx%d at %d kbit", d.id, d.loss*100, l.rungs[next].width, l.rungs[next].height, l.rungs[next].kbit)
+	log.Printf("%s: loses %.0f%%, %d ms behind, to %dx%d at %d kbit", d.id, d.loss*100, d.late.Milliseconds(), l.rungs[next].width, l.rungs[next].height, l.rungs[next].kbit)
 	d.climbed = next > on
-	d.moved, d.loss, d.calm = now, 0, now.Add(settle)
-	d.viewer.move(next)
+	d.before = on
+	d.moved, d.loss, d.late, d.calm = now, 0, 0, now.Add(settle)
+	// On the way down nothing more of the big one goes out, so that the line clears.
+	d.viewer.move(next, next < on)
+	if next < on {
+		l.fresh(next)
+	}
+}
+
+// A new start gives a picture that stands on its own, at once. Only if nobody else is watching.
+func (l *ladder) fresh(which int) {
+	watched := 0
+	for _, each := range l.house.devices {
+		if each.viewer != nil {
+			if on, to := each.viewer.where(); on == which || to == which {
+				watched++
+			}
+		}
+	}
+	if watched <= 1 && time.Since(l.rungs[which].started) > 10*time.Second {
+		l.rungs[which].started = time.Now()
+		l.rungs[which].feed.restart()
+	}
 }
 
 // What one device gets to see. It changes size only where the new one has a picture that
@@ -169,19 +242,34 @@ func (l *ladder) judge(d *device, now time.Time) {
 type viewer struct {
 	track *webrtc.TrackLocalStaticRTP
 
-	lock    sync.Mutex
-	live    bool
-	on, to  int
-	seq     uint16
-	stamp   uint32
-	last    time.Time
-	seqGap  uint16
-	timeGap uint32
+	lock   sync.Mutex
+	live   bool
+	on, to int
+	seq    uint16
+	seqGap uint16
+
+	// What still has to go out, at a pace that doesn't flood the line.
+	queue []*rtp.Packet
+	more  chan struct{}
+	done  chan struct{}
+	// What went out lately, in case something gets lost.
+	kept   [512]*sent
+	repeat float64 // how many bytes may be sent again just now
+	since  time.Time
+	again  int
+	trip   time.Duration
+}
+
+type sent struct {
+	packet *rtp.Packet
+	at     time.Time
+	times  int
 }
 
 func newViewer(at int) (*viewer, error) {
 	track, err := webrtc.NewTrackLocalStaticRTP(videoKind(nil), "picture", "picture")
-	return &viewer{track: track, on: -1, to: at, seq: uint16(rand.Uint32()), stamp: rand.Uint32()}, err
+	return &viewer{track: track, on: -1, to: at, seq: uint16(rand.Uint32()), since: time.Now(),
+		trip: 100 * time.Millisecond, more: make(chan struct{}, 1), done: make(chan struct{})}, err
 }
 
 func (v *viewer) where() (on, to int) {
@@ -190,16 +278,38 @@ func (v *viewer) where() (on, to int) {
 	return v.on, v.to
 }
 
-func (v *viewer) move(to int) {
+// With a pause, nothing goes out until the new size has a picture that stands on its own.
+func (v *viewer) move(to int, pause bool) {
 	v.lock.Lock()
 	defer v.lock.Unlock()
 	v.to = to
+	if pause {
+		v.on = -1
+		// They were numbered, and what never went out mustn't look lost.
+		if len(v.queue) > 0 {
+			v.seq = v.queue[0].SequenceNumber - 1
+			v.queue = nil
+		}
+		v.kept = [512]*sent{}
+	}
 }
 
 func (v *viewer) begin() {
 	v.lock.Lock()
 	defer v.lock.Unlock()
-	v.live = true
+	if !v.live {
+		v.live = true
+		go v.run()
+	}
+}
+
+func (v *viewer) end() {
+	v.lock.Lock()
+	defer v.lock.Unlock()
+	if v.live {
+		v.live = false
+		close(v.done)
+	}
 }
 
 func (v *viewer) packet(from int, packet *rtp.Packet) {
@@ -212,20 +322,84 @@ func (v *viewer) packet(from int, packet *rtp.Packet) {
 		if from != v.to || !standsAlone(packet.Payload) {
 			return
 		}
-		away := uint32(0)
-		if v.on >= 0 {
-			away = uint32(time.Since(v.last).Seconds() * 90000)
-		}
 		v.on = from
 		v.seqGap = v.seq + 1 - packet.SequenceNumber
-		v.timeGap = v.stamp + away + 1 - packet.Timestamp
 	}
 	mine := *packet
+	mine.Payload = append([]byte(nil), packet.Payload...) // the next one goes in the same place
 	mine.SequenceNumber += v.seqGap
-	mine.Timestamp += v.timeGap
-	v.seq, v.stamp, v.last = mine.SequenceNumber, mine.Timestamp, time.Now()
-	// Devices that have gone are not a problem of this packet.
-	_ = v.track.WriteRTP(&mine)
+	v.seq = mine.SequenceNumber
+	v.queue = append(v.queue, &mine)
+	v.nudge()
+}
+
+func (v *viewer) nudge() {
+	select {
+	case v.more <- struct{}{}:
+	default:
+	}
+}
+
+// A whole picture arrives at once. Sent like that it would overflow whatever is narrow on the
+// way, so it goes out a little faster than it plays.
+func (v *viewer) run() {
+	free := time.Now()
+	for {
+		v.lock.Lock()
+		if len(v.queue) == 0 {
+			v.lock.Unlock()
+			select {
+			case <-v.more:
+				continue
+			case <-v.done:
+				return
+			}
+		}
+		next := v.queue[0]
+		v.queue = v.queue[1:]
+		v.kept[next.SequenceNumber%512] = &sent{packet: next, at: time.Now()}
+		rate := float64(sizes[max(v.on, 0)].kbit) * 1000 / 8 * 3
+		// If it can't keep up like this, then faster.
+		rate *= 1 + float64(len(v.queue))/100
+		v.lock.Unlock()
+		// Devices that have gone are not a problem of this packet.
+		_ = v.track.WriteRTP(next)
+		now := time.Now()
+		if free.Before(now.Add(-5 * time.Millisecond)) {
+			free = now.Add(-5 * time.Millisecond)
+		}
+		free = free.Add(time.Duration(float64(len(next.Payload)+40) / rate * float64(time.Second)))
+		if ahead := free.Sub(now); ahead > time.Millisecond {
+			select {
+			case <-time.After(ahead):
+			case <-v.done:
+				return
+			}
+		}
+	}
+}
+
+// The browser misses something. It asks again and again, faster than an answer can get there on
+// a slow line, and answering all of that would choke the line for good. So everything goes out
+// once more at most twice, not before the last one can have arrived, and not too much in all.
+func (v *viewer) missing(numbers []uint16) {
+	v.lock.Lock()
+	defer v.lock.Unlock()
+	now := time.Now()
+	most := float64(sizes[max(v.on, 0)].kbit) * 1000 / 8
+	v.repeat = min(most*0.25, v.repeat+now.Sub(v.since).Seconds()*most*0.2)
+	v.since = now
+	for _, number := range numbers {
+		it := v.kept[number%512]
+		if it == nil || it.packet.SequenceNumber != number || it.times >= 2 || now.Sub(it.at) < v.trip && it.times > 0 || v.repeat < 0 {
+			continue
+		}
+		it.times++
+		it.at = now
+		v.again++
+		v.repeat -= float64(len(it.packet.Payload) + 40)
+		_ = v.track.WriteRTP(it.packet)
+	}
 }
 
 // Whether a picture that needs no others starts here: the encoder puts its settings (kind 7)

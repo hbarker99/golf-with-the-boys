@@ -1,5 +1,5 @@
 // Turns whatever is plugged in, typed or touched on this device into one controller:
-// {b: buttons, a: [left x, left y, right x, right y, left trigger, right trigger]}.
+// {b: buttons, a: [left x, left y, right x, right y, left trigger, right trigger], y: aim, p: power}.
 "use strict";
 const Pads = (() => {
 	// The bits, in the order the game knows them.
@@ -9,7 +9,7 @@ const Pads = (() => {
 	const KEYS = { Space: "a", Enter: "a", ShiftLeft: "slow", ShiftRight: "slow", KeyT: "up", KeyG: "down", KeyQ: "left", KeyE: "right" };
 	const AXES = { KeyA: [0, -1], KeyD: [0, 1], ArrowLeft: [2, -1], ArrowRight: [2, 1], ArrowUp: [3, -1], ArrowDown: [3, 1], PageUp: [5, 1], PageDown: [4, 1] };
 	const down = new Set();
-	const touch = { a: false, x: [0, 0, 0], look: 0 };
+	const touch = { a: false, look: 0 };
 	let kind = "keys";
 	let on = false;
 
@@ -21,33 +21,30 @@ const Pads = (() => {
 		kind = "keys";
 	});
 	addEventListener("keyup", event => down.delete(event.code));
-	const drop = () => { down.clear(); touch.a = false; touch.x = [0, 0, 0]; touch.look = 0; };
+	const drop = () => { down.clear(); touch.a = false; touch.look = 0; };
 	addEventListener("blur", drop);
 	document.addEventListener("visibilitychange", drop);
 
-	// The further you pull from where you put your finger, the faster it goes.
-	function slide(box, axis) {
-		const knob = box.querySelector("i");
-		let finger = null, from = 0;
+	// Power on a touch screen: this device decides it, and shows it at once. Up is more, from
+	// where it was, so it doesn't jump to your finger.
+	let turned = 0, power = 0, changed = () => { };
+	const round = (value, by) => Math.round(value * by) / by;
+	function slide(box) {
+		let finger = null, last = 0;
 		box.addEventListener("pointerdown", event => {
 			finger = event.pointerId;
-			from = event.clientX;
+			last = event.clientY;
 			box.setPointerCapture(finger);
 			kind = "touch";
 		});
-		const move = event => {
+		box.addEventListener("pointermove", event => {
 			if (event.pointerId !== finger) return;
-			const most = Math.min(110, box.clientWidth / 2 - 20);
-			const at = Math.max(-1, Math.min(1, (event.clientX - from) / most));
-			touch.x[axis] = at;
-			knob.style.transform = `translateX(${at * most}px)`;
-		};
-		box.addEventListener("pointermove", move);
+			power = Math.max(0, Math.min(1, power + (last - event.clientY) / (box.clientHeight * 0.8)));
+			last = event.clientY;
+			changed();
+		});
 		for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(end, event => {
-			if (event.pointerId !== finger) return;
-			finger = null;
-			touch.x[axis] = 0;
-			knob.style.transform = "";
+			if (event.pointerId === finger) finger = null;
 		});
 	}
 
@@ -56,24 +53,36 @@ const Pads = (() => {
 		for (const end of ["pointerup", "pointercancel"]) box.addEventListener(end, () => touch.a = false);
 	}
 
-	// Swiping the picture turns the view, like dragging it, for as long as you hold.
+	// One finger on the picture aims: slowly for the last bit, faster for turning round. Two
+	// fingers look about, for as long as you hold them away from where they started.
 	function look(box) {
-		let finger = null, x = 0, y = 0;
+		const fingers = new Map();
+		let start = null;
+		const middle = () => { const all = [...fingers.values()]; return { x: all.reduce((sum, each) => sum + each.x, 0) / all.length, y: all.reduce((sum, each) => sum + each.y, 0) / all.length }; };
 		box.addEventListener("pointerdown", event => {
 			if (event.pointerType === "mouse") return;
-			finger = event.pointerId;
-			x = event.clientX;
-			y = event.clientY;
-			box.setPointerCapture(finger);
+			fingers.set(event.pointerId, { x: event.clientX, y: event.clientY, at: event.timeStamp });
+			box.setPointerCapture(event.pointerId);
+			start = middle();
 			kind = "touch";
 		});
 		box.addEventListener("pointermove", event => {
-			if (event.pointerId !== finger) return;
-			const across = event.clientX - x, up = y - event.clientY;
-			touch.look = (across > 25 ? 1 << BIT.left : across < -25 ? 1 << BIT.right : 0) | (up > 25 ? 1 << BIT.down : up < -25 ? 1 << BIT.up : 0);
+			const was = fingers.get(event.pointerId);
+			if (!was) return;
+			const across = event.clientX - was.x, speed = Math.abs(across) / Math.max(4, event.timeStamp - was.at);
+			fingers.set(event.pointerId, { x: event.clientX, y: event.clientY, at: event.timeStamp });
+			if (fingers.size === 1) {
+				turned += across * Math.min(0.3, 0.05 + speed * 0.12);
+				changed();
+				return;
+			}
+			const now = middle(), right = now.x - start.x, up = start.y - now.y;
+			touch.look = (right > 25 ? 1 << BIT.left : right < -25 ? 1 << BIT.right : 0) | (up > 25 ? 1 << BIT.down : up < -25 ? 1 << BIT.up : 0);
 		});
 		for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(end, event => {
-			if (event.pointerId === finger) { finger = null; touch.look = 0; }
+			if (!fingers.delete(event.pointerId)) return;
+			touch.look = 0;
+			if (fingers.size) start = middle();
 		});
 	}
 
@@ -96,10 +105,9 @@ const Pads = (() => {
 		}
 		if (touch.a) bits |= 1;
 		bits |= touch.look;
-		push(0, touch.x[0]);
-		push(2, touch.x[2]);
-		return { b: bits, a: axes.map(each => Math.round(each * 1000) / 1000) };
+		// Degrees to the right in all, and the power. The game looks at what changed.
+		return { b: bits, a: axes.map(each => round(each, 1000)), y: round(turned, 100), p: round(power, 1000) };
 	}
 
-	return { read, slide, button, look, drop, kind: () => kind, set on(value) { on = value; if (!value) drop(); } };
+	return { read, fresh() { power = 0; changed(); }, aim: () => ({ turned, power }), onchange(what) { changed = what; }, slide, button, look, drop, kind: () => kind, set on(value) { on = value; if (!value) drop(); } };
 })();

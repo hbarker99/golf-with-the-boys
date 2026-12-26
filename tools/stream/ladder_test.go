@@ -19,72 +19,121 @@ func TestStandsAlone(t *testing.T) {
 }
 
 func TestSwitchIsSeamless(t *testing.T) {
-	v, err := newViewer(first)
+	v, err := newViewer(1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	v.begin()
-	send := func(from int, number uint16, stamp uint32, kind byte) (uint16, uint32) {
-		v.packet(from, &rtp.Packet{Header: rtp.Header{SequenceNumber: number, Timestamp: stamp}, Payload: []byte{kind, 0}})
-		return v.seq, v.stamp
+	v.live = true // without anything going out
+	send := func(from int, number uint16, kind byte) uint16 {
+		v.packet(from, &rtp.Packet{Header: rtp.Header{SequenceNumber: number}, Payload: []byte{kind, 0}})
+		return v.seq
 	}
-	send(first, 50, 1000, 0x41)
+	send(1, 50, 0x41)
 	if on, _ := v.where(); on != -1 {
 		t.Fatal("began in the middle")
 	}
-	seq, stamp := send(first, 65535, 1000, 0x67)
-	v.move(3)
+	seq := send(1, 65535, 0x67)
+	v.move(3, false)
 	// The new one isn't ready yet, so the old one goes on.
-	send(3, 9, 7, 0x41)
-	if now, _ := send(first, 0, 2500, 0x41); now != seq+1 {
+	send(3, 9, 0x41)
+	if now := send(1, 0, 0x41); now != seq+1 {
 		t.Errorf("a gap of %d", now-seq)
 	}
-	seq, stamp = v.seq, v.stamp
-	now, later := send(3, 10, 99, 0x67)
-	if on, _ := v.where(); on != 3 || now != seq+1 || later-stamp > 9000 || later == stamp {
-		t.Errorf("on %d, %d after %d, %d after %d", on, now, seq, later, stamp)
+	if now := send(3, 10, 0x67); now != seq+2 {
+		t.Errorf("%d after %d", now, seq+1)
 	}
-	if again, _ := send(first, 1, 4000, 0x67); again != now {
+	if send(1, 1, 0x67) != seq+2 {
 		t.Error("the old one still gets through")
+	}
+	// What never went out leaves no gap.
+	v.queue = v.queue[2:]
+	v.move(1, true)
+	if send(3, 11, 0x67) != seq+1 {
+		t.Error("the paused one still gets through")
+	}
+	if now := send(1, 2, 0x67); now != seq+2 {
+		t.Errorf("a gap of %d after a pause", now-seq-1)
+	}
+}
+
+func TestOneClock(t *testing.T) {
+	began := time.Now().Add(-time.Second)
+	one, other := &wall{began: began}, &wall{began: began}
+	a, b, c := &rtp.Packet{Header: rtp.Header{Timestamp: 5}}, &rtp.Packet{Header: rtp.Header{Timestamp: 5}}, &rtp.Packet{Header: rtp.Header{Timestamp: 4000000}}
+	one.stamp(a)
+	one.stamp(b)
+	other.stamp(c)
+	if a.Timestamp != b.Timestamp || c.Timestamp-a.Timestamp > 900 || a.Timestamp < 89000 {
+		t.Errorf("%d %d %d", a.Timestamp, b.Timestamp, c.Timestamp)
 	}
 }
 
 func TestJudge(t *testing.T) {
 	now := time.Now()
-	l := &ladder{house: &house{}, top: func() int { return 3 }}
+	h := &house{devices: map[string]*device{}}
+	l := &ladder{house: h, top: func() int { return 5 }}
 	for _, each := range sizes {
-		l.rungs = append(l.rungs, &rung{size: each})
+		l.rungs = append(l.rungs, &rung{size: each, feed: &feed{}})
 	}
-	v, _ := newViewer(2)
-	v.on = 2
-	d := &device{viewer: v, heard: now, moved: now.Add(-10 * time.Second), patience: climbs, climbed: true, loss: 0.1}
-	step := func(want int) {
+	v, _ := newViewer(3)
+	v.on = 3
+	d := &device{viewer: v, small: true, heard: now, moved: now.Add(-20 * time.Second), patience: climbs, climbed: true, loss: 0.1}
+	h.devices["a"] = d
+	step := func(want int, paused bool) {
 		t.Helper()
 		l.judge(d, now)
-		_, to := v.where()
-		if to != want {
-			t.Errorf("to %d, not %d", to, want)
+		on, to := v.where()
+		if to != want || paused != (on == -1) {
+			t.Errorf("on %d to %d, not %d", on, to, want)
 		}
 		v.on = to
 		now = now.Add(settle + time.Second)
 		d.heard = now
 	}
-	step(1) // loses too much
+	step(2, true) // loses too much
 	if d.patience != 3*climbs {
 		t.Errorf("patience %v", d.patience)
 	}
-	step(1) // not again already
+	step(2, false) // not again already
 	now = now.Add(3 * climbs)
 	d.heard = now
-	step(2)
-	d.loss = 0.5
-	step(0) // far too much
-	d.loss = 0.5
-	step(0)
+	step(3, false)
+	d.late = 200 * time.Millisecond
+	step(2, true) // piling up, with nothing lost
+	d.late = 80 * time.Millisecond
+	now = now.Add(time.Minute)
+	d.heard = now
+	step(2, false) // not bad, but no reason to ask for more
+	d.late = 3 * time.Second
+	step(0, true)
+	d.late = 3 * time.Second
+	step(0, true) // nothing lighter, so only a pause
+	// A phone never gets the biggest.
+	v.on, v.to, d.patience, d.moved = forPhone, forPhone, climbs, now.Add(-time.Hour)
+	step(forPhone, false)
 	// A size that never shows up.
-	v.on, v.to, d.moved, d.loss = 1, 2, now.Add(-tooLong*2), 0
+	v.on, v.to, d.before, d.moved, d.loss = -1, 3, 2, now.Add(-tooLong*2), 0
 	l.judge(d, now)
-	if _, to := v.where(); to != 1 || !l.rungs[2].until.After(now) {
+	if _, to := v.where(); to != 2 || !l.rungs[3].until.After(now) {
 		t.Error("still waiting for it")
+	}
+}
+
+func TestMissing(t *testing.T) {
+	v, _ := newViewer(0)
+	v.on, v.repeat = 0, 1e5
+	v.kept[7] = &sent{packet: &rtp.Packet{Header: rtp.Header{SequenceNumber: 7}, Payload: make([]byte, 1000)}, at: time.Now().Add(-time.Second)}
+	for range 10 {
+		v.missing([]uint16{7, 8, 519})
+	}
+	if v.again != 1 {
+		t.Errorf("sent %d times at once", v.again)
+	}
+	for range 5 {
+		v.kept[7].at = time.Now().Add(-time.Second)
+		v.missing([]uint16{7})
+	}
+	if v.again != 2 {
+		t.Errorf("sent %d times in all", v.again)
 	}
 }

@@ -73,9 +73,9 @@ func (p *picture) args(z size, port int) []string {
 	}
 	rate := fmt.Sprintf("%dk", z.kbit)
 	// Without localaddr ffmpeg listens on the whole network, and Windows asks about that.
-	return append(args, "-bf", "0", "-b:v", rate, "-maxrate", rate, "-bufsize", fmt.Sprintf("%dk", z.kbit/4),
+	return append(args, "-bf", "0", "-b:v", rate, "-maxrate", rate, "-bufsize", fmt.Sprintf("%dk", z.kbit/8),
 		// Somebody who joins, or whose picture broke, waits for one of these.
-		"-g", fmt.Sprint(z.fps),
+		"-g", fmt.Sprint(z.fps*2),
 		"-bsf:v", "dump_extra=freq=keyframe",
 		"-f", "rtp", fmt.Sprintf("rtp://127.0.0.1:%d?pkt_size=1200&localaddr=127.0.0.1", port))
 }
@@ -106,7 +106,7 @@ func (p *picture) most() int {
 	p.lock.Lock()
 	defer p.lock.Unlock()
 	if p.source == "game" || p.source == "window" && strings.HasPrefix(p.encoder, "libx264") {
-		return first
+		return hdSixty
 	}
 	return len(sizes) - 1
 }

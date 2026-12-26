@@ -57,7 +57,7 @@ func _physics_process(_delta: float) -> void:
 	var ringing := fmod(since, RING + REST) < RING
 	_handset.rotation.z = sin(since * 70.0) * 0.07 if ringing else 0.0
 	_handset.rotation.y = sin(since * 53.0) * 0.05 if ringing else 0.0
-	if beat != _beat:
+	if beat > _beat:
 		_beat = beat
 		_sound.play()
 		for body in get_tree().get_nodes_in_group("balls"):

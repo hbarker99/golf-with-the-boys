@@ -44,6 +44,10 @@ type device struct {
 	viewer *viewer
 	// For choosing its size of picture: see ladder.go.
 	slow     bool
+	small    bool
+	before   int
+	late     time.Duration // how much longer than needed the pictures take to get there
+	lateAt   time.Time
 	climbed  bool
 	moved    time.Time
 	calm     time.Time
@@ -58,6 +62,7 @@ type house struct {
 	tracks []webrtc.TrackLocal
 	door   *door
 	film   *film
+	relay  *relay
 	// Whether the picture may go through the tunnel. Cloudflare's free one doesn't allow it.
 	round bool
 
@@ -68,7 +73,7 @@ type house struct {
 	wrong map[string][]time.Time
 }
 
-func newHouse(code string, ice []webrtc.ICEServer, near bool, way *door, game *link, tracks ...webrtc.TrackLocal) (*house, error) {
+func newHouse(code string, ice []webrtc.ICEServer, near bool, awful string, way *door, game *link, tracks ...webrtc.TrackLocal) (*house, error) {
 	media := &webrtc.MediaEngine{}
 	feedback := []webrtc.RTCPFeedback{{Type: "nack"}, {Type: "nack", Parameter: "pli"}}
 	if err := media.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: videoKind(feedback), PayloadType: 102}, webrtc.RTPCodecTypeVideo); err != nil {
@@ -78,10 +83,7 @@ func newHouse(code string, ice []webrtc.ICEServer, near bool, way *door, game *l
 		return nil, err
 	}
 	extras := &interceptor.Registry{}
-	// Lost packets are asked for again, and everyone says how much gets lost.
-	if err := webrtc.ConfigureNack(media, extras); err != nil {
-		return nil, err
-	}
+	// Everyone says how much gets lost. What is asked for again is up to viewer.missing.
 	if err := webrtc.ConfigureRTCPReports(extras); err != nil {
 		return nil, err
 	}
@@ -91,6 +93,13 @@ func newHouse(code string, ice []webrtc.ICEServer, near bool, way *door, game *l
 		how.SetIPFilter(net.IP.IsLoopback)
 		how.SetICEMulticastDNSMode(webrtcice.MulticastDNSModeDisabled)
 		how.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
+	}
+	if near && awful != "" {
+		line, err := newBadLine(awful)
+		if err != nil {
+			return nil, err
+		}
+		how.SetICEUDPMux(line.mux())
 	}
 	if way != nil {
 		how.SetICEUDPMux(way.mux)
@@ -147,6 +156,7 @@ type hello struct {
 	ID      string          `json:"id"`
 	Title   string          `json:"title"`
 	Players json.RawMessage `json:"players"`
+	Small   bool            `json:"small"`
 }
 
 func (h *house) serve(w http.ResponseWriter, r *http.Request) {
@@ -176,7 +186,7 @@ func (h *house) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := []rune(first.Title)
-	made := &device{id: first.ID, pass: rand.Text(), title: string(title[:min(len(title), 24)]), socket: socket, out: make(chan any, 64), gone: make(chan struct{}), heard: time.Now(), patience: climbs}
+	made := &device{id: first.ID, pass: rand.Text(), title: string(title[:min(len(title), 24)]), socket: socket, out: make(chan any, 64), gone: make(chan struct{}), heard: time.Now(), patience: climbs, small: first.Small}
 	h.lock.Lock()
 	old := h.devices[made.id]
 	if old == nil && len(h.devices) >= mostDevices {
@@ -215,6 +225,9 @@ func (h *house) serve(w http.ResponseWriter, r *http.Request) {
 		_ = made.peer.Close()
 	}
 	h.lock.Lock()
+	if made.viewer != nil {
+		made.viewer.end()
+	}
 	still := h.devices[made.id] == made
 	if still {
 		delete(h.devices, made.id)
@@ -315,14 +328,19 @@ func (h *house) listen(d *device) {
 			// Numbers only, so that nobody can write whatever they like in the log.
 			var numbers struct{ Fps, Late, Decode, Lost, Freezes, Trip, Width float64 }
 			if json.Unmarshal(body, &numbers) == nil {
-				log.Printf("%s: %.0f pictures a second, %.0f wide, held back %.0f ms, %.1f ms to unpack, %.0f lost, %.0f freezes, %.0f ms there and back",
-					d.id, numbers.Fps, numbers.Width, numbers.Late, numbers.Decode, numbers.Lost, numbers.Freezes, numbers.Trip)
+				log.Printf("%s: %.0f pictures a second, %.0f wide, %d sent again, held back %.0f ms, %.1f ms to unpack, %.0f lost, %.0f freezes, %.0f ms there and back",
+					d.id, numbers.Fps, numbers.Width, h.repeats(d), numbers.Late, numbers.Decode, numbers.Lost, numbers.Freezes, numbers.Trip)
 				if numbers.Trip > 500 || numbers.Late > 400 {
 					// Piling up somewhere, even if nothing gets lost.
 					h.lock.Lock()
 					d.slow = true
 					h.lock.Unlock()
 				}
+			}
+		case "lan":
+			var said struct{ State string }
+			if json.Unmarshal(body, &said) == nil && (said.State == "granted" || said.State == "prompt" || said.State == "denied") {
+				log.Printf("%s: its browser's permission for the local network: %s", d.id, said.State)
 			}
 		case "ping":
 			d.say(json.RawMessage(body))
@@ -332,13 +350,50 @@ func (h *house) listen(d *device) {
 	}
 }
 
+// What was tried when a picture never got through: whether our knocks got an answer, and
+// whether theirs got here. Nothing at all points to a network that blocks this.
+func tellWhy(id string, peer *webrtc.PeerConnection) {
+	kinds := map[string]string{}
+	stats := peer.GetStats()
+	for _, each := range stats {
+		if one, ok := each.(webrtc.ICECandidateStats); ok {
+			kinds[one.ID] = one.CandidateType.String()
+		}
+	}
+	tried := 0
+	for _, each := range stats {
+		if pair, ok := each.(webrtc.ICECandidatePairStats); ok {
+			tried++
+			log.Printf("%s: no way from %s to %s: knocked %d times, %d answers, and they knocked %d times", id,
+				kinds[pair.LocalCandidateID], kinds[pair.RemoteCandidateID], pair.RequestsSent, pair.ResponsesReceived, pair.RequestsReceived)
+		}
+	}
+	if tried == 0 {
+		log.Printf("%s: they never said where they can be reached", id)
+	}
+}
+
+// Never the address itself.
+func sortOf(address string) string {
+	ip := net.ParseIP(address)
+	switch {
+	case strings.HasSuffix(address, ".local"):
+		return " (hidden)"
+	case ip == nil:
+		return " (odd)"
+	case inside(ip):
+		return " (private)"
+	}
+	return " (public)"
+}
+
 // Which sort of way in it is, without writing down anybody's address.
 func wayOf(candidate string) string {
 	words := strings.Fields(candidate)
 	if len(words) < 8 {
 		return "nothing"
 	}
-	kind := map[string]string{"host": "its own network", "srflx": "its router", "relay": "a relay"}[words[7]]
+	kind := map[string]string{"host": "its own network" + sortOf(words[4]), "srflx": "its router", "relay": "a relay"}[words[7]]
 	if strings.Contains(words[4], ":") {
 		kind += " (IPv6)"
 	}
@@ -355,7 +410,11 @@ func (h *house) call(d *device) error {
 		_ = d.peer.Close()
 	}
 	d.early = nil
-	peer, err := h.api.NewPeerConnection(webrtc.Configuration{ICEServers: h.ice})
+	ice := h.ice
+	if h.relay != nil {
+		ice = append(ice[:len(ice):len(ice)], h.relay.now()...)
+	}
+	peer, err := h.api.NewPeerConnection(webrtc.Configuration{ICEServers: ice})
 	if err != nil {
 		return err
 	}
@@ -367,6 +426,9 @@ func (h *house) call(d *device) error {
 		return err
 	}
 	h.lock.Lock()
+	if d.viewer != nil {
+		d.viewer.end()
+	}
 	d.viewer = nil // until the new one is through
 	h.lock.Unlock()
 	for _, track := range append([]webrtc.TrackLocal{view.track}, h.tracks...) {
@@ -374,7 +436,7 @@ func (h *house) call(d *device) error {
 		if err != nil {
 			return err
 		}
-		go h.reports(d, sender, track.Kind() == webrtc.RTPCodecTypeVideo)
+		go h.reports(d, view, sender, track.Kind() == webrtc.RTPCodecTypeVideo)
 	}
 	pads, err := peer.CreateDataChannel("pads", nil)
 	if err != nil {
@@ -390,7 +452,9 @@ func (h *house) call(d *device) error {
 		if json.Unmarshal(message.Data, &said) != nil {
 			return
 		}
-		if said.T == "ping" {
+		if said.T == "late" {
+			h.isLate(d, message.Data)
+		} else if said.T == "ping" {
 			_ = pads.SendText(string(message.Data))
 		} else if said.T == "pad" {
 			h.pad(d, message.Data)
@@ -412,11 +476,14 @@ func (h *house) call(d *device) error {
 	})
 	peer.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
 		log.Printf("%s: %s", d.id, state)
+		if state == webrtc.PeerConnectionStateFailed {
+			tellWhy(d.id, peer)
+		}
 		if state == webrtc.PeerConnectionStateConnected {
 			h.lock.Lock()
 			if d.peer == peer {
 				now := time.Now()
-				d.viewer, d.climbed, d.slow, d.loss, d.moved, d.calm = view, false, false, 0, now, now.Add(settle)
+				d.viewer, d.before, d.climbed, d.slow, d.loss, d.late, d.moved, d.calm = view, first, false, false, 0, 0, now, now.Add(settle)
 				view.begin()
 			}
 			h.lock.Unlock()
@@ -431,7 +498,7 @@ func (h *house) call(d *device) error {
 		return err
 	}
 	servers := []map[string]any{}
-	for _, each := range h.ice {
+	for _, each := range ice {
 		servers = append(servers, map[string]any{"urls": each.URLs, "username": each.Username, "credential": each.Credential})
 	}
 	d.say(map[string]any{"t": "offer", "sdp": offer.SDP, "ice": servers})
@@ -441,13 +508,39 @@ func (h *house) call(d *device) error {
 	return nil
 }
 
-func (h *house) reports(d *device, sender *webrtc.RTPSender, video bool) {
+// How much longer the pictures take to get there than they need to. Smooth ones say so four
+// times a second.
+func (h *house) isLate(d *device, body []byte) {
+	var said struct{ Q, Trip float64 }
+	if json.Unmarshal(body, &said) != nil {
+		return
+	}
+	h.lock.Lock()
+	defer h.lock.Unlock()
+	now := time.Now()
+	d.lateAt = now
+	if now.After(d.calm) {
+		d.late = d.late/2 + time.Duration(max(0, min(said.Q, 10000))*float64(time.Millisecond))/2
+	}
+	if d.viewer != nil && said.Trip > 0 {
+		d.viewer.lock.Lock()
+		d.viewer.trip = time.Duration(min(said.Trip, 2000)+20) * time.Millisecond
+		d.viewer.lock.Unlock()
+	}
+}
+
+func (h *house) reports(d *device, view *viewer, sender *webrtc.RTPSender, video bool) {
 	for {
 		packets, _, err := sender.ReadRTCP()
 		if err != nil {
 			return
 		}
 		for _, packet := range packets {
+			if lost, ok := packet.(*rtcp.TransportLayerNack); ok && video {
+				for _, each := range lost.Nacks {
+					view.missing(each.PacketList())
+				}
+			}
 			if report, ok := packet.(*rtcp.ReceiverReport); ok && video {
 				for _, each := range report.Reports {
 					h.lock.Lock()
@@ -460,6 +553,20 @@ func (h *house) reports(d *device, sender *webrtc.RTPSender, video bool) {
 			}
 		}
 	}
+}
+
+// How many packets went out again since the last time somebody asked.
+func (h *house) repeats(d *device) int {
+	h.lock.Lock()
+	defer h.lock.Unlock()
+	if d.viewer == nil {
+		return 0
+	}
+	d.viewer.lock.Lock()
+	defer d.viewer.lock.Unlock()
+	was := d.viewer.again
+	d.viewer.again = 0
+	return was
 }
 
 func (h *house) watching() []*viewer {
