@@ -31,36 +31,36 @@
 {
 "path": [
 [
--98.446,
-42.8,
--156.97
+-116.598,
+21.3,
+-153.724
 ],
 [
--138.1,
-54.8,
--219.74
+-147.732,
+22.8,
+-183.638
 ],
 [
--214.666,
-48.8,
--267.094
+-202.697,
+21.8,
+-212.486
 ]
 ],
 "look": [
 [
--199.45,
-12.8,
--174.61
+-195.394,
+15.8,
+-181.506
 ],
 [
--214.155,
-12.8,
--189.06
+-222.268,
+15.8,
+-194.992
 ],
 [
--250.156,
-12.8,
--206.754
+-284.636,
+16.8,
+-227.034
 ]
 ],
 "seconds": 7
@@ -68,31 +68,31 @@
 {
 "path": [
 [
--296.552,
-21.8,
--236.363
+-292.039,
+20.8,
+-230.228
 ],
 [
--254.719,
+-255.226,
 18.8,
--198.996
+-198.134
 ],
 [
--209.084,
+-213.039,
 17.8,
--177.956
+-179.122
 ]
 ],
 "look": [
 [
--253.705,
-12.8,
--200.72
+-224.296,
+15.8,
+-191.544
 ],
 [
--212.126,
-13.8,
--172.784
+-203.506,
+15.8,
+-167.714
 ],
 [
 -191.032,
@@ -100,7 +100,7 @@
 -153.416
 ]
 ],
-"seconds": 5
+"seconds": 6
 }
 ],
 "spots": [
@@ -163,7 +163,7 @@
 {
 "id": "lawn",
 "type": "ground",
-"file": "lincoln_2-castle-yard.ground",
+"file": "lincoln_3-castle-yard.ground",
 "at": [
 -471.48,
 0,
@@ -190,7 +190,7 @@
 59.537,
 0
 ],
-"lawn": "lincoln_2-castle-yard.ground",
+"lawn": "lincoln_3-castle-yard.ground",
 "locked": true,
 "blocks": [
 {
@@ -351,7 +351,8 @@
 "from": 3.44,
 "to": 30.88,
 "color": "a88e5c",
-"solid": false
+"solid": false,
+"model": "castle-yard-castle_walls.glb"
 },
 {
 "outline": [
@@ -475,7 +476,8 @@
 "from": 5.84,
 "to": 28.16,
 "color": "b59f70",
-"solid": false
+"solid": false,
+"model": "castle-yard-castle_walls.glb"
 },
 {
 "outline": [
@@ -575,7 +577,8 @@
 "from": 10.48,
 "to": 43.52,
 "color": "a88e5c",
-"solid": false
+"solid": false,
+"model": "castle-yard-castle_walls.glb"
 },
 {
 "outline": [
@@ -723,7 +726,8 @@
 "from": 4.72,
 "to": 29.28,
 "color": "b59f70",
-"solid": false
+"solid": false,
+"model": "castle-yard-castle_walls.glb"
 },
 {
 "outline": [
@@ -883,7 +887,8 @@
 "from": 5.68,
 "to": 28.16,
 "color": "a88e5c",
-"solid": true
+"solid": true,
+"model": "castle-yard-east_gate.glb"
 },
 {
 "outline": [
@@ -1007,7 +1012,8 @@
 "from": 5.84,
 "to": 28.16,
 "color": "b59f70",
-"solid": true
+"solid": true,
+"model": "castle-yard-east_gate.glb"
 },
 {
 "outline": [
@@ -1107,7 +1113,8 @@
 "from": 16.56,
 "to": 47.84,
 "color": "a88e5c",
-"solid": false
+"solid": false,
+"model": "castle-yard-castle_walls.glb"
 },
 {
 "outline": [
@@ -1263,7 +1270,8 @@
 "from": 10.48,
 "to": 35.68,
 "color": "b59f70",
-"solid": false
+"solid": false,
+"model": "castle-yard-castle_walls.glb"
 },
 {
 "outline": [
@@ -1351,7 +1359,8 @@
 "from": -1.2,
 "to": 23.68,
 "color": "a88e5c",
-"solid": false
+"solid": false,
+"model": "castle-yard-castle_walls.glb"
 },
 {
 "outline": [
@@ -1383,7 +1392,8 @@
 "from": 18.96,
 "to": 48.8,
 "color": "b59f70",
-"solid": false
+"solid": false,
+"model": "castle-yard-observatory_tower.glb"
 },
 {
 "outline": [
@@ -1579,7 +1589,8 @@
 "from": 6.8,
 "to": 32.0,
 "color": "7d3f30",
-"solid": true
+"solid": true,
+"model": "castle-yard-prison.glb"
 },
 {
 "outline": [
@@ -2175,7 +2186,8 @@
 "from": 7.800000000000001,
 "to": 27.8,
 "color": "a88e5c",
-"solid": true
+"solid": true,
+"model": "castle-yard-court_house.glb"
 },
 {
 "outline": [
@@ -2199,7 +2211,8 @@
 "from": 7.800000000000001,
 "to": 30.3,
 "color": "b59f70",
-"solid": true
+"solid": true,
+"model": "castle-yard-court_house.glb"
 },
 {
 "outline": [
@@ -2223,7 +2236,8 @@
 "from": 20.0,
 "to": 22.3,
 "color": "b59f70",
-"solid": false
+"solid": false,
+"model": "castle-yard-court_house.glb"
 },
 {
 "outline": [
@@ -2247,7 +2261,8 @@
 "from": 22.3,
 "to": 27.4,
 "color": "577a35",
-"solid": false
+"solid": false,
+"model": "castle-yard-court_house.glb"
 },
 {
 "outline": [
@@ -2271,7 +2286,8 @@
 "from": 20.0,
 "to": 22.3,
 "color": "b59f70",
-"solid": false
+"solid": false,
+"model": "castle-yard-court_house.glb"
 },
 {
 "outline": [
@@ -2295,7 +2311,8 @@
 "from": 22.3,
 "to": 27.4,
 "color": "577a35",
-"solid": false
+"solid": false,
+"model": "castle-yard-court_house.glb"
 },
 {
 "outline": [
@@ -2319,7 +2336,8 @@
 "from": 13.8,
 "to": 25.8,
 "color": "577a35",
-"solid": false
+"solid": false,
+"model": "castle-yard-court_house.glb"
 },
 {
 "outline": [
@@ -2343,7 +2361,8 @@
 "from": 13.8,
 "to": 25.8,
 "color": "577a35",
-"solid": false
+"solid": false,
+"model": "castle-yard-court_house.glb"
 },
 {
 "outline": [
@@ -2367,7 +2386,8 @@
 "from": 11.8,
 "to": 17.4,
 "color": "4a3527",
-"solid": false
+"solid": false,
+"model": "castle-yard-court_house.glb"
 },
 {
 "outline": [
@@ -2391,7 +2411,8 @@
 "from": 10.8,
 "to": 19.8,
 "color": "b59f70",
-"solid": true
+"solid": true,
+"model": "castle-yard-prison.glb"
 },
 {
 "outline": [
@@ -2415,7 +2436,8 @@
 "from": 11.8,
 "to": 18.4,
 "color": "2b2622",
-"solid": false
+"solid": false,
+"model": "castle-yard-prison.glb"
 },
 {
 "outline": [
@@ -2439,357 +2461,750 @@
 "from": 9.8,
 "to": 22.8,
 "color": "4a3527",
-"solid": true
+"solid": true,
+"model": "castle-yard-east_gate.glb"
 },
 {
 "outline": [
 [
-79.26,
-273.18
+2.5,
+-206.62
 ],
 [
-177.33,
-481.67
+2.86,
+-206.5
 ],
 [
-217.87,
-462.6
+3.09,
+-206.19
 ],
 [
-119.8,
-254.11
+3.09,
+-205.81
+],
+[
+2.86,
+-205.5
+],
+[
+2.5,
+-205.38
+],
+[
+2.14,
+-205.5
+],
+[
+1.91,
+-205.81
+],
+[
+1.91,
+-206.19
+],
+[
+2.14,
+-206.5
 ]
 ],
-"from": 7.2,
-"to": 55.2,
-"color": "a88e5c",
-"solid": false
-},
-{
-"outline": [
-[
-57.97,
-265.51
-],
-[
-62.05,
-274.19
-],
-[
-131.55,
-241.5
-],
-[
-127.46,
-232.82
-]
-],
-"from": 7.2,
-"to": 48.8,
+"from": 11.200000000000001,
+"to": 20.8,
 "color": "b59f70",
-"solid": false
+"solid": true,
+"model": "castle-yard-court_house.glb"
 },
 {
 "outline": [
 [
-92.61,
-372.99
+7.1,
+-206.62
 ],
 [
-104.87,
-399.05
+7.46,
+-206.5
 ],
 [
-200.43,
-354.1
+7.69,
+-206.19
 ],
 [
-188.17,
-328.04
+7.69,
+-205.81
+],
+[
+7.46,
+-205.5
+],
+[
+7.1,
+-205.38
+],
+[
+6.74,
+-205.5
+],
+[
+6.51,
+-205.81
+],
+[
+6.51,
+-206.19
+],
+[
+6.74,
+-206.5
 ]
 ],
-"from": 7.2,
-"to": 55.2,
-"color": "a88e5c",
-"solid": false
-},
-{
-"outline": [
-[
-76.49,
-269.17
-],
-[
-83.3,
-283.65
-],
-[
-97.78,
-276.84
-],
-[
-90.97,
-262.36
-]
-],
-"from": 7.2,
-"to": 100.0,
+"from": 11.200000000000001,
+"to": 20.8,
 "color": "b59f70",
-"solid": false
+"solid": true,
+"model": "castle-yard-court_house.glb"
 },
 {
 "outline": [
 [
-104.0,
-256.23
+11.7,
+-206.62
 ],
 [
-110.81,
-270.71
+12.06,
+-206.5
 ],
 [
-125.29,
-263.9
+12.29,
+-206.19
 ],
 [
-118.48,
-249.42
+12.29,
+-205.81
+],
+[
+12.06,
+-205.5
+],
+[
+11.7,
+-205.38
+],
+[
+11.34,
+-205.5
+],
+[
+11.11,
+-205.81
+],
+[
+11.11,
+-206.19
+],
+[
+11.34,
+-206.5
 ]
 ],
-"from": 7.2,
-"to": 100.0,
+"from": 11.200000000000001,
+"to": 20.8,
 "color": "b59f70",
-"solid": false
+"solid": true,
+"model": "castle-yard-court_house.glb"
 },
 {
 "outline": [
 [
-129.49,
-357.41
+16.3,
+-206.62
 ],
 [
-140.38,
-380.58
+16.66,
+-206.5
 ],
 [
-163.55,
-369.68
+16.89,
+-206.19
 ],
 [
-152.65,
-346.51
+16.89,
+-205.81
+],
+[
+16.66,
+-205.5
+],
+[
+16.3,
+-205.38
+],
+[
+15.94,
+-205.5
+],
+[
+15.71,
+-205.81
+],
+[
+15.71,
+-206.19
+],
+[
+15.94,
+-206.5
 ]
 ],
-"from": 7.2,
-"to": 130.4,
+"from": 11.200000000000001,
+"to": 20.8,
 "color": "b59f70",
-"solid": false
+"solid": true,
+"model": "castle-yard-court_house.glb"
+},
+{
+"outline": [
+[
+20.9,
+-206.62
+],
+[
+21.26,
+-206.5
+],
+[
+21.49,
+-206.19
+],
+[
+21.49,
+-205.81
+],
+[
+21.26,
+-205.5
+],
+[
+20.9,
+-205.38
+],
+[
+20.54,
+-205.5
+],
+[
+20.31,
+-205.81
+],
+[
+20.31,
+-206.19
+],
+[
+20.54,
+-206.5
+]
+],
+"from": 11.200000000000001,
+"to": 20.8,
+"color": "b59f70",
+"solid": true,
+"model": "castle-yard-court_house.glb"
+},
+{
+"outline": [
+[
+25.5,
+-206.62
+],
+[
+25.86,
+-206.5
+],
+[
+26.09,
+-206.19
+],
+[
+26.09,
+-205.81
+],
+[
+25.86,
+-205.5
+],
+[
+25.5,
+-205.38
+],
+[
+25.14,
+-205.5
+],
+[
+24.91,
+-205.81
+],
+[
+24.91,
+-206.19
+],
+[
+25.14,
+-206.5
+]
+],
+"from": 11.200000000000001,
+"to": 20.8,
+"color": "b59f70",
+"solid": true,
+"model": "castle-yard-court_house.glb"
+},
+{
+"outline": [
+[
+30.1,
+-206.62
+],
+[
+30.46,
+-206.5
+],
+[
+30.69,
+-206.19
+],
+[
+30.69,
+-205.81
+],
+[
+30.46,
+-205.5
+],
+[
+30.1,
+-205.38
+],
+[
+29.74,
+-205.5
+],
+[
+29.51,
+-205.81
+],
+[
+29.51,
+-206.19
+],
+[
+29.74,
+-206.5
+]
+],
+"from": 11.200000000000001,
+"to": 20.8,
+"color": "b59f70",
+"solid": true,
+"model": "castle-yard-court_house.glb"
+},
+{
+"outline": [
+[
+34.7,
+-206.62
+],
+[
+35.06,
+-206.5
+],
+[
+35.29,
+-206.19
+],
+[
+35.29,
+-205.81
+],
+[
+35.06,
+-205.5
+],
+[
+34.7,
+-205.38
+],
+[
+34.34,
+-205.5
+],
+[
+34.11,
+-205.81
+],
+[
+34.11,
+-206.19
+],
+[
+34.34,
+-206.5
+]
+],
+"from": 11.200000000000001,
+"to": 20.8,
+"color": "b59f70",
+"solid": true,
+"model": "castle-yard-court_house.glb"
+},
+{
+"outline": [
+[
+-18.5,
+-206.62
+],
+[
+-18.14,
+-206.5
+],
+[
+-17.91,
+-206.19
+],
+[
+-17.91,
+-205.81
+],
+[
+-18.14,
+-205.5
+],
+[
+-18.5,
+-205.38
+],
+[
+-18.86,
+-205.5
+],
+[
+-19.09,
+-205.81
+],
+[
+-19.09,
+-206.19
+],
+[
+-18.86,
+-206.5
+]
+],
+"from": 11.200000000000001,
+"to": 20.8,
+"color": "b59f70",
+"solid": true,
+"model": "castle-yard-court_house.glb"
+},
+{
+"outline": [
+[
+-23.1,
+-206.62
+],
+[
+-22.74,
+-206.5
+],
+[
+-22.51,
+-206.19
+],
+[
+-22.51,
+-205.81
+],
+[
+-22.74,
+-205.5
+],
+[
+-23.1,
+-205.38
+],
+[
+-23.46,
+-205.5
+],
+[
+-23.69,
+-205.81
+],
+[
+-23.69,
+-206.19
+],
+[
+-23.46,
+-206.5
+]
+],
+"from": 11.200000000000001,
+"to": 20.8,
+"color": "b59f70",
+"solid": true,
+"model": "castle-yard-court_house.glb"
+},
+{
+"outline": [
+[
+-27.7,
+-206.62
+],
+[
+-27.34,
+-206.5
+],
+[
+-27.11,
+-206.19
+],
+[
+-27.11,
+-205.81
+],
+[
+-27.34,
+-205.5
+],
+[
+-27.7,
+-205.38
+],
+[
+-28.06,
+-205.5
+],
+[
+-28.29,
+-205.81
+],
+[
+-28.29,
+-206.19
+],
+[
+-28.06,
+-206.5
+]
+],
+"from": 11.200000000000001,
+"to": 20.8,
+"color": "b59f70",
+"solid": true,
+"model": "castle-yard-court_house.glb"
+},
+{
+"outline": [
+[
+-15.0,
+-206.0
+],
+[
+-14.12,
+-205.71
+],
+[
+-13.57,
+-204.96
+],
+[
+-13.57,
+-204.04
+],
+[
+-14.12,
+-203.29
+],
+[
+-15.0,
+-203.0
+],
+[
+-15.88,
+-203.29
+],
+[
+-16.43,
+-204.04
+],
+[
+-16.43,
+-204.96
+],
+[
+-15.88,
+-205.71
+]
+],
+"from": 12.8,
+"to": 36.8,
+"color": "b59f70",
+"solid": false,
+"model": "castle-yard-court_house.glb"
+},
+{
+"outline": [
+[
+-1.0,
+-206.0
+],
+[
+-0.12,
+-205.71
+],
+[
+0.43,
+-204.96
+],
+[
+0.43,
+-204.04
+],
+[
+-0.12,
+-203.29
+],
+[
+-1.0,
+-203.0
+],
+[
+-1.88,
+-203.29
+],
+[
+-2.43,
+-204.04
+],
+[
+-2.43,
+-204.96
+],
+[
+-1.88,
+-205.71
+]
+],
+"from": 12.8,
+"to": 36.8,
+"color": "b59f70",
+"solid": false,
+"model": "castle-yard-court_house.glb"
+},
+{
+"outline": [
+[
+35.0,
+-209.5
+],
+[
+35.88,
+-209.21
+],
+[
+36.43,
+-208.46
+],
+[
+36.43,
+-207.54
+],
+[
+35.88,
+-206.79
+],
+[
+35.0,
+-206.5
+],
+[
+34.12,
+-206.79
+],
+[
+33.57,
+-207.54
+],
+[
+33.57,
+-208.46
+],
+[
+34.12,
+-209.21
+]
+],
+"from": 12.8,
+"to": 32.8,
+"color": "b59f70",
+"solid": false,
+"model": "castle-yard-court_house.glb"
+},
+{
+"outline": [
+[
+-51.0,
+-209.5
+],
+[
+-50.12,
+-209.21
+],
+[
+-49.57,
+-208.46
+],
+[
+-49.57,
+-207.54
+],
+[
+-50.12,
+-206.79
+],
+[
+-51.0,
+-206.5
+],
+[
+-51.88,
+-206.79
+],
+[
+-52.43,
+-207.54
+],
+[
+-52.43,
+-208.46
+],
+[
+-51.88,
+-209.21
+]
+],
+"from": 12.8,
+"to": 32.8,
+"color": "b59f70",
+"solid": false,
+"model": "castle-yard-court_house.glb"
 }
 ]
 },
 {
-"id": "arch-1",
-"type": "cylinder",
-"at": [
--293.105,
-16.0,
--244.197
-],
-"radius": 0.62,
-"height": 9.6,
-"color": "b59f70",
-"locked": true
-},
-{
-"id": "arch-2",
-"type": "cylinder",
-"at": [
--290.772,
-16.0,
--248.162
-],
-"radius": 0.62,
-"height": 9.6,
-"color": "b59f70",
-"locked": true
-},
-{
-"id": "arch-3",
-"type": "cylinder",
-"at": [
--288.44,
-16.0,
--252.127
-],
-"radius": 0.62,
-"height": 9.6,
-"color": "b59f70",
-"locked": true
-},
-{
-"id": "arch-4",
-"type": "cylinder",
-"at": [
--286.108,
-16.0,
--256.093
-],
-"radius": 0.62,
-"height": 9.6,
-"color": "b59f70",
-"locked": true
-},
-{
-"id": "arch-5",
-"type": "cylinder",
-"at": [
--283.776,
-16.0,
--260.058
-],
-"radius": 0.62,
-"height": 9.6,
-"color": "b59f70",
-"locked": true
-},
-{
-"id": "arch-6",
-"type": "cylinder",
-"at": [
--281.444,
-16.0,
--264.023
-],
-"radius": 0.62,
-"height": 9.6,
-"color": "b59f70",
-"locked": true
-},
-{
-"id": "arch-7",
-"type": "cylinder",
-"at": [
--279.111,
-16.0,
--267.988
-],
-"radius": 0.62,
-"height": 9.6,
-"color": "b59f70",
-"locked": true
-},
-{
-"id": "arch-8",
-"type": "cylinder",
-"at": [
--276.779,
-16.0,
--271.953
-],
-"radius": 0.62,
-"height": 9.6,
-"color": "b59f70",
-"locked": true
-},
-{
-"id": "arch-9",
-"type": "cylinder",
-"at": [
--303.752,
-16.0,
--226.095
-],
-"radius": 0.62,
-"height": 9.6,
-"color": "b59f70",
-"locked": true
-},
-{
-"id": "arch-10",
-"type": "cylinder",
-"at": [
--306.084,
-16.0,
--222.13
-],
-"radius": 0.62,
-"height": 9.6,
-"color": "b59f70",
-"locked": true
-},
-{
-"id": "arch-11",
-"type": "cylinder",
-"at": [
--308.416,
-16.0,
--218.165
-],
-"radius": 0.62,
-"height": 9.6,
-"color": "b59f70",
-"locked": true
-},
-{
-"id": "turret-1",
-"type": "cylinder",
-"at": [
--300.684,
-24.8,
--228.352
-],
-"radius": 1.5,
-"height": 24,
-"color": "b59f70",
-"scenery": true,
-"locked": true
-},
-{
-"id": "turret-2",
-"type": "cylinder",
-"at": [
--293.586,
-24.8,
--240.42
-],
-"radius": 1.5,
-"height": 24,
-"color": "b59f70",
-"scenery": true,
-"locked": true
-},
-{
-"id": "turret-3",
-"type": "cylinder",
-"at": [
--278.351,
-22.8,
--273.226
-],
-"radius": 1.5,
-"height": 20,
-"color": "b59f70",
-"scenery": true,
-"locked": true
-},
-{
-"id": "turret-4",
-"type": "cylinder",
-"at": [
--321.953,
-22.8,
--199.094
-],
-"radius": 1.5,
-"height": 20,
-"color": "b59f70",
-"scenery": true,
-"locked": true
-},
-{
-"id": "drive",
+"id": "lawn-look",
 "type": "script",
-"file": "yard_drive.gd",
+"file": "yard_lawn.gd",
 "at": [
 -116.8,
 0,
@@ -2800,53 +3215,60 @@
 59.537,
 0
 ],
-"lawn": "lincoln_2-castle-yard.ground",
+"lawn": "lincoln_3-castle-yard.ground",
 "locked": true,
-"width": 8,
-"path": [
+"drive": [
 [
 -6,
-12
+16,
+-5,
+-14,
+4
 ],
 [
 -5,
--14
+-14,
+3.4,
+-26,
+4
 ],
 [
 3.4,
--26
+-26,
+3.4,
+-204,
+4
 ],
 [
-3.4,
--36
+-26,
+-196,
+24,
+-196,
+5
+],
+[
+-24,
+-196,
+-24,
+-160,
+2.4
 ]
-]
-},
-{
-"id": "drive-court",
-"type": "script",
-"file": "yard_drive.gd",
-"at": [
--116.8,
-0,
--137.6
 ],
-"turn": [
-0,
-59.537,
-0
-],
-"lawn": "lincoln_2-castle-yard.ground",
-"locked": true,
-"width": 8,
-"path": [
+"rounds": [
 [
 3.4,
--120
+-26,
+5.5
 ],
 [
 3.4,
--204
+-192,
+13
+],
+[
+-32,
+-73,
+5
 ]
 ]
 },
@@ -2864,7 +3286,7 @@
 59.537,
 0
 ],
-"lawn": "lincoln_2-castle-yard.ground",
+"lawn": "lincoln_3-castle-yard.ground",
 "locked": true,
 "over": [
 1,
@@ -2888,7 +3310,7 @@
 59.537,
 0
 ],
-"lawn": "lincoln_2-castle-yard.ground",
+"lawn": "lincoln_3-castle-yard.ground",
 "locked": true,
 "path": [
 [
@@ -2927,7 +3349,7 @@
 59.537,
 0
 ],
-"lawn": "lincoln_2-castle-yard.ground",
+"lawn": "lincoln_3-castle-yard.ground",
 "locked": true,
 "path": [
 [
@@ -2954,7 +3376,7 @@
 59.537,
 0
 ],
-"lawn": "lincoln_2-castle-yard.ground",
+"lawn": "lincoln_3-castle-yard.ground",
 "locked": true,
 "path": [
 [
@@ -2981,7 +3403,7 @@
 59.537,
 0
 ],
-"lawn": "lincoln_2-castle-yard.ground",
+"lawn": "lincoln_3-castle-yard.ground",
 "locked": true,
 "audience": true,
 "gap": 1.45,
@@ -3001,30 +3423,6 @@
 ]
 },
 {
-"id": "sign-archery",
-"type": "label",
-"at": [
--269.323,
-16.71,
--225.453
-],
-"text": "Archery",
-"font": 88,
-"locked": true
-},
-{
-"id": "sign-joust",
-"type": "label",
-"at": [
--145.195,
-17.88,
--152.445
-],
-"text": "Jousting today",
-"font": 88,
-"locked": true
-},
-{
 "id": "joust",
 "type": "script",
 "file": "yard_joust.gd",
@@ -3038,12 +3436,12 @@
 59.537,
 0
 ],
-"lawn": "lincoln_2-castle-yard.ground",
+"lawn": "lincoln_3-castle-yard.ground",
 "locked": true,
 "barrier": 12,
 "side": 5.6,
 "charge": 5,
-"rest": 4,
+"rest": 5.5,
 "aims": [
 [
 4,
@@ -3071,7 +3469,7 @@
 59.537,
 0
 ],
-"lawn": "lincoln_2-castle-yard.ground",
+"lawn": "lincoln_3-castle-yard.ground",
 "locked": true,
 "gap": 1.5,
 "faces": 90,
@@ -3109,67 +3507,99 @@
 "locked": true
 },
 {
-"id": "bales-1",
-"type": "box",
+"id": "props",
+"type": "script",
+"file": "yard_props.gd",
 "at": [
--226.478,
-13.09,
--215.451
+-116.8,
+0,
+-137.6
 ],
 "turn": [
 0,
 59.537,
 0
 ],
-"size": [
-4.6,
-2.6,
-1.6
-],
-"color": "d9b65a",
-"locked": true
-},
-{
-"id": "bales-2",
-"type": "box",
-"at": [
--239.306,
-12.927,
--221.256
-],
-"turn": [
-0,
-94.537,
+"lawn": "lincoln_3-castle-yard.ground",
+"locked": true,
+"bales": [
+[
+11.5,
+-134,
 0
 ],
-"size": [
-4.6,
-2.6,
-1.6
+[
+10,
+-148,
+35
 ],
-"color": "d9b65a",
-"locked": true
-},
-{
-"id": "bales-3",
-"type": "box",
-"at": [
--249.751,
-12.68,
--229.14
+[
+11.5,
+-161,
+-30
+]
 ],
-"turn": [
-0,
-29.537,
+"people": [
+[
+"archer_1",
+-32,
+-180,
+8
+],
+[
+"archer_2",
+-32.6,
+-186,
+3
+],
+[
+"archer_3",
+-32,
+-192,
+-6
+],
+[
+"target",
+-31.5,
+-112,
+180
+],
+[
+"target",
+-31.5,
+-117,
+176
+],
+[
+"target",
+-31.5,
+-122,
+184
+]
+],
+"signs": [
+[
+"Archery",
+-1.6,
+-176,
 0
 ],
-"size": [
-4.6,
-2.6,
-1.6
+[
+"Jousting today",
+-1.6,
+-32,
+0
+]
 ],
-"color": "d9b65a",
-"locked": true
+"gates": [
+[
+-6,
+11,
+13,
+9,
+0
+]
+]
 },
 {
 "id": "arrows",
@@ -3185,7 +3615,7 @@
 59.537,
 0
 ],
-"lawn": "lincoln_2-castle-yard.ground",
+"lawn": "lincoln_3-castle-yard.ground",
 "locked": true,
 "over": [
 -26,
@@ -3203,92 +3633,6 @@
 "most": 60,
 "start": 8,
 "snaps": 7
-},
-{
-"id": "archers",
-"type": "script",
-"file": "yard_people.gd",
-"at": [
--116.8,
-0,
--137.6
-],
-"turn": [
-0,
-59.537,
-0
-],
-"lawn": "lincoln_2-castle-yard.ground",
-"locked": true,
-"gap": 2.2,
-"faces": -20,
-"path": [
-[
--32,
--180
-],
-[
--32,
--192
-]
-]
-},
-{
-"id": "target-1",
-"type": "cylinder",
-"at": [
--229.315,
-16.228,
--167.231
-],
-"turn": [
-90,
-59.537,
-0
-],
-"radius": 1.2,
-"height": 0.3,
-"color": "c22f2f",
-"scenery": true,
-"locked": true
-},
-{
-"id": "target-2",
-"type": "cylinder",
-"at": [
--233.625,
-16.003,
--169.766
-],
-"turn": [
-90,
-59.537,
-0
-],
-"radius": 1.2,
-"height": 0.3,
-"color": "2c56a5",
-"scenery": true,
-"locked": true
-},
-{
-"id": "target-3",
-"type": "cylinder",
-"at": [
--237.934,
-15.825,
--172.301
-],
-"turn": [
-90,
-59.537,
-0
-],
-"radius": 1.2,
-"height": 0.3,
-"color": "e8b93a",
-"scenery": true,
-"locked": true
 },
 {
 "id": "dummy",
@@ -3347,7 +3691,7 @@
 59.537,
 0
 ],
-"lawn": "lincoln_2-castle-yard.ground",
+"lawn": "lincoln_3-castle-yard.ground",
 "locked": true,
 "why": "Into the crowd. One stroke penalty.",
 "inside": [
@@ -3406,320 +3750,104 @@
 ]
 },
 {
-"id": "tree-1-trunk",
-"type": "cylinder",
+"id": "castle",
+"type": "script",
+"file": "yard_castle.gd",
+"at": [
+0,
+0,
+0
+],
+"locked": true,
+"buildings": [
+"castle-yard-east_gate.glb",
+"castle-yard-court_house.glb",
+"castle-yard-prison.glb",
+"castle-yard-castle_walls.glb",
+"castle-yard-observatory_tower.glb"
+],
+"trees": [
+{
 "at": [
 -227.21,
-18.8,
+12.72,
 -257.611
 ],
-"radius": 1,
-"height": 13.680000000000001,
-"color": "5a4632",
-"scenery": true,
-"locked": true
+"tall": 30.4,
+"wide": 12.8,
+"kind": "chestnut"
 },
 {
-"id": "tree-1-1",
-"type": "sphere",
-"at": [
--227.21,
-31.568,
--257.611
-],
-"radius": 9.6,
-"color": "4c6b34",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-1-2",
-"type": "sphere",
-"at": [
--230.78,
-27.92,
--264.166
-],
-"radius": 7.2,
-"color": "4c6b34",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-1-3",
-"type": "sphere",
-"at": [
--219.422,
-28.528,
--258.228
-],
-"radius": 7.2,
-"color": "4c6b34",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-1-4",
-"type": "sphere",
-"at": [
--231.883,
-27.312,
--252.192
-],
-"radius": 7.2,
-"color": "4c6b34",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-1-5",
-"type": "sphere",
-"at": [
--227.21,
-38.864,
--257.611
-],
-"radius": 6.72,
-"color": "4c6b34",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-2-trunk",
-"type": "cylinder",
 "at": [
 -248.012,
-18.613,
+12.853,
 -268.812
 ],
-"radius": 1,
-"height": 12.96,
-"color": "5a4632",
-"scenery": true,
-"locked": true
+"tall": 28.8,
+"wide": 12.8,
+"kind": "copper"
 },
 {
-"id": "tree-2-1",
-"type": "sphere",
-"at": [
--248.012,
-30.709,
--268.812
-],
-"radius": 9.6,
-"color": "6b4a4a",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-2-2",
-"type": "sphere",
-"at": [
--251.582,
-27.253,
--275.367
-],
-"radius": 7.2,
-"color": "6b4a4a",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-2-3",
-"type": "sphere",
-"at": [
--240.224,
-27.829,
--269.429
-],
-"radius": 7.2,
-"color": "6b4a4a",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-2-4",
-"type": "sphere",
-"at": [
--252.685,
-26.677,
--263.393
-],
-"radius": 7.2,
-"color": "6b4a4a",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-2-5",
-"type": "sphere",
-"at": [
--248.012,
-37.621,
--268.812
-],
-"radius": 6.72,
-"color": "6b4a4a",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-3-trunk",
-"type": "cylinder",
 "at": [
 -209.609,
-19.982,
+14.862,
 -267.212
 ],
-"radius": 1,
-"height": 11.520000000000001,
-"color": "5a4632",
-"scenery": true,
-"locked": true
+"tall": 25.6,
+"wide": 9.6,
+"kind": "green"
 },
 {
-"id": "tree-3-1",
-"type": "sphere",
-"at": [
--209.609,
-30.734,
--267.212
-],
-"radius": 7.2,
-"color": "4c6b34",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-3-2",
-"type": "sphere",
-"at": [
--212.286,
-27.662,
--272.128
-],
-"radius": 5.4,
-"color": "4c6b34",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-3-3",
-"type": "sphere",
-"at": [
--203.768,
-28.174,
--267.675
-],
-"radius": 5.4,
-"color": "4c6b34",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-3-4",
-"type": "sphere",
-"at": [
--213.113,
-27.15,
--263.147
-],
-"radius": 5.4,
-"color": "4c6b34",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-3-5",
-"type": "sphere",
-"at": [
--209.609,
-36.878,
--267.212
-],
-"radius": 5.04,
-"color": "4c6b34",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-4-trunk",
-"type": "cylinder",
 "at": [
 -153.603,
-20.96,
+18.08,
 -249.61
 ],
-"radius": 1,
-"height": 6.48,
-"color": "5a4632",
-"scenery": true,
-"locked": true
+"tall": 14.4,
+"wide": 6.4,
+"kind": "yew"
 },
 {
-"id": "tree-4-1",
-"type": "sphere",
 "at": [
--153.603,
-27.008,
--249.61
+-164.804,
+17.493,
+-254.411
 ],
-"radius": 4.8,
-"color": "4c6b34",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-4-2",
-"type": "sphere",
-"at": [
--155.388,
-25.28,
--252.888
+"tall": 12.8,
+"wide": 5.6,
+"kind": "yew"
+}
 ],
-"radius": 3.6,
-"color": "4c6b34",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-4-3",
-"type": "sphere",
-"at": [
--149.709,
-25.568,
--249.919
+"flags": [
+[
+-94.86,
+39.04,
+-124.64,
+2.4,
+1
 ],
-"radius": 3.6,
-"color": "4c6b34",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-4-4",
-"type": "sphere",
-"at": [
--155.94,
-24.992,
--246.901
+[
+-143.55,
+57.92,
+-68.67,
+2.7,
+2
+]
 ],
-"radius": 3.6,
-"color": "4c6b34",
-"scenery": true,
-"locked": true
-},
-{
-"id": "tree-4-5",
-"type": "sphere",
-"at": [
--153.603,
-30.464,
--249.61
+"birds": [
+[
+270,
+109,
+-80,
+16
 ],
-"radius": 3.36,
-"color": "4c6b34",
-"scenery": true,
-"locked": true
+[
+102,
+80,
+-80,
+9
+]
+]
 }
 ]
 }

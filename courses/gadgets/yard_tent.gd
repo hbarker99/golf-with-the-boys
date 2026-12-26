@@ -25,10 +25,11 @@ func setup(piece: Piece) -> void:
 	Build.collision(body, Build.box_shape(Vector3(_size.x, _size.y, _size.z - 2.0)), Vector3(0, half.y, -1.0))
 	for way: float in [-1.0, 1.0]:
 		Build.collision(body, Build.box_shape(Vector3(side, _size.y, 2.0)), Vector3(way * (half.x - side / 2.0), half.y, half.z - 1.0))
+	var models: GDScript = _course.gadget("yard_models.gd")
 	_cloth = Node3D.new()
 	add_child(_cloth)
 	var outline := PackedVector2Array([Vector2(-half.x, 0), Vector2(half.x, 0), Vector2(half.x, _size.y * 0.45), Vector2(0, _size.y), Vector2(-half.x, _size.y * 0.45)])
-	Build.mesh(_cloth, Build.slab(outline, _size.z).mesh, Vector3.ZERO, Build.material(Color("f4efe2")))
+	Build.mesh(_cloth, Build.slab(outline, _size.z).mesh, Vector3.ZERO, models.look(models.CANVAS))
 	var dark := Build.material(Color("2b2622"))
 	Build.mesh(_cloth, Build.box_mesh(Vector3(DOOR, 2.2, 0.1)), Vector3(0, 1.1, half.z + 0.01), dark)
 	Build.mesh(_cloth, Build.box_mesh(Vector3(0.1, 2.2, DOOR)), Vector3(-half.x - 0.01, 1.1, 0), dark)
