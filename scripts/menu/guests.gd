@@ -42,7 +42,7 @@ func arrive(device: String, title: String, players: Array) -> Array:
 		var given: Dictionary = players[i] if players[i] is Dictionary else {}
 		var called := _own_name(_tidy(given.get("name", "")), others)
 		others.append(called)
-		kept.append({"name": called, "look": _dress(given.get("look"), _purse.count + others.size() - 1)})
+		kept.append({"name": called, "look": _dress(given.get("look"), others.size() - 1)})
 	if kept.is_empty():
 		_devices.erase(device)
 	else:

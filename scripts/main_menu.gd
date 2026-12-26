@@ -391,7 +391,7 @@ func _place_on_island() -> void:
 			# With a crowd, every other name sits lower so that they all fit.
 			var lower := 48.0 * (i % 2) if many > 5 else 0.0
 			if many > 8:
-				lower = 42.0 * (i % 3)
+				lower = 34.0 * (i % 3) - 8.0
 			tag.position = at + Vector2(-tag.size.x / 2.0, 14.0 + lower)
 
 
@@ -622,8 +622,8 @@ func _page_online() -> void:
 	column.position = Vector2(44, 180)
 	var ticket := S.column(S.panel(column, S.INK, 16, 28, 18), 4)
 	S.text(ticket, "Open this in a browser", 18, 600, S.QUIET)
-	var link := S.text(ticket, guests.address, 26, 700)
-	link.custom_minimum_size.x = 560
+	var link := S.text(ticket, guests.address, 23, 700)
+	link.custom_minimum_size.x = 620
 	link.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	if not guests.code.is_empty():
 		S.text(ticket, "and type in this code", 18, 600, S.QUIET)
@@ -716,7 +716,7 @@ func _page_who() -> void:
 			else:
 				_editing = i
 				_go("ball", "pattern"), S.SLATE if guest else S.INK, S.PAPER, 19 if all.size() <= 8 else 17)
-		tag.custom_minimum_size.y = 46 if all.size() <= 8 else 38
+		tag.custom_minimum_size.y = 46 if all.size() <= 8 else 32
 		if all.size() > 8:
 			for each: String in ["plain", "chosen"]:
 				var at := 0 if each == "plain" else 1

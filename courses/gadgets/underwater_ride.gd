@@ -17,7 +17,8 @@ extends Node3D
 signal arrived
 
 const SEATS: Array[Vector3] = [Vector3(-0.35, 0, 0.3), Vector3(0.35, 0, 0.3), Vector3(-0.35, 0, -0.35), Vector3(0.35, 0, -0.35),
-	Vector3(0, 0, 0.75), Vector3(0, 0, -0.8), Vector3(-0.8, 0, 0), Vector3(0.8, 0, 0)]
+	Vector3(0, 0, 0.75), Vector3(0, 0, -0.8), Vector3(-0.8, 0, 0), Vector3(0.8, 0, 0),
+	Vector3(-0.65, 0, 0.7), Vector3(0.65, 0, 0.7), Vector3(-0.65, 0, -0.75), Vector3(0.65, 0, -0.75)]
 const LAMP_RED := Color("ff3b2c")
 const LAMP_GREEN := Color("4dff74")
 
@@ -239,7 +240,7 @@ func _prepare() -> void:
 	_veil_paint = _paint.special(VEIL)
 	_veil_paint.render_priority = 127
 	_veil = _sheet(_veil_paint)
-	# Eight at most, and each with bubbles of its own.
+	# Twelve at most, and each with bubbles of its own.
 	for i in SEATS.size():
 		_trails.append(_spray(self, Vector3.ZERO, 46, {"life": 1.5, "size": 0.13, "speed": 0.7, "wide": Ball.RADIUS, "pull": 1.6, "world": true}))
 	call("_make_" + _kind)
