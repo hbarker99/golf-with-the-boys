@@ -13,17 +13,16 @@ uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repe
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float rough = 0.9;
 uniform float strong = 1.0;
-// On sheets with signs and shop fronts, blue says which parts are glass.
-uniform sampler2D relief : filter_linear_mipmap, repeat_enable, hint_default_black;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform float bumps = 0.0;
-// Where the glass is: 0 nowhere, 1 all of it, 2 where the relief says so, 3 where the paint is see-through.
+// Where the glass is: 0 nowhere, 1 all of it, 2 where the paint is see-through.
 uniform int glass = 0;
 varying vec3 world;
 // Soft blotches, about one for every whole step of p. Read from a picture, which is far cheaper than working them out.
 float smoothly(vec3 p) {
 	return texture(noise, vec2(p.x + p.z * 0.83, p.y + p.z * 0.31) / 64.0).r;
 }
+MIRROR
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
@@ -54,24 +53,101 @@ void fragment() {
 	ALBEDO = color * mix(1.0, 0.74 + 0.5 * worn, step(0.001, bumps));
 	ROUGHNESS = rough;
 	SPECULAR = 0.3;
-	float pane = glass == 1 ? 1.0 : glass == 2 ? texture(relief, UV).b : glass == 3 ? 1.0 - COLOR.a : 0.0;
+	float pane = glass == 1 ? 1.0 : glass == 2 ? 1.0 - COLOR.a : 0.0;
 	if (pane > 0.01) {
-		// Old glass is never quite flat, so each window shows its own bit of sky and rooftops.
-		vec3 out_of = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-		vec3 wavy = vec3(smoothly(world * 0.9), smoothly(world * 0.9 + 17.0), smoothly(world * 0.9 + 41.0)) - 0.5;
-		wavy += 0.35 * (vec3(smoothly(world * 4.0), smoothly(world * 4.0 + 17.0), smoothly(world * 4.0 + 41.0)) - 0.5);
-		vec3 looking = normalize((INV_VIEW_MATRIX * vec4(-VIEW, 0.0)).xyz);
-		vec3 back = reflect(looking, normalize(out_of + wavy * 0.16));
-		float roofs = 0.26 + 0.22 * smoothly(vec3(back.x * 5.0, 0.0, back.z * 5.0) + floor(world * 0.2));
-		vec3 sky = mix(vec3(0.70, 0.76, 0.80), vec3(0.25, 0.42, 0.68), smoothstep(0.2, 0.9, back.y));
-		vec3 across_the_road = mix(vec3(0.10, 0.085, 0.07), vec3(0.23, 0.18, 0.135), smoothstep(-0.3, 0.3, back.y));
-		vec3 mirrored = mix(across_the_road, sky, smoothstep(roofs - 0.03, roofs + 0.03, back.y));
-		float edge_on = 0.14 + 0.86 * pow(1.0 - clamp(dot(VIEW, NORMAL), 0.0, 1.0), 4.0);
+		vec4 shine = mirrored(normalize((INV_VIEW_MATRIX * vec4(-VIEW, 0.0)).xyz), normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz), world);
 		ALBEDO *= mix(1.0, 0.75, pane);
-		EMISSION = mirrored * edge_on * pane;
+		EMISSION = shine.rgb * shine.a * pane;
 		ROUGHNESS = mix(ROUGHNESS, 0.08, pane);
 		SPECULAR = mix(SPECULAR, 0.6, pane);
 	}
+}
+"""
+## What glass shows of the street: the colour, and how much of it.
+const MIRROR := """
+vec4 mirrored(vec3 looking, vec3 out_of, vec3 at) {
+	// Old glass is never quite flat, so each window shows its own bit of sky and rooftops.
+	vec3 wavy = vec3(smoothly(at * 0.9), smoothly(at * 0.9 + 17.0), smoothly(at * 0.9 + 41.0)) - 0.5;
+	vec3 back = reflect(looking, normalize(out_of + wavy * 0.16));
+	float roofs = 0.26 + 0.22 * smoothly(vec3(back.x * 5.0, 0.0, back.z * 5.0) + floor(at * 0.2));
+	vec3 sky = mix(vec3(0.70, 0.76, 0.80), vec3(0.25, 0.42, 0.68), smoothstep(0.2, 0.9, back.y));
+	vec3 across_the_road = mix(vec3(0.10, 0.085, 0.07), vec3(0.23, 0.18, 0.135), smoothstep(-0.3, 0.3, back.y));
+	return vec4(mix(across_the_road, sky, smoothstep(roofs - 0.03, roofs + 0.03, back.y)),
+			0.07 + 0.93 * pow(1.0 - clamp(-dot(looking, out_of), 0.0, 1.0), 4.0));
+}
+"""
+## The rooms behind the glass. There's nothing there: each pane knows where it sits in a room and how
+## big the room is, and the line of sight is followed to the walls, or to one of the flat pictures
+## hung in between, which hole-ideas/lincoln/shops/make_shops.py draws. Life-size metres.
+## UV is along the room and up from its floor. COLOR is the kind of shop, how wide, leaded or not, how high.
+const ROOMS := """
+shader_type spatial;
+uniform sampler2D shops : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+varying vec3 world;
+varying vec3 facing;
+float smoothly(vec3 p) {
+	return texture(noise, vec2(p.x + p.z * 0.83, p.y + p.z * 0.31) / 64.0).r;
+}
+MIRROR
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	facing = NORMAL;
+}
+// A picture 3 m wide and 2.4 m high from the sheet: which shop, which layer, and where on it.
+vec4 hung(float kind, float layer, vec2 at, float lod) {
+	vec2 on = vec2(fract(at.x / 3.0), 1.0 - clamp(at.y / 2.4, 0.0, 1.0));
+	float edge = 0.004 * exp2(lod);
+	on = clamp(on, vec2(edge), vec2(1.0 - edge));
+	return textureLod(shops, (vec2(mod(kind, 8.0), floor(kind / 8.0) * 3.0 + layer) + on) / vec2(8.0, 6.0), lod);
+}
+void fragment() {
+	const float DEEP = 3.2;
+	vec3 out_of = normalize(facing);
+	vec3 looking = normalize(world - CAMERA_POSITION_WORLD);
+	vec3 along = normalize(vec3(out_of.z, 0.0, -out_of.x));
+	vec3 way = vec3(dot(looking, along), looking.y, max(-dot(looking, out_of), 0.02));
+	float kind = floor(COLOR.r * 255.0 / 16.0 + 0.5);
+	vec2 room = vec2(COLOR.g * 16.0, COLOR.a * 4.0);
+	vec3 from = vec3(UV, 0.0);
+	float dot_size = max(length(dFdx(UV)), length(dFdy(UV)));
+	float far = length(world - CAMERA_POSITION_WORLD) / 1.6;
+	float side = ((way.x > 0.0 ? room.x : 0.0) - from.x) / (abs(way.x) < 0.0001 ? 0.0001 : way.x);
+	float flat_ = ((way.y > 0.0 ? room.y : 0.0) - from.y) / (abs(way.y) < 0.0001 ? 0.0001 : way.y);
+	float end = DEEP / way.z;
+	float reach = min(end, min(side, flat_));
+	vec3 hit = from + way * reach;
+	float lod = clamp(log2(dot_size * (far + reach) / far * 170.0), 0.0, 5.0);
+	float shift = 1.5 - room.x * 0.5;
+	vec3 color;
+	if (reach == flat_) {
+		float board = step(0.04, fract(hit.x / 0.16)) * (0.8 + 0.4 * fract(sin(floor(hit.x / 0.16) * 12.9) * 437.5));
+		color = way.y > 0.0 ? vec3(0.62, 0.57, 0.48) : vec3(0.23, 0.14, 0.08) * mix(board, 0.95, clamp(lod * 0.4, 0.0, 1.0));
+	} else if (reach == end) {
+		color = hung(kind, 0.0, vec2(hit.x + shift, hit.y), lod).rgb;
+	} else {
+		color = hung(kind, 0.0, vec2(hit.z, hit.y), lod).rgb * 0.62;
+	}
+	color *= mix(1.0, 0.62, hit.z / DEEP);
+	// What stands in the room, then what's in the window.
+	for (int i = 0; i < 2; i++) {
+		float in_ = i == 0 ? 1.5 : 0.28;
+		vec3 there = from + way * (in_ / way.z);
+		if (there.x > 0.0 && there.x < room.x && there.y > 0.0 && there.y < 2.4) {
+			vec4 thing = hung(kind, i == 0 ? 1.0 : 2.0, vec2(there.x + shift, there.y), lod);
+			color = mix(color, thing.rgb * (i == 0 ? 0.85 : 1.0), thing.a);
+		}
+	}
+	if (COLOR.b > 0.5) {
+		vec2 lattice = abs(fract(vec2(UV.x / 0.13 + UV.y / 0.17, UV.x / 0.13 - UV.y / 0.17)) - 0.5);
+		float thin = max(fwidth(UV.x / 0.13 + UV.y / 0.17), 0.02);
+		color = mix(color, vec3(0.16, 0.165, 0.17), (1.0 - smoothstep(0.05, 0.05 + thin, min(lattice.x, lattice.y))) * clamp(0.16 / thin, 0.0, 1.0));
+	}
+	vec4 shine = mirrored(looking, out_of, world);
+	ALBEDO = vec3(0.02);
+	ROUGHNESS = 0.08;
+	SPECULAR = 0.6;
+	EMISSION = mix(color * color * 0.45 + color * 0.72, shine.rgb, clamp(shine.a, 0.0, 1.0));
 }
 """
 ## Setts down the middle, flagstones along the shops, and plain ground further off.
@@ -92,23 +168,43 @@ float smoothly(vec2 p) {
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / scale;
 }
-// How far each dot is from the edge of its stone, which stone it is, and how clear stones are from here.
-vec4 rounded(vec2 p, vec2 size, out vec2 lean) {
+// Which stone a dot is on. at is where it is from the middle of the stone, in metres.
+vec2 stone(vec2 p, vec2 size, out vec2 at) {
 	vec2 cell = p / size;
 	float row = floor(cell.y);
 	cell.x += 0.5 * mod(row, 2.0) + 0.35 * some(vec2(row, 5.0));
-	float blur = max(length(fwidth(p) / size), 0.0001);
-	float clear = 1.0 - smoothstep(0.3, 0.9, blur);
-	vec2 mid = fract(cell) - 0.5;
-	vec2 edge = (0.5 - abs(mid)) * size;
-	float rim = min(edge.x, edge.y);
-	lean = sign(mid) * vec2(1.0 - smoothstep(0.0, 0.05, edge.x), 1.0 - smoothstep(0.0, 0.05, edge.y)) * clear;
-	return vec4(rim, some(floor(cell)), some(floor(cell) + 71.0), clear);
+	at = (fract(cell) - 0.5) * size;
+	return floor(cell);
+}
+// How far each dot is from the edge of its stone, two numbers of the stone's own, and how clear stones are from here.
+vec4 rounded(vec2 p, vec2 size, float blur, out vec2 lean) {
+	vec2 at;
+	vec2 cell = stone(p, size, at);
+	float clear = 1.0 - smoothstep(0.3, 0.9, blur / size.y);
+	vec2 edge = 0.5 * size - abs(at);
+	lean = sign(at) * vec2(1.0 - smoothstep(0.0, 0.05, edge.x), 1.0 - smoothstep(0.0, 0.05, edge.y)) * clear;
+	return vec4(min(edge.x, edge.y), some(cell), some(cell + 71.0), clear);
+}
+// Setts are worn to cushions with sunken joints. How high a dot stands, 0 to 1, and which way it leans.
+const vec2 SETT = vec2(0.21, 0.125);
+float cushion(vec2 p) {
+	vec2 at;
+	vec2 cell = stone(p, SETT, at);
+	// Every one is cut a little differently, and its corners are worn off.
+	vec2 half_ = SETT * 0.5 - vec2(0.004, 0.003) - 0.005 * vec2(some(cell + 13.0), some(cell + 29.0));
+	vec2 q = abs(at) - half_ + 0.028;
+	float out_ = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.028;
+	float top = 1.0 - smoothstep(-0.026, 0.006, out_);
+	float dome = 1.0 - 0.22 * dot(at / SETT, at / SETT) * 4.0;
+	return top * dome * (0.82 + 0.18 * some(cell + 47.0));
 }
 void fragment() {
 	vec2 p = world.xz;
 	vec4 here = texture(paint, (p - corner) / reach);
-	float wall = here.r * 8.0;
+	// The distance to the walls comes in coarse steps, so it's smoothed over a little.
+	vec2 dot_ = 0.8 / vec2(textureSize(paint, 0));
+	vec2 spot = (p - corner) / reach;
+	float wall = 0.625 * (texture(paint, spot + dot_).r + texture(paint, spot - dot_).r + texture(paint, spot + vec2(dot_.x, -dot_.y)).r + texture(paint, spot + vec2(-dot_.x, dot_.y)).r);
 	// Pavements squeeze up where the street is narrow.
 	float side = 1.3 * here.a;
 	// York stone along the walls of the street, a kerb, a drain of long setts, and setts in the middle.
@@ -119,20 +215,49 @@ void fragment() {
 	float patches = smoothly(p * 0.45) * 0.6 + smoothly(p * 1.7) * 0.4;
 	vec2 lean;
 	vec2 lean_flag;
-	vec4 sett = rounded(p.xy + 0.02 * vec2(smoothly(p * 3.0), smoothly(p * 3.0 + 9.0)), vec2(0.21, 0.125), lean);
-	vec4 flag = rounded(p.yx + 0.3, vec2(0.85, 0.6), lean_flag);
+	float blur = max(length(dFdx(p)), length(dFdy(p)));
+	vec2 on = p + 0.02 * vec2(smoothly(p * 3.0), smoothly(p * 3.0 + 9.0));
+	float close = (1.0 - smoothstep(0.012, 0.035, blur)) * (1.0 - path) * (1.0 - kerb) * smoothstep(0.4, 0.6, here.g);
+	float height = 1.0;
+	if (close > 0.0) {
+		// Follow the line of sight down into the joints until it meets a stone.
+		vec3 looking = normalize(world - CAMERA_POSITION_WORLD / scale);
+		vec2 slide = looking.xz / max(-looking.y, 0.2) * 0.03 * close / 7.0;
+		float under = 1.0;
+		height = cushion(on);
+		float before = 0.0;
+		for (int i = 0; i < 7 && under > height; i++) {
+			before = under - height;
+			on += slide;
+			under -= 1.0 / 7.0;
+			height = cushion(on);
+		}
+		// Between the last two places, where the line and the stone cross.
+		float past = max(height - under, 0.0);
+		on -= slide * past / max(past + before, 0.001);
+		height = cushion(on);
+	}
+	vec4 sett = rounded(on, SETT, blur, lean);
+	vec4 flag = rounded(p.yx + 0.3, vec2(0.85, 0.6), blur, lean_flag);
+	if (close > 0.0) {
+		float e = max(blur, 0.003);
+		vec2 falls = vec2(cushion(on - vec2(e, 0.0)) - cushion(on + vec2(e, 0.0)), cushion(on - vec2(0.0, e)) - cushion(on + vec2(0.0, e))) * 0.03 / (2.0 * e);
+		lean = mix(lean, clamp(falls, vec2(-1.6), vec2(1.6)), close);
+	}
 	vec3 granite = mix(vec3(0.215, 0.195, 0.165), vec3(0.40, 0.365, 0.30), mix(0.5, sett.y, sett.w));
 	granite = mix(granite, vec3(0.28, 0.20, 0.155), step(0.86, sett.z) * sett.w * 0.8);
 	granite = mix(granite, vec3(0.17, 0.175, 0.175), step(sett.z, 0.12) * sett.w * 0.7);
-	float joint = (1.0 - smoothstep(0.004, 0.02, sett.x)) * sett.w;
+	float joint = mix((1.0 - smoothstep(0.004, 0.02, sett.x)) * sett.w, 1.0 - smoothstep(0.05, 0.3, height), close);
 	vec3 dirt = mix(vec3(0.085, 0.075, 0.055), vec3(0.09, 0.115, 0.04), smoothstep(0.45, 0.75, patches));
 	granite = mix(granite, dirt, joint * 0.9);
 	granite = mix(granite, dirt * 1.8, 0.16 * (1.0 - sett.w));
 	// Too far off to see single setts, rows and clumps of them still show.
 	float rows = smoothly(vec2(p.x * 1.3, p.y * 6.5)) * 0.5 + smoothly(vec2(p.x * 3.1 + 7.0, p.y * 3.3)) * 0.5;
 	granite *= mix(1.0, 0.66 + 0.68 * rows, 1.0 - sett.w);
+	// Chisel marks and grit.
+	granite *= mix(1.0, (0.8 + 0.4 * smoothly(on * 60.0)) * (0.86 + 0.28 * smoothly(on * 190.0)), sett.w);
 	vec2 lean_far;
-	vec4 far = rounded(p + 3.1, vec2(0.5, 0.42), lean_far);
+	vec4 far = rounded(p + 3.1, vec2(0.5, 0.42), blur, lean_far);
 	float beyond = (1.0 - sett.w) * far.w;
 	granite *= mix(1.0, 0.74 + 0.52 * far.y, beyond);
 	granite = mix(granite, dirt * 1.3, (1.0 - smoothstep(0.012, 0.06, far.x)) * beyond * 0.55);
@@ -153,7 +278,7 @@ void fragment() {
 	rest *= 0.8 + 0.4 * smoothly(p * 23.0);
 	float hard = smoothstep(0.4, 0.6, here.g);
 	// Setts are worn round, and light doesn't get down between them.
-	float down_in = mix((1.0 - smoothstep(0.0, 0.03, sett.x)) * sett.w, (1.0 - smoothstep(0.0, 0.015, flag.x)) * flag.w * 0.7, path) * hard * (1.0 - kerb);
+	float down_in = mix(mix((1.0 - smoothstep(0.0, 0.03, sett.x)) * sett.w, 1.0 - smoothstep(0.1, 0.75, height), close), (1.0 - smoothstep(0.0, 0.015, flag.x)) * flag.w * 0.7, path) * hard * (1.0 - kerb);
 	ALBEDO = mix(rest, paved, hard) * (1.0 - 0.45 * down_in);
 	AO = 1.0 - 0.6 * down_in;
 	AO_LIGHT_AFFECT = 0.4;
@@ -161,7 +286,7 @@ void fragment() {
 	tip += (vec2(sett.y, sett.z) - 0.5) * 0.22 * sett.w * (1.0 - path) * hard;
 	tip += (vec2(smoothly(p * 6.0), smoothly(p * 6.0 + 31.0)) - 0.5) * 0.16;
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(tip.x, 0.0, tip.y, 0.0)).xyz);
-	ROUGHNESS = mix(0.95, mix(0.62, 0.75, path) + 0.25 * joint, hard);
+	ROUGHNESS = mix(0.95, mix(0.62, 0.75, path) + 0.25 * joint * (1.0 - path), hard);
 	SPECULAR = 0.35;
 }
 """
@@ -251,7 +376,8 @@ const BLACK_PAINT := Color("151617")
 const TONES := {
 	"brick": [0.5, Color(0.86, 0.9, 0.8), 0.05],
 	"lincoln bond": [0.62, Color(0.92, 0.9, 0.86), 0.05],
-	"lincoln limestone": [0.85, Color(0.95, 0.95, 0.95), 0.06],
+	"lincoln limestone": [0.95, Color(0.86, 0.79, 0.66), 0.06],
+	"rolled lead": [0.35, Color(0.6, 0.61, 0.62), 0.0],
 	"rubble": [0.85, Color(0.95, 0.95, 0.95), 0.06],
 	"limestone": [0.85, Color(0.95, 0.95, 0.95), 0.06],
 	"stock": [0.72, Color(0.88, 0.86, 0.85), 0.05],
@@ -270,12 +396,13 @@ const BLOCK := 40.0
 const SIMPLER := 55.0
 
 ## Which materials are windows, or have windows in them: see `glass` in BUILDINGS.
-const GLASS := {"leaded glass": 1, "shop glass": 1, "quarries": 1, "prints": 2, "plain": 3}
+const GLASS := {"leaded glass": 1, "shop glass": 1, "quarries": 1, "plain": 2}
 
 ## Kept between holes, since reading the buildings takes a moment.
 static var _scenes := {}
 static var _looks := {}
 static var _blotches: Texture2D
+static var _shops: Texture2D
 
 
 var _course: Course
@@ -295,6 +422,13 @@ func setup(piece: Piece) -> void:
 		_course.problem.emit("The ground file for %s doesn't work" % piece.id)
 		return
 	_scale = float(file.scale)
+	if _shops == null:
+		var sheet := Image.load_from_file(_course.gadget_folder.path_join("../textures/lincoln-shops.webp").simplify_path())
+		if sheet:
+			sheet.generate_mipmaps()
+			_shops = ImageTexture.create_from_image(sheet)
+		else:
+			_course.problem.emit("The picture of what's in Lincoln's shops is missing")
 	_corner = Vector2(file.paint.at[0], file.paint.at[1])
 	_reach = Vector2(file.paint.size[0], file.paint.size[1])
 	_inside = Image.new()
@@ -376,7 +510,7 @@ func _shader(code: String) -> ShaderMaterial:
 	if not _looks.has(code):
 		var made := ShaderMaterial.new()
 		made.shader = Shader.new()
-		made.shader.code = code
+		made.shader.code = code.replace("\nMIRROR\n", MIRROR)
 		_looks[code] = made
 	return _looks[code]
 
@@ -478,6 +612,12 @@ func _fence(pieces: Array) -> void:
 		var thick := (0.4 if is_wall else 0.3) * _scale
 		var solid := Build.collision(body, Build.box_shape(Vector3(long + 0.12, high * 2.0, thick)))
 		solid.rotation.z = deg_to_rad(from.tilt)
+		# Only what's outside the houses is drawn.
+		if from.has("shows"):
+			long = (float(from.shows[1]) - float(from.shows[0])) * _scale
+			if long < 0.1:
+				continue
+			lean = lean * Transform3D(Basis.IDENTITY, Vector3((float(from.shows[0]) + float(from.shows[1])) / 2.0 * _scale, 0, 0))
 		if is_wall:
 			_gather(Build.box_mesh(Vector3(long + 0.06, high * 1.6, thick - 0.06)), lean * Transform3D(Basis.IDENTITY, Vector3(0, high * 0.2 - 0.06, 0)), brick)
 			_gather(Build.box_mesh(Vector3(long + 0.1, 0.12, thick + 0.1)), lean * Transform3D(Basis.IDENTITY, Vector3(0, high - 0.06, 0)), coping)
@@ -641,13 +781,16 @@ func _look(plain: BaseMaterial3D) -> ShaderMaterial:
 	made.set_shader_parameter("tint", plain.albedo_color)
 	made.set_shader_parameter("rough", plain.roughness)
 	var called := plain.resource_name.to_lower()
+	if called == "rooms":
+		made.shader = _shader(ROOMS).shader
+		made.set_shader_parameter("noise", _noise())
+		made.set_shader_parameter("shops", _shops)
+		return made
 	var tone: Array = TONES.get(called, TONES.get(called.get_slice("_", 0), [1.0, Color.WHITE, 0.0]))
 	made.set_shader_parameter("strong", tone[0])
 	made.set_shader_parameter("tint", plain.albedo_color * tone[1])
 	var panes: int = GLASS.get(called, 0)
 	made.set_shader_parameter("glass", panes)
-	if plain.normal_enabled and plain.normal_texture:
-		made.set_shader_parameter("relief", plain.normal_texture)
 	made.set_shader_parameter("bumps", 0.0 if panes else tone[2])
 	made.set_shader_parameter("noise", _noise())
 	return made
