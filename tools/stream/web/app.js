@@ -206,7 +206,7 @@ function hear(message) {
 	case "welcome":
 		tries = 0;
 		joined = true;
-		pass = message.pass;
+		pass = message.pass || "";
 		$("join").hidden = true;
 		$("play").hidden = false;
 		wait("Ringing the host");
@@ -216,7 +216,14 @@ function hear(message) {
 		ticking = true;
 		break;
 	case "offer": return answer(message);
-	case "ice": if (peer) peer.addIceCandidate(message.candidate).catch(() => { }); break;
+	case "ice":
+		if (peer && peer.remoteDescription) peer.addIceCandidate(message.candidate).catch(() => { });
+		else early.push(message.candidate);
+		break;
+	case "still":
+		if (message.on) wait("The game is minimised over there. Ask the host to bring it back.");
+		else if (seen) wait("");
+		break;
 	case "ping": trip = performance.now() - message.at; break;
 	case "catalogue": learn(message.list); break;
 	case "turn": turn = message; showTurn(); break;
@@ -241,7 +248,7 @@ function hangUp() {
 	pads = null;
 }
 
-let patience = 0, detour = 0, pass = "";
+let early = [], patience = 0, detour = 0, pass = "";
 // Some networks, phone ones above all, don't let the picture come straight here. Then it
 // comes the way this page did, a little later.
 function goRound() {
@@ -250,6 +257,7 @@ function goRound() {
 }
 async function answer(message) {
 	hangUp();
+	early = [];
 	const made = peer = new RTCPeerConnection({ iceServers: message.ice });
 	made.ontrack = event => {
 		// As soon as it is here, rather than smoothly a bit later.
@@ -280,11 +288,26 @@ async function answer(message) {
 		if (made.connectionState === "failed") setTimeout(() => { if (peer === made) again(seen ? "Ringing the host again" : HARD); }, 1000);
 	};
 	await made.setRemoteDescription({ type: "offer", sdp: message.sdp });
+	for (const each of early.splice(0)) made.addIceCandidate(each).catch(() => { });
 	await made.setLocalDescription();
 	say({ t: "answer", sdp: made.localDescription.sdp });
 }
 const HARD = "This network is being difficult about the picture. Still trying. If it never comes, try another network, such as your phone\u2019s.";
 $("picture").onplaying = () => { seen = true; wait(""); };
+
+// How it is going over here, for the host's log.
+let was = null;
+setInterval(async () => {
+	if (!peer || peer.connectionState !== "connected") return;
+	let now = null;
+	(await peer.getStats()).forEach(each => { if (each.type === "inbound-rtp" && each.kind === "video") now = each; });
+	if (now && was && now.framesDecoded > was.framesDecoded) {
+		const per = key => (now[key] - was[key]) * 1000 / (now.framesDecoded - was.framesDecoded) || 0;
+		say({ t: "report", fps: (now.framesDecoded - was.framesDecoded) / 5, width: now.frameWidth || 0, late: per("jitterBufferDelay"), decode: per("totalDecodeTime"),
+			lost: now.packetsLost - was.packetsLost, freezes: (now.freezeCount - was.freezeCount) || 0, trip });
+	}
+	was = now;
+}, 5000);
 
 async function stayAwake() {
 	try { hold = await navigator.wakeLock.request("screen"); } catch { /* Then it may dim. */ }

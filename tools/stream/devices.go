@@ -49,7 +49,10 @@ type house struct {
 	code   string
 	game   *link
 	tracks []webrtc.TrackLocal
+	door   *door
 	film   *film
+	// Whether the picture may go through the tunnel. Cloudflare's free one doesn't allow it.
+	round bool
 
 	lock    sync.Mutex
 	devices map[string]*device
@@ -58,7 +61,7 @@ type house struct {
 	wrong map[string][]time.Time
 }
 
-func newHouse(code string, ice []webrtc.ICEServer, near bool, game *link, tracks ...webrtc.TrackLocal) (*house, error) {
+func newHouse(code string, ice []webrtc.ICEServer, near bool, way *door, game *link, tracks ...webrtc.TrackLocal) (*house, error) {
 	media := &webrtc.MediaEngine{}
 	feedback := []webrtc.RTCPFeedback{{Type: "nack"}, {Type: "nack", Parameter: "pli"}}
 	if err := media.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: videoKind(feedback), PayloadType: 102}, webrtc.RTPCodecTypeVideo); err != nil {
@@ -82,8 +85,11 @@ func newHouse(code string, ice []webrtc.ICEServer, near bool, game *link, tracks
 		how.SetICEMulticastDNSMode(webrtcice.MulticastDNSModeDisabled)
 		how.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
 	}
+	if way != nil {
+		how.SetICEUDPMux(way.mux)
+	}
 	api := webrtc.NewAPI(webrtc.WithMediaEngine(media), webrtc.WithInterceptorRegistry(extras), webrtc.WithSettingEngine(how))
-	return &house{api: api, ice: ice, code: code, game: game, tracks: tracks,
+	return &house{api: api, ice: ice, door: way, code: code, game: game, tracks: tracks,
 		devices: map[string]*device{}, news: map[string]json.RawMessage{}, wrong: map[string][]time.Time{}}, nil
 }
 
@@ -183,7 +189,11 @@ func (h *house) serve(w http.ResponseWriter, r *http.Request) {
 		time.AfterFunc(300*time.Millisecond, old.close)
 	}
 	go made.write()
-	made.say(map[string]any{"t": "welcome", "id": made.id, "pass": made.pass})
+	welcome := map[string]any{"t": "welcome", "id": made.id}
+	if h.round {
+		welcome["pass"] = made.pass
+	}
+	made.say(welcome)
 	for _, each := range news {
 		made.say(each)
 	}
@@ -294,6 +304,13 @@ func (h *house) listen(d *device) {
 			if err := h.call(d); err != nil {
 				log.Printf("%s: %v", d.id, err)
 			}
+		case "report":
+			// Numbers only, so that nobody can write whatever they like in the log.
+			var numbers struct{ Fps, Late, Decode, Lost, Freezes, Trip, Width float64 }
+			if json.Unmarshal(body, &numbers) == nil {
+				log.Printf("%s: %.0f pictures a second, %.0f wide, held back %.0f ms, %.1f ms to unpack, %.0f lost, %.0f freezes, %.0f ms there and back",
+					d.id, numbers.Fps, numbers.Width, numbers.Late, numbers.Decode, numbers.Lost, numbers.Freezes, numbers.Trip)
+			}
 		case "ping":
 			d.say(json.RawMessage(body))
 		case "pad":
@@ -363,6 +380,14 @@ func (h *house) call(d *device) error {
 			d.say(map[string]any{"t": "ice", "candidate": found.ToJSON()})
 		}
 	})
+	peer.OnICEConnectionStateChange(func(state webrtc.ICEConnectionState) {
+		log.Printf("%s: way %s", d.id, state)
+		if state == webrtc.ICEConnectionStateConnected && peer.SCTP() != nil {
+			if pair, err := peer.SCTP().Transport().ICETransport().GetSelectedCandidatePair(); err == nil && pair != nil {
+				log.Printf("%s: through %s here and %s there", d.id, pair.Local.Typ, pair.Remote.Typ)
+			}
+		}
+	})
 	peer.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
 		log.Printf("%s: %s", d.id, state)
 		h.tell(map[string]any{"t": "picture", "device": d.id, "state": state.String()})
@@ -379,6 +404,9 @@ func (h *house) call(d *device) error {
 		servers = append(servers, map[string]any{"urls": each.URLs, "username": each.Username, "credential": each.Credential})
 	}
 	d.say(map[string]any{"t": "offer", "sdp": offer.SDP, "ice": servers})
+	if h.door != nil {
+		d.say(map[string]any{"t": "ice", "candidate": map[string]any{"candidate": h.door.way(), "sdpMid": "0", "sdpMLineIndex": 0}})
+	}
 	return nil
 }
 

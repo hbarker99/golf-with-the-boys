@@ -87,6 +87,7 @@ func (p *picture) next(said string) {
 	if p.source == "window" && p.ask != nil && (blind || p.tried >= all) {
 		log.Print("can't film the window, so the game sends its pictures")
 		p.source, p.fps, p.tried = "game", min(p.fps, 30), 0
+		p.width, p.height, p.kbit = 1280, 720, min(p.kbit, 6000)
 		p.ask()
 		return
 	}
@@ -242,6 +243,13 @@ func (f *feed) latest() func([]byte) {
 		}
 		waiting <- body
 	}
+}
+
+// It worked, and then there was nothing for a while.
+func (f *feed) stuck() bool {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	return f.packets > 0 && time.Since(f.last) > 2*time.Second
 }
 
 func (f *feed) steady() bool {

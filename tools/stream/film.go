@@ -158,7 +158,7 @@ func (h *house) serveFilm(w http.ResponseWriter, r *http.Request) {
 	d := h.devices[first.ID]
 	h.lock.Unlock()
 	// Only for somebody who is in already, and who got this secret when they came in.
-	if d == nil || first.Code != d.pass {
+	if !h.round || d == nil || first.Code != d.pass {
 		return
 	}
 	f := h.film

@@ -39,11 +39,13 @@ func main() {
 	flag.StringVar(&p.source, "source", "window", "window, game, x11 or test")
 	flag.StringVar(&p.target, "target", "", "the window's program, or the X display")
 	flag.StringVar(&p.encoder, "encoder", "h264_qsv,h264_nvenc,h264_amf,h264_mf,libx264", "ffmpeg's names for the encoders to try, in order")
-	flag.IntVar(&p.width, "width", 1280, "")
-	flag.IntVar(&p.height, "height", 720, "")
+	flag.IntVar(&p.width, "width", 1920, "")
+	flag.IntVar(&p.height, "height", 1080, "")
 	flag.IntVar(&p.fps, "fps", 60, "")
-	flag.IntVar(&p.kbit, "kbit", 6000, "for each device")
+	flag.IntVar(&p.kbit, "kbit", 10000, "for each device")
 	near := flag.Bool("near", false, "only for this computer, for tests")
+	knock := flag.Bool("router", true, "ask the router to let the picture through while this runs")
+	round := flag.Bool("round", false, "send the picture through the tunnel when there is no straight way. Not allowed on Cloudflare's free one")
 	diary := flag.String("log", "", "a file to keep notes in")
 	flag.Parse()
 	if *diary != "" {
@@ -95,14 +97,24 @@ func main() {
 		fail(json.Unmarshal(body, &more))
 		ice = append(ice, more...)
 	}
+	var way *door
+	if *knock && !*near {
+		var err error
+		if way, err = openDoor(nil); err != nil {
+			log.Printf("router: %v", err)
+		} else {
+			log.Print("router: open")
+		}
+	}
 	video, err := webrtc.NewTrackLocalStaticRTP(videoKind(nil), "picture", "picture")
 	fail(err)
 	// Its own stream, or the browser holds the picture back to match the sound.
 	sound, err := webrtc.NewTrackLocalStaticRTP(soundKind(), "sound", "sound")
 	fail(err)
-	h, err := newHouse(strings.ToUpper(*code), ice, *near, to, video, sound)
+	h, err := newHouse(strings.ToUpper(*code), ice, *near, way, to, video, sound)
 	fail(err)
 	h.film = newFilm(*rate)
+	h.round = *round
 
 	eyes, err := newFeed("picture", p.ffmpeg, video, 90000, func(port int) []string { return p.args(port) }, h.film.packet)
 	fail(err)
@@ -111,6 +123,7 @@ func main() {
 	p.ask = func() { tell(map[string]any{"t": "film", "width": p.width, "height": p.height, "fps": p.fps}) }
 	if p.source == "game" {
 		p.fps = min(p.fps, 30)
+		p.width, p.height = min(p.width, 1280), min(p.height, 720)
 		p.ask()
 	}
 	eyes.other = p.next
@@ -141,6 +154,18 @@ func main() {
 	}
 	go watchQuality(h, eyes, &p, tell)
 	go func() {
+		// A window that is minimised isn't drawn, and nobody gets an error about it.
+		still := false
+		for range time.Tick(time.Second) {
+			if now := eyes.stuck(); now != still {
+				still = now
+				log.Printf("no new pictures: %v", still)
+				whole, _ := json.Marshal(map[string]any{"t": "still", "on": still})
+				h.spread("still", whole, "")
+			}
+		}
+	}()
+	go func() {
 		// Says so when the picture is back.
 		for range time.Tick(2 * time.Second) {
 			if troubled.Load() && eyes.steady() && troubled.CompareAndSwap(true, false) {
@@ -152,6 +177,9 @@ func main() {
 	stop := func() {
 		eyes.stop()
 		ears.stop()
+		if way != nil {
+			way.shut()
+		}
 		if open != nil && open.Process != nil {
 			_ = open.Process.Kill()
 		}
@@ -243,6 +271,10 @@ func watchQuality(h *house, eyes *feed, p *picture, tell func(map[string]any)) {
 		if bad >= 6 && p.kbit > 1500 {
 			bad = -4
 			p.kbit = max(1500, p.kbit*2/3)
+			if p.kbit < 5000 && p.width > 1280 {
+				// Few details, drawn well, beat many drawn badly.
+				p.width, p.height = 1280, 720
+			}
 			log.Printf("%s loses %.0f%%, so down to %d kbit", who, loss*100, p.kbit)
 			tell(map[string]any{"t": "quality", "kbit": p.kbit})
 			eyes.restart()
