@@ -46,6 +46,7 @@ var _slow := false
 var _reopen := 0.0
 var _went := {}
 var _tee := {}
+var _last := {}
 var _flags: Array[Node3D] = []
 var _imp: Node3D
 var _imp_look: ShaderMaterial
@@ -219,7 +220,10 @@ func _physics_process(delta: float) -> void:
 	for ball in balls:
 		var there := _arch.to_local(ball.global_position)
 		var going := _arch.global_basis.inverse() * ball.linear_velocity
-		if not _tee.has(ball) and not ball.held:
+		# Moved by hand, such as to another spot, isn't a putt.
+		var jumped: bool = _last.has(ball) and ball.global_position.distance_to(_last[ball]) > 1.0 + ball.linear_velocity.length() * delta * 2.0
+		_last[ball] = ball.global_position
+		if (jumped or not _tee.has(ball)) and not ball.held:
 			_tee[ball] = ball.global_position
 		if not _went.has(ball) and _tee.has(ball) and not ball.held and ball.global_position.distance_to(_tee[ball]) > 2.0:
 			_went[ball] = true

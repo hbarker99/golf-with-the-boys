@@ -3,3 +3,4 @@ build/
 *.tmp
 notes/
 __pycache__/
+courses/models/private-*

@@ -130,6 +130,8 @@ var _bells: AudioStreamPlayer
 var _bells_in := 9.0
 var _wings: AudioStreamPlayer3D
 var _clock := 0.0
+## Only there with a private model: across the road from the two on the stag do.
+const BRIDE := {"kind": "stag_bride", "at": [19.375, -19.06, 113.44], "turn": 167.0}
 ## The two on the stag do: how long since they went over, and their friends.
 var _pair: Node3D
 var _friends: Node3D
@@ -370,12 +372,17 @@ func _crowd(path: String, people: Array) -> void:
 	if people.is_empty() or not FileAccess.file_exists(path) or document.append_from_file(path, state) != OK:
 		return
 	var made := document.generate_scene(state)
+	var own := _private(path.get_base_dir().path_join("private-lincoln-people.glb"))
+	if own and own.find_child("stag_bride", true, false) and people.any(func(who: Dictionary) -> bool: return who.kind == "stag_pair"):
+		people = people + [BRIDE]
 	var cloth := StandardMaterial3D.new()
 	cloth.vertex_color_use_as_albedo = true
 	cloth.roughness = 0.85
 	for i in people.size():
 		var who: Dictionary = people[i]
 		var model := made.find_child(who.kind, true, false) as MeshInstance3D
+		if own and own.find_child(who.kind, true, false) is MeshInstance3D:
+			model = own.find_child(who.kind, true, false)
 		if model == null:
 			continue
 		var stood := StaticBody3D.new()
@@ -394,11 +401,22 @@ func _crowd(path: String, people: Array) -> void:
 		match str(who.kind):
 			"stag_pair":
 				_pair = shown
-			"stag_friends":
+			"stag_friends", "stag_bride":
 				_friends = shown
 			_:
 				_people.append(shown)
 	made.queue_free()
+	if own:
+		own.queue_free()
+
+
+## People that only this computer has. Without the file, everyone is as usual.
+static func _private(path: String) -> Node:
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	if not FileAccess.file_exists(path) or document.append_from_file(path, state) != OK:
+		return null
+	return document.generate_scene(state)
 
 
 ## The same person with their red coat in another colour, so nobody meets themselves up the street.
