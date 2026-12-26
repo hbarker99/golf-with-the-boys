@@ -41,11 +41,11 @@ void fragment() {
 	ROUGHNESS = 0.9;
 }
 """
-## The county flag on the pin and St George's over the castle gate, flying from their left edge.
+## The county flag on the pin, St George's over the castle gate and the Union flag on its tower, flying from their left edge.
 const BIG_FLAG := """
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap;
-uniform bool county = true;
+uniform int kind = 0;
 float petal(vec2 p, float wide, float tall) {
 	return length(vec2(p.x / wide, p.y / tall)) + 0.55 * abs(p.x) / wide - 1.0;
 }
@@ -61,7 +61,7 @@ void fragment() {
 	vec3 color = vec3(0.86, 0.85, 0.8);
 	vec3 red = vec3(0.62, 0.02, 0.03);
 	vec3 gold = vec3(0.9, 0.62, 0.04);
-	if (county) {
+	if (kind == 0) {
 		color = p.x * p.y < 0.0 ? vec3(0.0, 0.3, 0.09) : vec3(0.005, 0.05, 0.3);
 		color = mix(gold, color, step(0.44, cross_));
 		color = mix(red, color, step(0.32, cross_));
@@ -73,7 +73,18 @@ void fragment() {
 		lily = min(lily, petal(q - vec2(0.0, -0.36), 0.13, 0.36));
 		lily = min(lily, petal(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * (q - vec2(0.2, -0.34)), 0.1, 0.26));
 		color = mix(gold, color, step(0.0, lily));
+	} else if (kind == 1) {
+		color = mix(red, color, step(0.3, cross_));
 	} else {
+		// How far off the two diagonals, and to which side.
+		float a = (p.x * 3.0 - p.y * 5.0) / 5.83;
+		float b = (p.x * 3.0 + p.y * 5.0) / 5.83;
+		float turn_a = a * sign(p.x);
+		float turn_b = -b * sign(p.x);
+		vec3 blue = vec3(0.005, 0.03, 0.2);
+		color = mix(color, blue, step(0.3, min(abs(a), abs(b))));
+		color = mix(color, red, max(step(0.0, turn_a) * step(turn_a, 0.2), step(0.0, turn_b) * step(turn_b, 0.2)));
+		color = mix(vec3(0.86, 0.85, 0.8), color, step(0.5, cross_));
 		color = mix(red, color, step(0.3, cross_));
 	}
 	ALBEDO = color;
@@ -143,7 +154,8 @@ func setup(piece: Piece) -> void:
 	_flock(_course.gadget_folder.path_join("../models/" + str(piece.data.get("things", ""))).simplify_path(), life.pigeons)
 	_crowd(_course.gadget_folder.path_join("../models/" + str(piece.data.get("people", ""))).simplify_path(), life.get("people", []))
 	if life.has("castle"):
-		_hoist(self, _place(life.castle), 1.5 * _scale, false)
+		_hoist(self, _place(life.castle), 1.5 * _scale, 1)
+		_hoist(self, _place(life.tower), 1.7 * _scale, 2)
 	_dress_green.call_deferred()
 	_bells = _player("lincoln-bells.ogg", -15.0, false)
 	_player("lincoln-street.ogg", -13.0, true)
@@ -167,17 +179,17 @@ func _dress_green() -> void:
 			if each.mesh is BoxMesh:
 				each.visible = false
 		var cup: Array = piece.data.cup
-		_hoist(piece, Vector3(cup[0] + 0.05, piece.size(Vector3.ONE).y + 2.86, cup[1]), 1.15, true)
+		_hoist(piece, Vector3(cup[0] + 0.05, piece.size(Vector3.ONE).y + 2.86, cup[1]), 1.15, 0)
 
 
-func _hoist(on: Node3D, top: Vector3, tall: float, county: bool) -> void:
+func _hoist(on: Node3D, top: Vector3, tall: float, kind: int) -> void:
 	var cloth := PlaneMesh.new()
 	cloth.orientation = PlaneMesh.FACE_Z
 	cloth.size = Vector2(tall * 5.0 / 3.0, tall)
 	cloth.subdivide_width = 14
 	cloth.center_offset = Vector3(tall * 5.0 / 6.0, -tall / 2.0, 0)
 	var look := _shader(BIG_FLAG)
-	look.set_shader_parameter("county", county)
+	look.set_shader_parameter("kind", kind)
 	Build.mesh(on, cloth, top, look)
 
 
