@@ -9,7 +9,7 @@ const Pads = (() => {
 	const KEYS = { Space: "a", Enter: "a", ShiftLeft: "slow", ShiftRight: "slow", KeyT: "up", KeyG: "down", KeyQ: "left", KeyE: "right" };
 	const AXES = { KeyA: [0, -1], KeyD: [0, 1], ArrowLeft: [2, -1], ArrowRight: [2, 1], ArrowUp: [3, -1], ArrowDown: [3, 1], PageUp: [5, 1], PageDown: [4, 1] };
 	const down = new Set();
-	const touch = { a: false, x: [0, 0, 0] };
+	const touch = { a: false, x: [0, 0, 0], look: 0 };
 	let kind = "keys";
 	let on = false;
 
@@ -21,7 +21,7 @@ const Pads = (() => {
 		kind = "keys";
 	});
 	addEventListener("keyup", event => down.delete(event.code));
-	const drop = () => { down.clear(); touch.a = false; touch.x = [0, 0, 0]; };
+	const drop = () => { down.clear(); touch.a = false; touch.x = [0, 0, 0]; touch.look = 0; };
 	addEventListener("blur", drop);
 	document.addEventListener("visibilitychange", drop);
 
@@ -56,6 +56,27 @@ const Pads = (() => {
 		for (const end of ["pointerup", "pointercancel"]) box.addEventListener(end, () => touch.a = false);
 	}
 
+	// Swiping the picture turns the view, like dragging it, for as long as you hold.
+	function look(box) {
+		let finger = null, x = 0, y = 0;
+		box.addEventListener("pointerdown", event => {
+			if (event.pointerType === "mouse") return;
+			finger = event.pointerId;
+			x = event.clientX;
+			y = event.clientY;
+			box.setPointerCapture(finger);
+			kind = "touch";
+		});
+		box.addEventListener("pointermove", event => {
+			if (event.pointerId !== finger) return;
+			const across = event.clientX - x, up = y - event.clientY;
+			touch.look = (across > 25 ? 1 << BIT.left : across < -25 ? 1 << BIT.right : 0) | (up > 25 ? 1 << BIT.down : up < -25 ? 1 << BIT.up : 0);
+		});
+		for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(end, event => {
+			if (event.pointerId === finger) { finger = null; touch.look = 0; }
+		});
+	}
+
 	function read() {
 		let bits = 0;
 		const axes = [0, 0, 0, 0, 0, 0];
@@ -74,10 +95,11 @@ const Pads = (() => {
 			else push(AXES[code][0], AXES[code][1]);
 		}
 		if (touch.a) bits |= 1;
+		bits |= touch.look;
 		push(0, touch.x[0]);
 		push(2, touch.x[2]);
 		return { b: bits, a: axes.map(each => Math.round(each * 1000) / 1000) };
 	}
 
-	return { read, slide, button, drop, kind: () => kind, set on(value) { on = value; if (!value) drop(); } };
+	return { read, slide, button, look, drop, kind: () => kind, set on(value) { on = value; if (!value) drop(); } };
 })();
