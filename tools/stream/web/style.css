@@ -39,17 +39,17 @@ canvas { display: block; width: 100%; height: 100%; }
 #tools { position: absolute; right: max(8px, env(safe-area-inset-right)); display: flex; gap: 6px; pointer-events: auto; opacity: .9; transition: opacity .4s; }
 #tools button { font-size: 14px; padding: 4px 12px; min-height: 40px; background: #22262dcc; }
 #play.quiet #tools, #play.quiet #help { opacity: 0; }
-#help { position: absolute; bottom: 8px; left: 0; right: 0; margin: 0 auto; width: fit-content; background: #22262dcc; border-radius: 10px; padding: 6px 14px; font-size: 15px; transition: opacity .4s; pointer-events: none; }
-#note { position: absolute; top: 64px; left: 0; right: 0; margin: 0 auto; width: fit-content; background: var(--ink); border-radius: 10px; padding: 8px 16px; }
+#help { position: absolute; top: 58px; left: 0; right: 0; margin: 0 auto; width: fit-content; background: #22262dcc; border-radius: 10px; padding: 6px 14px; font-size: 15px; transition: opacity .4s; pointer-events: none; }
+#note { position: absolute; top: 100px; left: 0; right: 0; margin: 0 auto; width: fit-content; background: var(--ink); border-radius: 10px; padding: 8px 16px; }
 #help:empty { display: none; }
 #touch { position: absolute; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 14px; align-items: stretch; height: min(30vh, 150px); }
 .slide { flex: 1; border-radius: 18px; background: #22262d88; border: 2px solid #f3f1ea55; position: relative; touch-action: none; }
 .slide span { position: absolute; top: 8px; left: 0; right: 0; text-align: center; font-weight: 700; font-size: 15px; }
 .slide i { position: absolute; left: 50%; top: 58%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: var(--paper); opacity: .85; }
 #hit { flex: none; width: min(24vw, 150px); border-radius: 18px; background: var(--coral); font: 400 26px Title, sans-serif; touch-action: none; }
-@media (orientation: portrait) { #picture { object-position: 50% 22%; } #touch { height: 24vh; } #top { top: auto; bottom: calc(24vh + 40px); } #tools { position: fixed; top: max(8px, env(safe-area-inset-top)); } }
+@media (orientation: portrait) { #picture { object-position: 50% 22%; } #touch { height: 24vh; } #help { top: 60px; } #top { top: auto; bottom: calc(24vh + 40px); } #tools { position: fixed; top: max(8px, env(safe-area-inset-top)); } }
 
-@media (max-height: 520px) { #top { justify-content: flex-start; left: max(12px, env(safe-area-inset-left)); } #turn { font-size: 16px; padding: 6px 14px; } #touch { height: 40vh; justify-content: space-between; } .slide { flex: 0 1 26vw; } #hit { order: 3; margin-left: -4px; width: 15vw; } #power { margin-right: auto; } }
+@media (max-height: 520px) { #top { justify-content: flex-start; left: max(12px, env(safe-area-inset-left)); } #turn { font-size: 16px; padding: 6px 14px; } #touch { height: 40vh; bottom: 18vh; justify-content: space-between; } .slide { flex: 0 1 26vw; } #hit { order: 3; margin-left: -4px; width: 15vw; } #power { margin-right: auto; } }
 
 dialog { background: var(--ink); color: inherit; border: 0; border-radius: 18px; padding: 22px; width: min(480px, 94vw); max-height: 94vh; overflow: auto; }
 dialog::backdrop { background: #0c1510b0; }

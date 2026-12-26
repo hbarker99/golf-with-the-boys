@@ -185,7 +185,7 @@ $("form").onsubmit = event => {
 function connect() {
 	const made = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
 	socket = made;
-	made.onopen = () => say({ t: "hello", code: $("code").value, id: me, title: tidy()[0].name, players: tidy() });
+	made.onopen = () => say({ t: "hello", code: $("code").value, id: me, title: tidy()[0].name + "\u2019s", players: tidy() });
 	made.onmessage = event => { if (socket === made) hear(JSON.parse(event.data)); };
 	made.onclose = () => {
 		if (leaving || socket !== made) return;
@@ -277,6 +277,7 @@ document.addEventListener("visibilitychange", () => { if (joined && !document.hi
 
 // --- Playing --------------------------------------------------------------
 
+let goes = 0;
 const mine = () => turn.device === me;
 
 function showTurn() {
@@ -284,6 +285,7 @@ function showTurn() {
 	box.hidden = !turn.name;
 	box.className = mine() ? "yours" : "";
 	box.textContent = mine() ? `${turn.name}, you\u2019re up` : `${turn.name}\u2019s go`;
+	if (mine()) goes++;
 	showHelp();
 	if (mine() && navigator.vibrate) navigator.vibrate(60);
 }
@@ -292,7 +294,8 @@ const touchy = matchMedia("(pointer: coarse)").matches;
 function showHelp() {
 	const kind = Pads.kind();
 	$("touch").hidden = !(mine() && touchy && kind !== "pad");
-	$("help").textContent = !mine() || (touchy && kind !== "pad") ? "" : kind === "pad"
+	// Twice is enough.
+	$("help").textContent = !mine() || goes > 2 || (touchy && kind !== "pad") ? "" : kind === "pad"
 		? "Left stick  power     Right stick  aim     A  hit     LB  slow, careful aim"
 		: "A / D  power     Arrows  aim     Space  hit     Shift  slow, careful aim";
 	$("help").style.whiteSpace = "pre-wrap";
