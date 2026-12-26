@@ -6,10 +6,10 @@ extends Node3D
 ## record is what Round.record() makes.
 signal hole_finished(record: Dictionary)
 signal round_finished(record: Dictionary)
-## A player's ball is on the course, and can be dressed up as its `look` says.
 ## Whose go it is now, and which device they are on. -1 is for nobody, such as while the
 ## scores are up. The controller here always works as well.
 signal turn_changed(player: int, device: String)
+## A player's ball is on the course, and can be dressed up as its `look` says.
 signal ball_made(ball: Ball)
 signal ball_holed(look: Dictionary, at: Vector3, up: Vector3)
 
