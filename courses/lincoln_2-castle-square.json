@@ -241,6 +241,28 @@
      ]
     }
    ]
+  },
+  {
+   "id": "guests",
+   "type": "script",
+   "file": "lincoln_guests.gd",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "guests": [
+    {
+     "who": "tyke",
+     "does": "hoover",
+     "at": [
+      14.4,
+      7.5,
+      -82.4
+     ],
+     "turn": -113
+    }
+   ]
   }
  ]
 }
