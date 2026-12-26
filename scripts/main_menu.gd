@@ -617,11 +617,12 @@ func _page_online() -> void:
 		_name(S.button(foot, "Back to the ground", _stop_waiting, S.INK, S.PAPER, 22), "back")
 		_name(_main(foot, "Host a game", func() -> void: guests.host_wanted.emit(true)), "first")
 		return
-	_header("You\u2019re hosting", "Send the others this. It only works while the game is open.")
+	_header("You\u2019re hosting", "Scan it, or send the link. It only works while the game is open.")
+	_scan_me()
 	var column := S.column(_holder, 14)
 	column.position = Vector2(44, 180)
 	var ticket := S.column(S.panel(column, S.INK, 16, 28, 18), 4)
-	S.text(ticket, "Open this in a browser", 18, 600, S.QUIET)
+	S.text(ticket, "Or open this in a browser", 18, 600, S.QUIET)
 	var link := S.text(ticket, guests.address, 23, 700)
 	link.custom_minimum_size.x = 620
 	link.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
@@ -633,12 +634,17 @@ func _page_online() -> void:
 	var there := S.column(S.panel(column, S.INK, 16, 28, 16), 6)
 	S.text(there, "Who\u2019s here" if guests.devices() else "Nobody yet. They may still be looking for their glasses.", 20, 700)
 	for device: String in guests.devices():
-		var line := S.line(there, 10)
+		# A full house takes more than one line, or it would run into the QR code.
+		var line := HFlowContainer.new()
+		line.custom_minimum_size.x = 680
+		line.add_theme_constant_override("h_separation", 14)
+		there.add_child(line)
 		S.text(line, guests.title(device), 19, 700, S.GOLD)
 		for each in guests.players():
 			if each.device == device:
-				S.chip(line, each.look, 24)
-				S.text(line, each.name, 19)
+				var one := S.line(line, 8)
+				S.chip(one, each.look, 24)
+				S.text(one, each.name, 19)
 	_name(S.button(foot, "Stop hosting", func() -> void: guests.host_wanted.emit(false), S.INK, S.PAPER, 22), "stop")
 	var copy := S.button(foot, "Copy the link", Callable(), S.INK, S.PAPER, 22)
 	copy.pressed.connect(func() -> void:
@@ -646,6 +652,28 @@ func _page_online() -> void:
 		copy.text = "Copied")
 	_name(copy, "copy")
 	_name(_main(foot, "Who\u2019s playing?", _go.bind("who")), "first")
+
+
+## The link as a QR code, as big as there is room for, to scan from the sofa.
+func _scan_me() -> void:
+	var picture := Qr.picture(guests.address)
+	if picture == null:
+		return
+	var plate := S.panel(_holder, Color.WHITE, 18, 8, 8)
+	plate.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	plate.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	plate.grow_vertical = Control.GROW_DIRECTION_BOTH
+	plate.offset_right = -44
+	plate.offset_top = -46
+	plate.offset_bottom = -46
+	var shown := TextureRect.new()
+	shown.texture = picture
+	shown.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	shown.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shown.custom_minimum_size = Vector2(690, 690)
+	shown.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(shown)
+	_parts.scan = shown
 
 
 func _stop_waiting() -> void:

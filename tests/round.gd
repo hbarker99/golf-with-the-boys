@@ -276,6 +276,7 @@ func _crowd() -> void:
 	_check("the menu asks to host", wants == [true])
 	guests.open("https://golf.example/play", "PUTT")
 	_check("and shows how to join", _has("Copy the link") and _chosen() == "Who\u2019s playing?", _chosen())
+	_check("with a code to scan", menu._parts.has("scan") and menu._parts.scan.texture.get_width() == Qr.squares(guests.address).size() + 8)
 	var got := guests.arrive("d1", "Nan's house", [
 		{"name": "  Nan\n ", "look": {"color": "ff00zz", "hat": "Crown", "trail": "Smoke"}}, {"name": "Ann"}, 7, {}])
 	_check("names are tidied up", got.map(func(each: Dictionary) -> String: return each.name) == ["Nan", "Ann" if menu.purse.names[0] != "Ann" else "Ann 2", "Guest", "Guest 2"], got)
