@@ -41,14 +41,14 @@ func _ready() -> void:
 
 	# A finger on a phone: up and down looks about, and two zoom.
 	await _again()
-	var aimed_at := game.aim_yaw
+	var kept_yaw := game.aim_yaw
 	var pitch := game.camera.pitch
 	var distance := game.camera.distance
 	game.look_about(10.0, 1.0)
 	_check("a finger going up looks up", absf(pitch - game.camera.pitch - 10.0) < 0.01, game.camera.pitch)
 	_check("fingers twice as far apart are twice as close", absf(distance / game.camera.distance - 2.0) < 0.01, game.camera.distance)
 	game.look_about(-10.0, -1.0)
-	_check("and back, with the aim where it was", absf(distance - game.camera.distance) < 0.01 and game.aim_yaw == aimed_at, game.camera.distance)
+	_check("and back, with the aim where it was", absf(distance - game.camera.distance) < 0.01 and game.aim_yaw == kept_yaw, game.camera.distance)
 
 	# Something that jumps back next to a ball would fire it off.
 	await _again()
@@ -73,7 +73,7 @@ func _ready() -> void:
 
 	# A touch screen decides, however late it is.
 	await _again()
-	var aimed_at := game.aim_yaw
+	var yaw := game.aim_yaw
 	game.decide(12.5, 0.3)
 	game.decide(-2.5, -1.0)
 	game.hit_ball()
