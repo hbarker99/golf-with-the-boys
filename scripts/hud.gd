@@ -93,7 +93,6 @@ func _ready() -> void:
 	power_bar = PowerBar.new()
 	root.add_child(power_bar)
 	power_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# The web page (tools/stream/web) leaves room for the bar here, so change both together.
 	_anchor(power_bar, 0.5, 1.0, Rect2(-540, -120, 1080, 92))
 	_shot = _text(root, 30, HORIZONTAL_ALIGNMENT_CENTER)
 	_anchor(_shot, 0.5, 1.0, Rect2(-500, -174, 1000, 42))

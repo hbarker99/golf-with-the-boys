@@ -69,8 +69,8 @@ var thought := 0.0
 var clock_on := false
 ## How late whoever is up sees things, in seconds. Nothing for somebody sitting here.
 var behind := 0.0
-## Their screen decides the aim and the power, and shows them at once.
-var _decided := false
+## The ball whose player's own screen decides the aim and the power, and shows them at once.
+var _decided: Ball
 ## What they had on their screen lately: the aim and the power.
 var _seen: Array[Dictionary] = []
 ## The game being played, or null while testing a course by yourself.
@@ -774,7 +774,7 @@ func _as_they_saw() -> void:
 	if behind <= 0.0:
 		return
 	var then := Engine.get_physics_frames() - roundi(behind * Engine.physics_ticks_per_second)
-	for i in range(-1 if _decided else _seen.size() - 1, -1, -1):
+	for i in range(-1 if _decided == ball else _seen.size() - 1, -1, -1):
 		if _seen[i].at <= then:
 			if _seen[i].slider > 0.0:
 				slider = _seen[i].slider
@@ -793,7 +793,7 @@ func _as_they_saw() -> void:
 func decide(right: float, power: float) -> void:
 	if state != State.AIMING or menu.active or editor.active or hud.panel_open():
 		return
-	_decided = true
+	_decided = ball
 	if right != 0.0:
 		_aimed = true
 		aim_yaw = wrapf(aim_yaw - right * _flipped(), -180.0, 180.0)
@@ -830,7 +830,7 @@ func hit_ball() -> void:
 	ball.launch(aim_direction() * speed, launch_spin(speed))
 	state = State.ROLLING
 	_seen.clear()
-	_decided = false
+	_decided = null
 	slider = 0.0
 	camera.orbit = 0.0
 	sounds.play("hit", 0.3 + 0.7 * speed / full, 0.9 + 0.4 * speed / full)
@@ -1316,7 +1316,7 @@ func _process(delta: float) -> void:
 		aim_yaw = wrapf(aim_yaw - signf(aim.x) * aim.x * aim.x * 95.0 * pace * _flipped() * delta, -180.0, 180.0)
 		if absf(aim.x) > 0.3:
 			_aimed = true
-			_decided = false
+			_decided = null
 		if club == Club.WEDGE:
 			loft = clampf(loft - signf(aim.y) * aim.y * aim.y * 50.0 * pace * delta, MIN_LOFT, MAX_LOFT)
 		else:
