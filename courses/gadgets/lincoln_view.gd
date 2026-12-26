@@ -37,7 +37,8 @@ LIGHT
 varying vec3 paint;
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	paint = COLOR.rgb;
+	// Lincoln's red, weathered.
+	paint = mix(vec3(dot(COLOR.rgb, vec3(0.3, 0.59, 0.11))), COLOR.rgb, 0.6) * vec3(1.0, 0.98, 0.94);
 	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	away = length(seen);
 	POSITION = PROJECTION_MATRIX * pulled_in(seen, away);
@@ -195,7 +196,7 @@ func _weather() -> void:
 	_air.sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	_air.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	_air.ambient_light_sky_contribution = 1.0
-	_air.ambient_light_energy = 1.4
+	_air.ambient_light_energy = 1.7
 	_air.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	_air.glow_enabled = true
 	_air.glow_intensity = 0.5

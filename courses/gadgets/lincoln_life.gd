@@ -41,6 +41,72 @@ void fragment() {
 	ROUGHNESS = 0.9;
 }
 """
+## The county flag on the pin and St George's over the castle gate, flying from their left edge.
+const BIG_FLAG := """
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert_wrap;
+uniform bool county = true;
+float petal(vec2 p, float wide, float tall) {
+	return length(vec2(p.x / wide, p.y / tall)) + 0.55 * abs(p.x) / wide - 1.0;
+}
+void vertex() {
+	float t = TIME * 4.2 - UV.x * 7.0;
+	VERTEX.z += UV.x * (0.13 * sin(t) + 0.05 * sin(t * 1.7 + UV.y * 3.0)) * 1.6;
+	VERTEX.y -= UV.x * UV.x * 0.16;
+	NORMAL = normalize(vec3(-UV.x * 0.75 * cos(t), 0.0, 1.0));
+}
+void fragment() {
+	vec2 p = (UV - 0.5) * vec2(5.0, -3.0);
+	float cross_ = min(abs(p.x), abs(p.y));
+	vec3 color = vec3(0.86, 0.85, 0.8);
+	vec3 red = vec3(0.62, 0.02, 0.03);
+	vec3 gold = vec3(0.9, 0.62, 0.04);
+	if (county) {
+		color = p.x * p.y < 0.0 ? vec3(0.0, 0.3, 0.09) : vec3(0.005, 0.05, 0.3);
+		color = mix(gold, color, step(0.44, cross_));
+		color = mix(red, color, step(0.32, cross_));
+		vec2 q = vec2(abs(p.x), p.y);
+		float lily = petal(q - vec2(0.0, 0.32), 0.2, 0.62);
+		vec2 o = q - vec2(0.36, 0.22);
+		lily = min(lily, max(abs(length(o * vec2(1.0, 0.8)) - 0.2) / 0.09 - 1.0, -o.y - 0.12 + step(0.0, -o.x) * -1.0));
+		lily = min(lily, max(q.x / 0.34, abs(p.y + 0.12) / 0.07) - 1.0);
+		lily = min(lily, petal(q - vec2(0.0, -0.36), 0.13, 0.36));
+		lily = min(lily, petal(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * (q - vec2(0.2, -0.34)), 0.1, 0.26));
+		color = mix(gold, color, step(0.0, lily));
+	} else {
+		color = mix(red, color, step(0.3, cross_));
+	}
+	ALBEDO = color;
+	BACKLIGHT = color * 0.4;
+	ROUGHNESS = 0.9;
+}
+"""
+## Short grass, mown one way and then the other.
+const TURF := """
+shader_type spatial;
+varying vec3 world;
+float some(vec2 p) {
+	return fract(sin(dot(floor(p), vec2(12.99, 78.23))) * 43758.5);
+}
+float smoothly(vec2 p) {
+	vec2 f = smoothstep(0.0, 1.0, fract(p));
+	return mix(mix(some(p), some(p + vec2(1, 0)), f.x), mix(some(p + vec2(0, 1)), some(p + vec2(1, 1)), f.x), f.y);
+}
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	vec2 p = world.xz;
+	float clear = 1.0 - smoothstep(0.02, 0.09, length(fwidth(p)));
+	float mown = smoothstep(0.47, 0.53, abs(fract(p.x * 0.5) - 0.5) * 2.0);
+	vec3 grass = mix(vec3(0.1, 0.165, 0.05), vec3(0.15, 0.225, 0.075), mown);
+	grass *= 0.86 + 0.28 * smoothly(p * 1.3);
+	grass *= mix(1.0, 0.62 + 0.76 * smoothly(p * vec2(34.0, 21.0)), clear);
+	ALBEDO = grass;
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.15;
+}
+"""
 const FLAG_COLORS := [Color("a8242b"), Color("e8e2d2"), Color("24457f"), Color("c9992f"), Color("2f6b47")]
 ## How close a rolling ball may come to a pigeon, and how long the pigeon stays away.
 const SHY := 5.0
@@ -76,6 +142,9 @@ func setup(piece: Piece) -> void:
 		_circle(_place(life.cathedral[i]), 16 if i == 0 else 9)
 	_flock(_course.gadget_folder.path_join("../models/" + str(piece.data.get("things", ""))).simplify_path(), life.pigeons)
 	_crowd(_course.gadget_folder.path_join("../models/" + str(piece.data.get("people", ""))).simplify_path(), life.get("people", []))
+	if life.has("castle"):
+		_hoist(self, _place(life.castle), 1.5 * _scale, false)
+	_dress_green.call_deferred()
 	_bells = _player("lincoln-bells.ogg", -15.0, false)
 	_player("lincoln-street.ogg", -13.0, true)
 	var wings := _sound("lincoln-wings.ogg", false)
@@ -85,6 +154,38 @@ func setup(piece: Piece) -> void:
 		_wings.unit_size = 12.0
 		_wings.volume_db = -4.0
 		add_child(_wings)
+
+
+## Real turf under the cup and a county flag on the pin, once every piece is there.
+func _dress_green() -> void:
+	for piece: Piece in _course.pieces.values():
+		if str(piece.data.type) != "green":
+			continue
+		for slab: CSGBox3D in piece.find_children("*", "CSGBox3D", true, false):
+			slab.material = _shader(TURF)
+		for each: MeshInstance3D in piece.find_children("*", "MeshInstance3D", true, false):
+			if each.mesh is BoxMesh:
+				each.visible = false
+		var cup: Array = piece.data.cup
+		_hoist(piece, Vector3(cup[0] + 0.05, piece.size(Vector3.ONE).y + 2.86, cup[1]), 1.15, true)
+
+
+func _hoist(on: Node3D, top: Vector3, tall: float, county: bool) -> void:
+	var cloth := PlaneMesh.new()
+	cloth.orientation = PlaneMesh.FACE_Z
+	cloth.size = Vector2(tall * 5.0 / 3.0, tall)
+	cloth.subdivide_width = 14
+	cloth.center_offset = Vector3(tall * 5.0 / 6.0, -tall / 2.0, 0)
+	var look := _shader(BIG_FLAG)
+	look.set_shader_parameter("county", county)
+	Build.mesh(on, cloth, top, look)
+
+
+func _shader(code: String) -> ShaderMaterial:
+	var made := ShaderMaterial.new()
+	made.shader = Shader.new()
+	made.shader.code = code
+	return made
 
 
 func _place(at: Array) -> Vector3:
@@ -270,7 +371,7 @@ func _crowd(path: String, people: Array) -> void:
 		stood.rotation.y = deg_to_rad(float(who.turn))
 		add_child(stood)
 		var shown := MeshInstance3D.new()
-		shown.mesh = model.mesh
+		shown.mesh = _recoated(model.mesh, who.coat) if who.has("coat") else model.mesh
 		shown.material_override = cloth
 		shown.scale = Vector3.ONE * _scale
 		stood.add_child(shown)
@@ -285,6 +386,20 @@ func _crowd(path: String, people: Array) -> void:
 			_:
 				_people.append(shown)
 	made.queue_free()
+
+
+## The same person with their red coat in another colour, so nobody meets themselves up the street.
+static func _recoated(mesh: Mesh, coat: Array) -> Mesh:
+	var arrays := mesh.surface_get_arrays(0)
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	for i in colors.size():
+		var was := colors[i]
+		if was.r > 0.12 and was.r > 3.2 * was.g and was.r > 3.2 * was.b:
+			colors[i] = Color(coat[0], coat[1], coat[2]) * (was.r / 0.55)
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var made := ArrayMesh.new()
+	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return made
 
 
 ## They go over sideways, and lie there for a while.
