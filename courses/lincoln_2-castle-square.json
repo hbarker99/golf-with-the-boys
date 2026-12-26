@@ -1,6 +1,5 @@
 {
- "name": "Lincoln test: Castle Hill square",
- "testing": true,
+ "name": "Lincoln 2: Castle Hill square",
  "clubs": ["putter"],
  "area": [-140, -175, 255, 135],
  "lost_below": 2,
