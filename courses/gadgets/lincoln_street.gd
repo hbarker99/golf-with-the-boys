@@ -13,16 +13,16 @@ uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repe
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float rough = 0.9;
 uniform float strong = 1.0;
+// On sheets with signs and shop fronts, blue says which parts are glass.
+uniform sampler2D relief : filter_linear_mipmap, repeat_enable, hint_default_black;
+uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform float bumps = 0.0;
+// Where the glass is: 0 nowhere, 1 all of it, 2 where the relief says so, 3 where the paint is see-through.
+uniform int glass = 0;
 varying vec3 world;
-float some(vec3 p) {
-	return fract(sin(dot(p, vec3(12.99, 78.23, 37.7))) * 43758.5);
-}
+// Soft blotches, about one for every whole step of p. Read from a picture, which is far cheaper than working them out.
 float smoothly(vec3 p) {
-	vec3 i = floor(p);
-	vec3 f = smoothstep(0.0, 1.0, fract(p));
-	return mix(mix(mix(some(i), some(i + vec3(1, 0, 0)), f.x), mix(some(i + vec3(0, 1, 0)), some(i + vec3(1, 1, 0)), f.x), f.y),
-			mix(mix(some(i + vec3(0, 0, 1)), some(i + vec3(1, 0, 1)), f.x), mix(some(i + vec3(0, 1, 1)), some(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+	return texture(noise, vec2(p.x + p.z * 0.83, p.y + p.z * 0.31) / 64.0).r;
 }
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -54,12 +54,31 @@ void fragment() {
 	ALBEDO = color * mix(1.0, 0.74 + 0.5 * worn, step(0.001, bumps));
 	ROUGHNESS = rough;
 	SPECULAR = 0.3;
+	float pane = glass == 1 ? 1.0 : glass == 2 ? texture(relief, UV).b : glass == 3 ? 1.0 - COLOR.a : 0.0;
+	if (pane > 0.01) {
+		// Old glass is never quite flat, so each window shows its own bit of sky and rooftops.
+		vec3 out_of = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		vec3 wavy = vec3(smoothly(world * 0.9), smoothly(world * 0.9 + 17.0), smoothly(world * 0.9 + 41.0)) - 0.5;
+		wavy += 0.35 * (vec3(smoothly(world * 4.0), smoothly(world * 4.0 + 17.0), smoothly(world * 4.0 + 41.0)) - 0.5);
+		vec3 looking = normalize((INV_VIEW_MATRIX * vec4(-VIEW, 0.0)).xyz);
+		vec3 back = reflect(looking, normalize(out_of + wavy * 0.16));
+		float roofs = 0.26 + 0.22 * smoothly(vec3(back.x * 5.0, 0.0, back.z * 5.0) + floor(world * 0.2));
+		vec3 sky = mix(vec3(0.70, 0.76, 0.80), vec3(0.25, 0.42, 0.68), smoothstep(0.2, 0.9, back.y));
+		vec3 across_the_road = mix(vec3(0.10, 0.085, 0.07), vec3(0.23, 0.18, 0.135), smoothstep(-0.3, 0.3, back.y));
+		vec3 mirrored = mix(across_the_road, sky, smoothstep(roofs - 0.03, roofs + 0.03, back.y));
+		float edge_on = 0.14 + 0.86 * pow(1.0 - clamp(dot(VIEW, NORMAL), 0.0, 1.0), 4.0);
+		ALBEDO *= mix(1.0, 0.75, pane);
+		EMISSION = mirrored * edge_on * pane;
+		ROUGHNESS = mix(ROUGHNESS, 0.08, pane);
+		SPECULAR = mix(SPECULAR, 0.6, pane);
+	}
 }
 """
 ## Setts down the middle, flagstones along the shops, and plain ground further off.
 const GROUND := """
 shader_type spatial;
 uniform sampler2D paint : filter_linear, repeat_disable;
+uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform vec2 corner;
 uniform vec2 reach;
 uniform float scale = 1.0;
@@ -68,8 +87,7 @@ float some(vec2 p) {
 	return fract(sin(dot(floor(p), vec2(12.99, 78.23))) * 43758.5);
 }
 float smoothly(vec2 p) {
-	vec2 f = smoothstep(0.0, 1.0, fract(p));
-	return mix(mix(some(p), some(p + vec2(1, 0)), f.x), mix(some(p + vec2(0, 1)), some(p + vec2(1, 1)), f.x), f.y);
+	return texture(noise, p / 64.0).r;
 }
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / scale;
@@ -84,7 +102,7 @@ vec4 rounded(vec2 p, vec2 size, out vec2 lean) {
 	vec2 mid = fract(cell) - 0.5;
 	vec2 edge = (0.5 - abs(mid)) * size;
 	float rim = min(edge.x, edge.y);
-	lean = sign(mid) * vec2(1.0 - smoothstep(0.0, 0.045, edge.x), 1.0 - smoothstep(0.0, 0.04, edge.y)) * clear;
+	lean = sign(mid) * vec2(1.0 - smoothstep(0.0, 0.05, edge.x), 1.0 - smoothstep(0.0, 0.05, edge.y)) * clear;
 	return vec4(rim, some(floor(cell)), some(floor(cell) + 71.0), clear);
 }
 void fragment() {
@@ -134,8 +152,13 @@ void fragment() {
 	rest = mix(rest, vec3(0.13, 0.10, 0.065), smoothstep(0.62, 0.8, smoothly(p * 0.6 + 4.0)) * 0.6);
 	rest *= 0.8 + 0.4 * smoothly(p * 23.0);
 	float hard = smoothstep(0.4, 0.6, here.g);
-	ALBEDO = mix(rest, paved, hard);
-	vec2 tip = mix(lean * 0.55, vec2(lean_flag.y, lean_flag.x) * 0.18, path) * hard * (1.0 - kerb);
+	// Setts are worn round, and light doesn't get down between them.
+	float down_in = mix((1.0 - smoothstep(0.0, 0.03, sett.x)) * sett.w, (1.0 - smoothstep(0.0, 0.015, flag.x)) * flag.w * 0.7, path) * hard * (1.0 - kerb);
+	ALBEDO = mix(rest, paved, hard) * (1.0 - 0.45 * down_in);
+	AO = 1.0 - 0.6 * down_in;
+	AO_LIGHT_AFFECT = 0.4;
+	vec2 tip = mix(lean * 0.95, vec2(lean_flag.y, lean_flag.x) * 0.45, path) * hard * (1.0 - kerb);
+	tip += (vec2(sett.y, sett.z) - 0.5) * 0.22 * sett.w * (1.0 - path) * hard;
 	tip += (vec2(smoothly(p * 6.0), smoothly(p * 6.0 + 31.0)) - 0.5) * 0.16;
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(tip.x, 0.0, tip.y, 0.0)).xyz);
 	ROUGHNESS = mix(0.95, mix(0.62, 0.75, path) + 0.25 * joint, hard);
@@ -241,9 +264,18 @@ const TONES := {
 	"pale": [1.0, Color(0.95, 0.95, 0.95), 0.03],
 }
 
+## How long a stretch of street is drawn as one, in the game's metres.
+const BLOCK := 40.0
+## Trees this far away are drawn with fewer leaves.
+const SIMPLER := 55.0
+
+## Which materials are windows, or have windows in them: see `glass` in BUILDINGS.
+const GLASS := {"leaded glass": 1, "shop glass": 1, "quarries": 1, "prints": 2, "plain": 3}
+
 ## Kept between holes, since reading the buildings takes a moment.
 static var _scenes := {}
 static var _looks := {}
+static var _blotches: Texture2D
 
 
 var _course: Course
@@ -253,6 +285,7 @@ var _inside: Image
 var _corner := Vector2.ZERO
 var _reach := Vector2.ONE
 var _outside := {}
+var _gathered := {}
 
 
 func setup(piece: Piece) -> void:
@@ -271,6 +304,7 @@ func setup(piece: Piece) -> void:
 	ground.set_shader_parameter("corner", _corner)
 	ground.set_shader_parameter("reach", _reach)
 	ground.set_shader_parameter("scale", _scale)
+	ground.set_shader_parameter("noise", _noise())
 	_land(file.near, ground, file.green)
 	_land(file.far, ground)
 	_walls(file.solid)
@@ -280,6 +314,7 @@ func setup(piece: Piece) -> void:
 		var path := _course.gadget_folder.path_join("../models/" + model).simplify_path()
 		if not _add_buildings(path, file.lift):
 			_course.problem.emit("The model %s doesn't work" % model)
+	_show_gathered()
 
 
 ## Over a wall and into a garden is lost, once it touches the ground there.
@@ -296,6 +331,45 @@ func _physics_process(delta: float) -> void:
 		if _outside[ball] > 0.6:
 			_outside.erase(ball)
 			_course.lost.emit(ball, "Over the wall and into a garden. One stroke penalty.")
+
+
+## Blotches with a step of one dot: 64 of them across, four dots each.
+static func _noise() -> Texture2D:
+	if _blotches == null:
+		var picks := RandomNumberGenerator.new()
+		picks.seed = 5
+		var dots := Image.create_empty(64, 64, false, Image.FORMAT_L8)
+		for y in 64:
+			for x in 64:
+				dots.set_pixel(x, y, Color.from_hsv(0, 0, picks.randf()))
+		var made := Image.create_empty(256, 256, false, Image.FORMAT_L8)
+		for y in 256:
+			for x in 256:
+				var i := Vector2i(x / 4, y / 4)
+				var f := Vector2(smoothstep(0.0, 1.0, x % 4 / 4.0), smoothstep(0.0, 1.0, y % 4 / 4.0))
+				var top := lerpf(dots.get_pixel(i.x, i.y).r, dots.get_pixel((i.x + 1) % 64, i.y).r, f.x)
+				var low := lerpf(dots.get_pixel(i.x, (i.y + 1) % 64).r, dots.get_pixel((i.x + 1) % 64, (i.y + 1) % 64).r, f.x)
+				made.set_pixel(x, y, Color.from_hsv(0, 0, lerpf(top, low, f.y)))
+		made.generate_mipmaps()
+		_blotches = ImageTexture.create_from_image(made)
+	return _blotches
+
+
+## Small shapes that share a material and a stretch of street are drawn as one, see _show_gathered.
+func _gather(mesh: Mesh, at: Transform3D, look: Material) -> void:
+	var key := [look, Vector2i((Vector2(at.origin.x, at.origin.z) / BLOCK).floor())]
+	if not _gathered.has(key):
+		_gathered[key] = SurfaceTool.new()
+	_gathered[key].append_from(mesh, 0, at)
+
+
+func _show_gathered() -> void:
+	for key: Array in _gathered:
+		var shown := MeshInstance3D.new()
+		shown.mesh = _gathered[key].commit()
+		shown.material_override = key[0]
+		add_child(shown)
+	_gathered.clear()
 
 
 func _shader(code: String) -> ShaderMaterial:
@@ -398,32 +472,24 @@ func _fence(pieces: Array) -> void:
 		body.position = Vector3(from.at[0], from.at[1], from.at[2]) * _scale
 		body.rotation.y = deg_to_rad(from.turn)
 		add_child(body)
-		var lean := Node3D.new()
-		lean.rotation.z = deg_to_rad(from.tilt)
-		body.add_child(lean)
+		var lean := body.transform * Transform3D(Basis(Vector3.BACK, deg_to_rad(from.tilt)), Vector3.ZERO)
 		var is_wall: bool = from.kind == "wall"
 		var high := (1.75 if is_wall else 1.15) * _scale
 		var thick := (0.4 if is_wall else 0.3) * _scale
 		var solid := Build.collision(body, Build.box_shape(Vector3(long + 0.12, high * 2.0, thick)))
-		solid.rotation.z = lean.rotation.z
+		solid.rotation.z = deg_to_rad(from.tilt)
 		if is_wall:
-			Build.mesh(lean, Build.box_mesh(Vector3(long + 0.06, high * 1.6, thick - 0.06)), Vector3(0, high * 0.2 - 0.06, 0), brick)
-			Build.mesh(lean, Build.box_mesh(Vector3(long + 0.1, 0.12, thick + 0.1)), Vector3(0, high - 0.06, 0), coping)
+			_gather(Build.box_mesh(Vector3(long + 0.06, high * 1.6, thick - 0.06)), lean * Transform3D(Basis.IDENTITY, Vector3(0, high * 0.2 - 0.06, 0)), brick)
+			_gather(Build.box_mesh(Vector3(long + 0.1, 0.12, thick + 0.1)), lean * Transform3D(Basis.IDENTITY, Vector3(0, high - 0.06, 0)), coping)
 			continue
 		# A low kerb with iron railings on it.
-		Build.mesh(lean, Build.box_mesh(Vector3(long + 0.06, 0.9, thick)), Vector3(0, -0.15, 0), coping)
+		_gather(Build.box_mesh(Vector3(long + 0.06, 0.9, thick)), lean * Transform3D(Basis.IDENTITY, Vector3(0, -0.15, 0)), coping)
 		for each: float in [0.24, 0.93]:
-			Build.mesh(lean, Build.box_mesh(Vector3(long + 0.06, 0.05, 0.07)), Vector3(0, high * each, 0), iron)
-		var bars := MultiMesh.new()
-		bars.transform_format = MultiMesh.TRANSFORM_3D
-		bars.mesh = Build.box_mesh(Vector3(0.035, high * 0.88, 0.035))
-		bars.instance_count = maxi(1, roundi(long / 0.21))
-		for i in bars.instance_count:
-			bars.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(((i + 0.5) / bars.instance_count - 0.5) * long, high * 0.6, 0)))
-		var shown := MultiMeshInstance3D.new()
-		shown.multimesh = bars
-		shown.material_override = iron
-		lean.add_child(shown)
+			_gather(Build.box_mesh(Vector3(long + 0.06, 0.05, 0.07)), lean * Transform3D(Basis.IDENTITY, Vector3(0, high * each, 0)), iron)
+		var bar := Build.box_mesh(Vector3(0.035, high * 0.88, 0.035))
+		var count := maxi(1, roundi(long / 0.21))
+		for i in count:
+			_gather(bar, lean * Transform3D(Basis.IDENTITY, Vector3(((i + 0.5) / count - 0.5) * long, high * 0.6, 0)), iron)
 
 
 ## Everything that stands in the street, one model for each kind.
@@ -446,8 +512,7 @@ func _furnish(path: String, things: Array) -> void:
 			"rail":
 				kinds = ["post"]
 				var to := Vector3(thing.to[0], thing.to[1], thing.to[2]) * _scale
-				var bar := Build.mesh(self, Build.cylinder_mesh(0.03 * _scale, at.distance_to(to)), (at + to) / 2.0 + Vector3(0, 0.95 * _scale, 0), rail)
-				bar.basis = Basis(Quaternion(Vector3.UP, (to - at).normalized()))
+				_gather(Build.cylinder_mesh(0.03 * _scale, at.distance_to(to)), Transform3D(Basis(Quaternion(Vector3.UP, (to - at).normalized())), (at + to) / 2.0 + Vector3(0, 0.95 * _scale, 0)), rail)
 				_solid(at, Vector3(0.14, 2.2, 0.14), turn)
 			"post":
 				_solid(at, Vector3(0.14, 2.2, 0.14), turn)
@@ -464,28 +529,54 @@ func _furnish(path: String, things: Array) -> void:
 				kinds = [which + "-wood", which + "-leaves"]
 				turn = Basis(Vector3.UP, i * 2.4).scaled(Vector3.ONE * _scale * float(thing.tall) / 11.0)
 		for kind in kinds:
-			if not places.has(kind):
-				places[kind] = []
-			places[kind].append(Transform3D(turn, at))
-	for kind: String in places:
+			var key := [kind, Vector2i((Vector2(at.x, at.z) / BLOCK / 1.5).floor())]
+			if not places.has(key):
+				places[key] = []
+			places[key].append(Transform3D(turn, at))
+	for key: Array in places:
+		var kind: String = key[0]
 		var mesh: Mesh = shapes.get(kind)
 		if mesh == null:
 			continue
 		var many := MultiMesh.new()
 		many.transform_format = MultiMesh.TRANSFORM_3D
 		many.mesh = mesh
-		many.instance_count = places[kind].size()
+		many.instance_count = places[key].size()
 		for i in many.instance_count:
-			many.set_instance_transform(i, places[kind][i])
+			many.set_instance_transform(i, places[key][i])
 		var shown := MultiMeshInstance3D.new()
 		shown.multimesh = many
-		if kind.ends_with("leaves"):
-			var look := _shader(LEAVES)
-			var plain := mesh.surface_get_material(0)
-			if plain is ShaderMaterial:
-				look.set_shader_parameter("picture", plain.get_shader_parameter("picture"))
-			shown.material_override = look
 		add_child(shown)
+		if not kind.begins_with("tree"):
+			continue
+		shown.material_override = _leaves(mesh) if kind.ends_with("leaves") else null
+		if kind.begins_with("tree3"):
+			continue
+		# Leaves are slow to draw, so further off each tree is a simpler one.
+		shown.visibility_range_end = SIMPLER
+		var simple: Mesh = shapes.get("tree3-" + kind.get_slice("-", 1))
+		var others := many.duplicate() as MultiMesh
+		others.mesh = simple
+		var far := MultiMeshInstance3D.new()
+		far.multimesh = others
+		far.material_override = _leaves(simple) if kind.ends_with("leaves") else null
+		far.visibility_range_begin = SIMPLER
+		add_child(far)
+		# And the shadow of a tree doesn't show which kind it was.
+		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var shade := far.duplicate() as MultiMeshInstance3D
+		shade.visibility_range_begin = 0.0
+		shade.visibility_range_end = SIMPLER
+		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		add_child(shade)
+
+
+func _leaves(mesh: Mesh) -> ShaderMaterial:
+	var look := _shader(LEAVES)
+	var plain := mesh.surface_get_material(0)
+	if plain is ShaderMaterial:
+		look.set_shader_parameter("picture", plain.get_shader_parameter("picture"))
+	return look
 
 
 func _solid(at: Vector3, size: Vector3, turn: Basis) -> void:
@@ -553,5 +644,10 @@ func _look(plain: BaseMaterial3D) -> ShaderMaterial:
 	var tone: Array = TONES.get(called, TONES.get(called.get_slice("_", 0), [1.0, Color.WHITE, 0.0]))
 	made.set_shader_parameter("strong", tone[0])
 	made.set_shader_parameter("tint", plain.albedo_color * tone[1])
-	made.set_shader_parameter("bumps", tone[2])
+	var panes: int = GLASS.get(called, 0)
+	made.set_shader_parameter("glass", panes)
+	if plain.normal_enabled and plain.normal_texture:
+		made.set_shader_parameter("relief", plain.normal_texture)
+	made.set_shader_parameter("bumps", 0.0 if panes else tone[2])
+	made.set_shader_parameter("noise", _noise())
 	return made

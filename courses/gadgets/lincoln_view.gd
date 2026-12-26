@@ -113,6 +113,7 @@ void fragment() {
 	ALBEDO = far_off(lit(color, normalize(normal + (tuft - 0.5) * 0.9)), away);
 }
 """
+## Nothing here may use TIME: the light from the sky would be worked out again for every single frame.
 const SKY := """
 shader_type sky;
 uniform sampler2D picture : source_color, filter_linear, repeat_enable;
@@ -125,7 +126,7 @@ void sky() {
 		COLOR = mix(vec3(0.42, 0.40, 0.37), vec3(0.24, 0.20, 0.155), smoothstep(0.0, -0.5, way.y));
 	} else {
 		float up = asin(clamp(way.y, -1.0, 1.0));
-		vec2 at = vec2(atan(way.x, -way.z) / TAU + 0.0003 * TIME * 0.2, (PI * 0.5 - up) / (PI * 0.6667) / 0.7598);
+		vec2 at = vec2(atan(way.x, -way.z) / TAU, (PI * 0.5 - up) / (PI * 0.6667) / 0.7598);
 		vec3 color = textureLod(picture, vec2(at.x, clamp(at.y, 0.001, 0.985)), 0.0).rgb;
 		color = mix(color, haze, smoothstep(0.045, -0.004, way.y));
 		float near = dot(way, sun_way);
@@ -139,6 +140,10 @@ void sky() {
 const KEPT := ["sky", "ambient_light_source", "ambient_light_sky_contribution", "ambient_light_energy", "ambient_light_color",
 		"reflected_light_source", "glow_enabled", "glow_intensity", "glow_bloom", "glow_hdr_threshold", "glow_blend_mode",
 		"tonemap_mode", "tonemap_exposure", "tonemap_white", "adjustment_enabled", "adjustment_contrast", "adjustment_saturation"]
+
+## Places on the street to look from, and how far off things start being pulled in: see LIGHT.
+const STREET := [Vector3(-6, -28, 212), Vector3(20, -10, 110), Vector3(0, 6, -20), Vector3(-40, 30, -60), Vector3(30, 25, 60)]
+const NEAR := 330.0 / 1.6
 
 ## Kept between holes, since reading it all takes a moment.
 static var _parts := []
@@ -235,7 +240,8 @@ static func _read(path: String) -> bool:
 		var kind := str(each.name).get_slice("_", 0)
 		var look := _look(kind)
 		if kind == "trees":
-			_parts.append([_trees(each.mesh, int(str(each.name).get_slice("_", 2))), look])
+			for many: MultiMesh in _trees(each.mesh, int(str(each.name).get_slice("_", 2))):
+				_parts.append([many, look])
 			continue
 		var plain := each.mesh.surface_get_material(0)
 		if plain is BaseMaterial3D and plain.albedo_texture:
@@ -251,21 +257,33 @@ static func _read(path: String) -> bool:
 	return true
 
 
-static func _trees(dots: Mesh, far: int) -> MultiMesh:
+## One lot for each eighth of the way round, so that those behind you needn't be drawn.
+static func _trees(dots: Mesh, far: int) -> Array[MultiMesh]:
 	var arrays := dots.surface_get_arrays(0)
 	var places: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var sizes: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-	var many := MultiMesh.new()
-	many.transform_format = MultiMesh.TRANSFORM_3D
-	many.use_colors = true
-	many.mesh = _crown([[9, 7], [6, 5], [5, 3]][mini(far, 2)])
-	many.instance_count = places.size()
+	var ways := {}
 	for i in places.size():
-		var turn := Basis(Vector3.UP, i * 2.4).scaled(Vector3(sizes[i].y, sizes[i].x * 0.47, sizes[i].y))
-		many.set_instance_transform(i, Transform3D(turn, places[i] + Vector3(0, sizes[i].x * 0.52, 0)))
-		many.set_instance_color(i, colors[i])
-	return many
+		var way := floori((atan2(places[i].z, places[i].x) + PI) / TAU * 8.0) % 8
+		if not ways.has(way):
+			ways[way] = PackedInt32Array()
+		ways[way].append(i)
+	var crown := _crown([[9, 7], [6, 4], [4, 1]][mini(far, 2)])
+	var all: Array[MultiMesh] = []
+	for way: int in ways:
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.use_colors = true
+		many.mesh = crown
+		many.instance_count = ways[way].size()
+		for k in many.instance_count:
+			var i: int = ways[way][k]
+			var turn := Basis(Vector3.UP, i * 2.4).scaled(Vector3(sizes[i].y, sizes[i].x * 0.47, sizes[i].y))
+			many.set_instance_transform(k, Transform3D(turn, places[i] + Vector3(0, sizes[i].x * 0.52, 0)))
+			many.set_instance_color(k, colors[i])
+		all.append(many)
+	return all
 
 
 ## A lumpy ball of leaves.
@@ -294,6 +312,31 @@ func _add(many: MultiMesh, look: Material) -> void:
 	shown.material_override = look
 	shown.scale = Vector3.ONE * _scale
 	shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Never left out for being too far away.
-	shown.custom_aabb = AABB(Vector3(-400, -80, -400), Vector3(800, 160, 800))
+	shown.custom_aabb = _reach(many)
 	add_child(shown)
+
+
+## Roughly where a part ends up once it's pulled in, seen from any place on the street.
+static func _reach(many: MultiMesh) -> AABB:
+	var dots := PackedVector3Array()
+	if many.instance_count > 1:
+		for i in range(0, many.instance_count, 7):
+			dots.append(many.get_instance_transform(i).origin)
+	else:
+		var corners: PackedVector3Array = many.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for i in range(0, corners.size(), 97):
+			dots.append(corners[i])
+	var found := AABB()
+	var first := true
+	for from: Vector3 in STREET:
+		for dot in dots:
+			var way := dot - from
+			var real := way.length()
+			# In real metres, like the parts. The shaders do the same in the game's.
+			if real > NEAR:
+				dot = from + way * ((NEAR + (870.0 / 1.6 - NEAR) * log(real / NEAR) / log(140.0)) / real)
+			if first:
+				found = AABB(dot, Vector3.ZERO)
+				first = false
+			found = found.expand(dot)
+	return found.grow(45.0)

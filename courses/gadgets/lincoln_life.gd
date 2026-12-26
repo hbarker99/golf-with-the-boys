@@ -384,6 +384,7 @@ func _crowd(path: String, people: Array) -> void:
 		add_child(stood)
 		var shown := MeshInstance3D.new()
 		shown.mesh = _recoated(model.mesh, who.coat) if who.has("coat") else model.mesh
+		shown.visibility_range_end = 150.0
 		shown.material_override = cloth
 		shown.scale = Vector3.ONE * _scale
 		stood.add_child(shown)
