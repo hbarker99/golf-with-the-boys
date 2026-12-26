@@ -208,6 +208,8 @@ func _dress() -> void:
 	_paint = _course.gadget("sea_paint.gd").new()
 	if _gadget("lower") == null or not _paint.start(_course, "station"):
 		return
+	# Dry in here, whatever the last hole set.
+	_paint.ripples = 0.0
 	_bed = _course.gadget("sea_bed.gd").new()
 	_bed.start(self, _paint, _course.gadget("reef_look.gd"), 21)
 	_grow_reef()

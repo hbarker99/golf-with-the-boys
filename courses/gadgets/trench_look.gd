@@ -215,6 +215,8 @@ func _dress() -> void:
 	_paint = _course.gadget("sea_paint.gd").new()
 	if _gadget("ledge") == null or not _paint.start(_course, "trench"):
 		return
+	# No sunlight gets down this far, whatever the last hole set.
+	_paint.ripples = 0.0
 	var wet := _gadget("underwater")
 	if wet:
 		wet.leave_to_fog()

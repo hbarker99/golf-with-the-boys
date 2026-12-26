@@ -115,6 +115,7 @@ void fragment() {
 
 const CLOTHS := {"ff8b5a": "e2412f", "5fb8ff": "2f86cf", "ffd45a": "f2b622"}
 const GULLS := 6
+const SHADOWS := {"directional_shadow_split_1": 0.08, "directional_shadow_split_2": 0.2, "directional_shadow_split_3": 0.45, "shadow_blur": 2.0}
 const SUN := Vector3(0.45, 0.79, 0.42)
 
 var _course: Course
@@ -124,6 +125,8 @@ var _ship: Node
 var _water: ShaderMaterial
 var _air: Environment
 var _sky_was: Sky
+var _sun: DirectionalLight3D
+var _sun_was := {}
 var _gulls: Array[MeshInstance3D] = []
 var _hanging: Array[Node3D] = []
 
@@ -143,6 +146,9 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if _air:
 		_air.sky = _sky_was
+	if is_instance_valid(_sun):
+		for key: String in _sun_was:
+			_sun.set(key, _sun_was[key])
 
 
 func _dress() -> void:
@@ -152,6 +158,8 @@ func _dress() -> void:
 	_ship = _gadget("sea")
 	if _ship == null or not _paint.start(_course, "ship"):
 		return
+	# Up here there is no water above it, whatever the last hole set.
+	_paint.ripples = 0.0
 	_fill_sea()
 	_place_rocks()
 	_dress_ship()
@@ -163,7 +171,18 @@ func _dress() -> void:
 		if gull:
 			gull.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_gulls.append(gull)
+	_sharpen_shadows()
 	set_process(true)
+
+
+## The sun nearly runs along the sides of the houses, which gives their shadows teeth. More
+## of the detail goes to what is near, and the edges are softer.
+func _sharpen_shadows() -> void:
+	for sun: DirectionalLight3D in get_tree().root.find_children("*", "DirectionalLight3D", true, false):
+		for key: String in SHADOWS:
+			_sun_was[key] = sun.get(key)
+			sun.set(key, SHADOWS[key])
+		_sun = sun
 
 
 func _gadget(id: String) -> Node:

@@ -37,7 +37,9 @@ varying vec3 facing;
 float seam(float at, float size, float width, float pixel) {
 	float blur = pixel / size;
 	float d = abs(fract(at / size - 0.5) - 0.5);
-	return (1.0 - smoothstep(width / size, width / size + blur * 1.5, d)) * (1.0 - clamp(blur * 3.0, 0.0, 1.0));
+	// Thinner than a point of the picture it gets fainter, not wider.
+	float faint = min(1.0, 1.5 * width / max(pixel, 0.0001));
+	return (1.0 - smoothstep(width / size, width / size + blur * 1.5, d)) * faint * (1.0 - clamp(blur * 3.0, 0.0, 1.0));
 }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void vertex() {
@@ -106,7 +108,8 @@ void fragment() {
 		float own = hash(vec2(board, 3.0 + sign(place.x)));
 		float grain = texture(sea, vec2(across * 0.9, place.z * 0.045 + own)).b * 0.55 + texture(sea, vec2(across * 0.35, place.z * 0.02 + own * 7.0)).g * 0.45;
 		color *= (0.70 + 0.16 * own) * (0.78 + 0.42 * mix(0.5, grain, fine));
-		float caulk = max(seam(across, 0.32, 0.014, pixel), seam(place.z + own * 5.0, 5.0, 0.012, pixel));
+		// Seen from low down, a point covers much more along the boards than across them.
+		float caulk = max(seam(across, 0.32, 0.014, fwidth(place.x) + fwidth(place.y)), seam(place.z + own * 5.0, 5.0, 0.012, fwidth(place.z)));
 		color *= 1.0 - 0.7 * caulk;
 		ROUGHNESS = 0.42;
 		shine = 0.10;
