@@ -376,17 +376,18 @@ func _snap() -> void:
 	# A little early is fine, or every other picture would just miss its turn.
 	if now - _filmed < _film_every - 4000:
 		return
-	if _sending >= 0:
-		if not WorkerThreadPool.is_task_completed(_sending):
-			return
-		WorkerThreadPool.wait_for_task_completion(_sending)
-		_sending = -1
 	_filmed = now
 	_drawn = frame
 	_small.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _fetch() -> void:
+	if _sending >= 0:
+		# The last one still hasn't gone, so this one is skipped.
+		if not WorkerThreadPool.is_task_completed(_sending):
+			return
+		WorkerThreadPool.wait_for_task_completion(_sending)
+		_sending = -1
 	var image := _small.get_texture().get_image()
 	if image == null or image.is_empty():
 		return
