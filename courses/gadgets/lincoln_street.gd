@@ -89,13 +89,15 @@ vec4 rounded(vec2 p, vec2 size, out vec2 lean) {
 }
 void fragment() {
 	vec2 p = world.xz;
-	vec3 here = texture(paint, (p - corner) / reach).rgb;
+	vec4 here = texture(paint, (p - corner) / reach);
 	float wall = here.r * 8.0;
+	// Pavements squeeze up where the street is narrow.
+	float side = 1.3 * here.a;
 	// York stone along the walls of the street, a kerb, a drain of long setts, and setts in the middle.
 	float street = smoothstep(-41.0, -40.0, p.y);
 	float wave = 0.02 * smoothly(p * 0.8);
-	float path = (1.0 - smoothstep(1.22, 1.25, wall + wave)) * street;
-	float kerb = (1.0 - smoothstep(1.38, 1.41, wall + wave)) * street - path;
+	float path = (1.0 - smoothstep(side - 0.03, side, wall + wave)) * street;
+	float kerb = (1.0 - smoothstep(side + 0.13, side + 0.16, wall + wave)) * street - path;
 	float patches = smoothly(p * 0.45) * 0.6 + smoothly(p * 1.7) * 0.4;
 	vec2 lean;
 	vec2 lean_flag;
@@ -117,7 +119,7 @@ void fragment() {
 	vec3 paved = mix(granite, slab, path);
 	float ends = 1.0 - smoothstep(0.0, 0.012, abs(fract(p.y / 0.9) - 0.5) * 0.9 - 0.438);
 	paved = mix(paved, vec3(0.43, 0.41, 0.36) * (0.9 + 0.2 * smoothly(p * 9.0)) * mix(0.55, 1.0, ends), kerb);
-	float gutter = smoothstep(1.39, 1.42, wall + wave) * (1.0 - smoothstep(1.5, 1.62, wall + wave)) * street;
+	float gutter = smoothstep(side + 0.14, side + 0.17, wall + wave) * (1.0 - smoothstep(side + 0.25, side + 0.37, wall + wave)) * street;
 	paved *= 1.0 - 0.35 * gutter;
 	paved *= 0.74 + 0.5 * patches;
 	// Less sky reaches the foot of a wall.
@@ -219,7 +221,7 @@ const BLACK_PAINT := Color("151617")
 
 ## Materials by name: how strong their colours are, a tint, and how deep the joints between the stones.
 const TONES := {
-	"brick": [0.47, Color(0.86, 0.85, 0.82), 0.05],
+	"brick": [0.5, Color(0.86, 0.9, 0.8), 0.05],
 	"lincoln bond": [0.62, Color(0.92, 0.9, 0.86), 0.05],
 	"lincoln limestone": [0.85, Color(0.95, 0.95, 0.95), 0.06],
 	"rubble": [0.85, Color(0.95, 0.95, 0.95), 0.06],
