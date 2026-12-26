@@ -413,6 +413,8 @@ var _corner := Vector2.ZERO
 var _reach := Vector2.ONE
 var _outside := {}
 var _gathered := {}
+## How high the hiding boxes reach over each metre of ground they cover.
+var _houses := {}
 
 
 func setup(piece: Piece) -> void:
@@ -449,6 +451,57 @@ func setup(piece: Piece) -> void:
 		if not _add_buildings(path, file.lift):
 			_course.problem.emit("The model %s doesn't work" % model)
 	_show_gathered()
+	_hide_behind(file.get("hide", []))
+
+
+## Boxes that fit inside the houses, made by hole-ideas/lincoln/game/make_hiders.py. Whatever
+## is wholly behind them isn't drawn. Its shadow still is.
+func _hide_behind(boxes: Array) -> void:
+	if boxes.is_empty():
+		return
+	var dots := PackedVector3Array()
+	var corners := PackedInt32Array()
+	for each: Array in boxes:
+		var box := AABB(Vector3(each[0], each[4], each[1]) * _scale, Vector3(each[2], each[5] - each[4], each[3]) * _scale)
+		for x in int(each[2]):
+			for z in int(each[3]):
+				var cell := Vector2i(int(each[0]) + x, int(each[1]) + z)
+				_houses[cell] = maxf(_houses.get(cell, -INF), box.end.y)
+		var first := dots.size()
+		for i in 8:
+			dots.append(box.get_endpoint(i))
+		# Its four sides and its top. Nobody sees one from below.
+		for side: Array in [[0, 1, 3, 2], [4, 5, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5], [2, 3, 7, 6]]:
+			var a: int = first + side[0]
+			var b: int = first + side[1]
+			var c: int = first + side[2]
+			var d: int = first + side[3]
+			corners.append_array([a, b, c, a, c, d])
+	var shape := ArrayOccluder3D.new()
+	shape.set_arrays(dots, corners)
+	var hider := OccluderInstance3D.new()
+	hider.occluder = shape
+	add_child(hider)
+
+
+## Everything has to be there while a wall is see-through, while the hole is being got ready
+## behind the cover, and when the camera is inside a house.
+func _process(_delta: float) -> void:
+	if _houses.is_empty():
+		return
+	var game := _course.get_parent() as Sandbox
+	var eye := get_viewport().get_camera_3d()
+	var on := eye != null and not (game and (game.cover.down() or not game.peek._faded.is_empty()))
+	if on:
+		var at := eye.global_position
+		on = at.y > float(_houses.get(Vector2i(floori(at.x / _scale), floori(at.z / _scale)), -INF))
+	if get_viewport().use_occlusion_culling != on:
+		get_viewport().use_occlusion_culling = on
+
+
+func _exit_tree() -> void:
+	if not _houses.is_empty():
+		get_viewport().use_occlusion_culling = false
 
 
 ## Over a wall and into a garden is lost, once it touches the ground there.
@@ -754,8 +807,52 @@ func _add_buildings(path: String, lift: Dictionary) -> bool:
 		var place: Transform3D = part[1]
 		place.origin.y += float(lift.get(part[2], 0.0))
 		shown.transform = Transform3D(Basis.from_scale(Vector3.ONE * _scale), Vector3.ZERO) * place
+		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(shown)
+		# Not a plain mesh, which would be taken for a wall in front of the ball.
+		var shade := MultiMeshInstance3D.new()
+		shade.multimesh = part[3]
+		shade.transform = shown.transform
+		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		add_child(shade)
 	return true
+
+
+## The same shape in one plain piece, or two if parts of it are drawn from both sides. A house
+## has a dozen materials, and its shadow would be drawn once for each of them.
+static func _shade(from: Mesh) -> MultiMesh:
+	var dots := [PackedVector3Array(), PackedVector3Array()]
+	var corners := [PackedInt32Array(), PackedInt32Array()]
+	for i in from.get_surface_count():
+		var look := from.surface_get_material(i) as ShaderMaterial
+		var both := int(look != null and look.shader.code.contains("render_mode cull_disabled"))
+		var arrays := from.surface_get_arrays(i)
+		var first: int = dots[both].size()
+		dots[both].append_array(arrays[Mesh.ARRAY_VERTEX])
+		if arrays[Mesh.ARRAY_INDEX]:
+			for at: int in arrays[Mesh.ARRAY_INDEX]:
+				corners[both].append(first + at)
+		else:
+			for at in dots[both].size() - first:
+				corners[both].append(first + at)
+	var mesh := ArrayMesh.new()
+	for both in 2:
+		if corners[both].is_empty():
+			continue
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = dots[both]
+		arrays[Mesh.ARRAY_INDEX] = corners[both]
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var plain := StandardMaterial3D.new()
+		plain.cull_mode = BaseMaterial3D.CULL_DISABLED if both else BaseMaterial3D.CULL_BACK
+		mesh.surface_set_material(mesh.get_surface_count() - 1, plain)
+	var one := MultiMesh.new()
+	one.transform_format = MultiMesh.TRANSFORM_3D
+	one.mesh = mesh
+	one.instance_count = 1
+	one.set_instance_transform(0, Transform3D.IDENTITY)
+	return one
 
 
 ## Takes a model file apart: every mesh with our own material, its place, and its name.
@@ -783,7 +880,7 @@ func _read(path: String) -> bool:
 					called = parent.name
 				place = parent.transform * place
 				parent = parent.get_parent() as Node3D
-			parts.append([each.mesh, place, called if called else str(each.name)])
+			parts.append([each.mesh, place, called if called else str(each.name), _shade(each.mesh)])
 		made.free()
 		_scenes[path] = parts
 	return true
