@@ -87,6 +87,7 @@ func (p *picture) next(said string) {
 	if p.source == "window" && p.ask != nil && (blind || p.tried >= all) {
 		log.Print("can't film the window, so the game sends its pictures")
 		p.source, p.fps, p.tried = "game", min(p.fps, 30), 0
+		p.width, p.height, p.kbit = 1280, 720, min(p.kbit, 6000)
 		p.ask()
 		return
 	}
@@ -111,19 +112,21 @@ type feed struct {
 	ended bool
 	// Something to try differently after failing straight away.
 	other func(said string)
+	// Somebody else who wants the packets.
+	also func(packet *rtp.Packet)
 
 	packets uint64
 	last    time.Time
 }
 
-func newFeed(name, bin string, track *webrtc.TrackLocalStaticRTP, rate uint32, args func(int) []string) (*feed, error) {
+func newFeed(name, bin string, track *webrtc.TrackLocalStaticRTP, rate uint32, args func(int) []string, also func(*rtp.Packet)) (*feed, error) {
 	socket, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		return nil, err
 	}
 	// A whole picture arrives at once.
 	_ = socket.SetReadBuffer(8 << 20)
-	made := &feed{name: name, bin: bin, track: track, rate: rate, args: args, port: socket.LocalAddr().(*net.UDPAddr).Port}
+	made := &feed{name: name, bin: bin, track: track, rate: rate, args: args, also: also, port: socket.LocalAddr().(*net.UDPAddr).Port}
 	go made.forward(socket)
 	return made, nil
 }
@@ -163,6 +166,9 @@ func (f *feed) forward(socket *net.UDPConn) {
 		f.lock.Unlock()
 		// Devices that have gone are not a problem of this packet.
 		_ = f.track.WriteRTP(&packet)
+		if f.also != nil {
+			f.also(&packet)
+		}
 	}
 }
 
@@ -237,6 +243,13 @@ func (f *feed) latest() func([]byte) {
 		}
 		waiting <- body
 	}
+}
+
+// It worked, and then there was nothing for a while.
+func (f *feed) stuck() bool {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	return f.packets > 0 && time.Since(f.last) > 2*time.Second
 }
 
 func (f *feed) steady() bool {

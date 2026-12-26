@@ -4,11 +4,13 @@ go 1.27
 
 require (
 	github.com/gorilla/websocket v1.5.3
+	github.com/huin/goupnp v1.3.1
 	github.com/pion/ice/v4 v4.4.10
 	github.com/pion/interceptor v0.1.53
 	github.com/pion/rtcp v1.2.21
 	github.com/pion/rtp v1.10.6
 	github.com/pion/webrtc/v4 v4.2.30
+	golang.org/x/sync v0.0.0-20210220032951-036812b2e83c
 )
 
 require (

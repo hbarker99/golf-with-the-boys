@@ -16,8 +16,15 @@ Next to the game, in `stream/`:
 How it goes together:
 
 - The web page (`web/`) and the first hello go through the tunnel. The picture goes straight
-  from house to house (WebRTC). Each device costs about 6 Mbps of upload, and nothing else.
-- The picture is encoded once for everybody, at 1280x720 and 60 a second. If filming the window
+  from house to house (WebRTC). Each device costs about 10 Mbps of upload, and nothing else.
+- Phone networks often block the straight way, so while hosting the helper asks the router to let
+  one UDP port through (`door.go`, UPnP; `-router=false` turns it off). It is closed when hosting
+  stops. The router is only ever asked for 3 minutes at a time, renewed every minute, so after a
+  crash or when the laptop sleeps it closes by itself. A router that only opens ports for good
+  is turned down, and the next start closes anything of ours still open.
+- `-round` sends the picture through the tunnel when the straight way fails (`film.go`,
+  `web/film.js`). Leave it off with a Cloudflare quick tunnel: their rules don't allow video there.
+- The picture is encoded once for everybody, at 1920x1080 and 60 a second. If filming the window
   doesn't work, the game sends small pictures of itself, 30 a second. That costs it some speed.
 - Only the buttons in `BUTTONS` and `AXES` in broadcast.gd ever reach the game, and only from
   the device whose go it is. They never touch the computer's own mouse, keyboard or controllers.

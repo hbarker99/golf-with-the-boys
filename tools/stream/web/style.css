@@ -30,8 +30,9 @@ canvas { display: block; width: 100%; height: 100%; }
 @media (min-width: 860px) { #join { grid-template-columns: 1fr 460px; align-items: center; } #players { max-height: 46vh; overflow: auto; padding: 4px; } }
 
 #play { position: fixed; inset: 0; background: #0c1510; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden; }
-#picture, #touch, #hit { touch-action: none; }
-#picture { width: 100%; height: 100%; object-fit: contain; display: block; }
+#picture, #film, #touch, #hit { touch-action: none; }
+#picture, #film { width: 100%; height: 100%; object-fit: contain; display: block; }
+#film { position: absolute; inset: 0; background: #0c1510; }
 #wait { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; background: #0c1510cc; }
 #wait p { background: var(--ink); border-radius: 14px; padding: 18px 28px; max-width: 30em; font-size: 20px; }
 #top { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
@@ -53,7 +54,7 @@ canvas { display: block; width: 100%; height: 100%; }
 /* Nothing to slide yet, and they would cover the picture. */
 #touch:has(.ready) .slide { visibility: hidden; }
 #hit.ready { background: #389c52; font-size: 20px; padding: 0; }
-@media (orientation: portrait) { #picture { object-position: 50% 22%; } #touch { height: 24vh; } #help { top: 60px; } #top { top: auto; bottom: calc(24vh + 40px); } #tools { position: fixed; top: max(8px, env(safe-area-inset-top)); } }
+@media (orientation: portrait) { #picture, #film { object-position: 50% 22%; } #touch { height: 24vh; } #help { top: 60px; } #top { top: auto; bottom: calc(24vh + 40px); } #tools { position: fixed; top: max(8px, env(safe-area-inset-top)); } }
 
 @media (max-height: 520px) {
 	#turn { font-size: 15px; padding: 5px 14px; }
