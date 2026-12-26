@@ -40,7 +40,10 @@ How it goes together:
   costs it some speed.
 - On a phone the whole picture shows, with the controls beside it, or it fills the screen
   (`place()` in `web/app.js`). The phone decides the aim and the power and sends those
-  (`Sandbox.decide`), so nothing springs back. Controllers and keys send what they do.
+  (`Sandbox.decide`), so nothing springs back. One finger aims to the sides and looks up and
+  down, two only zoom (`Sandbox.look_about`). Controllers and keys send what they do.
+- The phone's power bar lies on top of the game's. The game says where that is (`bar` in
+  `_tell_stage`), so it can move freely, but keep it one wide box.
 - Devices say how late they see things. A shot counts as made when they saw it, up to 0.35 s
   earlier (`Course.rewind`).
 - `-near -bad "2200,60,3000,0.3"` pretends a bad line, to try all this: see `bad.go`.

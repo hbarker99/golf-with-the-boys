@@ -45,7 +45,7 @@ var _inbox := PackedByteArray()
 var _trusted := false
 var _ears: AudioEffectCapture
 var _told := {}
-var _stage := ""
+var _stage := {}
 ## Pictures are sent from another thread.
 var _mail := Mutex.new()
 
@@ -65,7 +65,8 @@ var _stale := 0
 var _down := {}
 ## How late every device gets to see things and to say so, in seconds.
 var _late := {}
-## How far every touch screen has turned the aim in all, and its power. Only what changes counts.
+## How far every touch screen has turned the aim in all, its power, how far it has looked up
+## and zoomed in. Only what changes counts.
 var _wanted := {}
 
 
@@ -147,7 +148,7 @@ func stop() -> void:
 	_trusted = false
 	_inbox.clear()
 	_told.clear()
-	_stage = ""
+	_stage.clear()
 	_down.clear()
 	_late.clear()
 	_wanted.clear()
@@ -293,9 +294,14 @@ func _tell_stage() -> void:
 				now = "aim"
 			_:
 				now = "roll"
-	if now != _stage:
-		_stage = now
-		_say({"t": "stage", "now": now, "decides": true})
+	# Phones put theirs on top of the game's power bar.
+	var all := game.hud.power_bar.get_viewport_rect().size
+	var at := game.hud.power_bar.get_global_rect()
+	var stage := {"t": "stage", "now": now, "bar": [snappedf(at.position.x / all.x, 0.0001), snappedf(at.position.y / all.y, 0.0001),
+		snappedf(at.end.x / all.x, 0.0001), snappedf(at.end.y / all.y, 0.0001)]}
+	if stage != _stage:
+		_stage = stage
+		_say(stage)
 
 
 func _tell_stock() -> void:
@@ -314,15 +320,18 @@ func _press(device: String, pad: Dictionary) -> void:
 	var late: Variant = pad.get("l")
 	if not device.is_empty() and late is float and is_finite(late):
 		_late[device] = clampf(late / 1000.0, 0.0, 1.0)
-	var before: Vector2 = _wanted.get(device, Vector2.ZERO)
-	var now := Vector2(_number(pad.get("y"), before.x), _number(pad.get("p"), before.y))
+	var before: Vector4 = _wanted.get(device, Vector4.ZERO)
+	var now := Vector4(_number(pad.get("y"), before.x), _number(pad.get("p"), before.y),
+		_number(pad.get("v"), before.z), _number(pad.get("z"), before.w))
 	_wanted[device] = now
 	if device.is_empty() or device != game.turn_device():
 		return
 	_quiet = 0.0
-	if now != before:
-		# Before the buttons, so that a hit has them.
+	# Before the buttons, so that a hit has them.
+	if now.x != before.x or now.y != before.y:
 		game.decide(now.x - before.x, now.y if now.y != before.y else -1.0)
+	if now.z != before.z or now.w != before.w:
+		game.look_about(now.z - before.z, now.w - before.w)
 	# Whatever was down when their go began has to come up first.
 	_stale &= bits
 	bits &= ~_stale
