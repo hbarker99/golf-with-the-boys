@@ -182,7 +182,7 @@ func _dress_green() -> void:
 		_hoist(piece, Vector3(cup[0] + 0.05, piece.size(Vector3.ONE).y + 2.86, cup[1]), 1.15, 0)
 
 
-func _hoist(on: Node3D, top: Vector3, tall: float, kind: int) -> void:
+static func _hoist(on: Node3D, top: Vector3, tall: float, kind: int) -> void:
 	var cloth := PlaneMesh.new()
 	cloth.orientation = PlaneMesh.FACE_Z
 	cloth.size = Vector2(tall * 5.0 / 3.0, tall)
@@ -193,7 +193,7 @@ func _hoist(on: Node3D, top: Vector3, tall: float, kind: int) -> void:
 	Build.mesh(on, cloth, top, look)
 
 
-func _shader(code: String) -> ShaderMaterial:
+static func _shader(code: String) -> ShaderMaterial:
 	var made := ShaderMaterial.new()
 	made.shader = Shader.new()
 	made.shader.code = code
