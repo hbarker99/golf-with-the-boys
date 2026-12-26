@@ -29,17 +29,23 @@ func _ready() -> void:
 	var link := guests.address.split("/#c=")
 	for i in 4:
 		_bots.append(OS.create_process(OS.get_environment("GOLF_BOT"), ["-url", link[0], "-code", link[1],
-			"-id", "watch%d" % i, "-players", "2", "-lazy", "-for", "%ds" % int(LONG + 6)]))
+			"-id", "watch%d" % i, "-players", "2", "-lazy", "-log", _log(i), "-for", "%ds" % int(LONG + 6)]))
 	await get_tree().create_timer(5.0).timeout
 	print("devices: %d, sending its own pictures: %s" % [guests.devices().size(), game.broadcast._small != null])
 	await _measure("streaming to four")
 	# Long enough for the pretend devices to say what they got.
 	await get_tree().create_timer(4.0).timeout
+	for i in 4:
+		print(FileAccess.get_file_as_string(_log(i)).strip_edges())
 	guests.host_wanted.emit(false)
 	await get_tree().create_timer(2.0).timeout
 	await _measure("alone again")
 	print("DONE")
 	get_tree().quit()
+
+
+func _log(i: int) -> String:
+	return ProjectSettings.globalize_path("user://watch%d.txt" % i)
 
 
 func _exit_tree() -> void:

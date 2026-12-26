@@ -10,11 +10,13 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/pion/ice/v4"
 	"github.com/pion/interceptor"
 	"github.com/pion/webrtc/v4"
 )
@@ -27,7 +29,13 @@ func main() {
 	long := flag.Duration("for", time.Minute, "")
 	drop := flag.Duration("drop", 0, "leave without a word after this long, and come back 3 s later")
 	lazy := flag.Bool("lazy", false, "only watch")
+	diary := flag.String("log", "", "a file for what it saw, instead of the console")
 	flag.Parse()
+	if *diary != "" {
+		if file, err := os.Create(*diary); err == nil {
+			log.SetOutput(file)
+		}
+	}
 	log.SetFlags(log.Ltime | log.Lmicroseconds)
 	log.SetPrefix(*id + " ")
 	end := time.Now().Add(*long)
@@ -71,6 +79,9 @@ func play(url, code, id string, count int, end time.Time, lazy bool) {
 	how := webrtc.SettingEngine{}
 	how.SetIncludeLoopbackCandidate(true)
 	how.SetIPFilter(net.IP.IsLoopback)
+	// Or it listens on the network, and Windows asks about that.
+	how.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled)
+	how.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
 	peer, err := webrtc.NewAPI(webrtc.WithMediaEngine(media), webrtc.WithInterceptorRegistry(extras), webrtc.WithSettingEngine(how)).NewPeerConnection(webrtc.Configuration{})
 	if err != nil {
 		log.Fatal(err)
