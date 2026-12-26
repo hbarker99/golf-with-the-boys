@@ -116,7 +116,7 @@ func start() -> void:
 		stop()
 		guests.status("Couldn't start the bit that does the streaming.")
 		return
-	guests.status("Getting you a link. This takes a few seconds.")
+	guests.status("Getting you a link. This takes a few seconds. If Windows asks about golfstream, allow it.")
 
 
 func stop() -> void:
