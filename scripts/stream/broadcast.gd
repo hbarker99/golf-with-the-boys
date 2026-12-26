@@ -48,6 +48,8 @@ var _small: SubViewport
 var _film_every := 0
 var _filmed := 0
 var _sending := -1
+## Which frame the small copy was last drawn in, until it is sent.
+var _drawn := -1
 
 var _held := {}
 var _pushed := {}
@@ -336,7 +338,7 @@ func _film(width: int, height: int, fps: int) -> void:
 	_small = SubViewport.new()
 	_small.size = Vector2i(width, height)
 	_small.disable_3d = true
-	_small.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_small.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	var view := TextureRect.new()
 	view.texture = get_tree().root.get_texture()
 	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -346,13 +348,14 @@ func _film(width: int, height: int, fps: int) -> void:
 	_small.add_child(view)
 	add_child(_small)
 	_film_every = 1000000 / fps
-	RenderingServer.frame_post_draw.connect(_snap)
+	_drawn = -1
+	RenderingServer.frame_pre_draw.connect(_snap)
 
 
 func _stop_filming() -> void:
 	if _small == null:
 		return
-	RenderingServer.frame_post_draw.disconnect(_snap)
+	RenderingServer.frame_pre_draw.disconnect(_snap)
 	if _sending >= 0:
 		WorkerThreadPool.wait_for_task_completion(_sending)
 		_sending = -1
@@ -360,7 +363,15 @@ func _stop_filming() -> void:
 	_small = null
 
 
+## Asking for a picture that is still being drawn makes the whole game wait for it. So
+## the copy is drawn in one frame and fetched two frames later.
 func _snap() -> void:
+	var frame := Engine.get_frames_drawn()
+	if _drawn >= 0:
+		if frame - _drawn < 2:
+			return
+		_drawn = -1
+		_fetch()
 	var now := Time.get_ticks_usec()
 	# A little early is fine, or every other picture would just miss its turn.
 	if now - _filmed < _film_every - 4000:
@@ -371,6 +382,11 @@ func _snap() -> void:
 		WorkerThreadPool.wait_for_task_completion(_sending)
 		_sending = -1
 	_filmed = now
+	_drawn = frame
+	_small.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _fetch() -> void:
 	var image := _small.get_texture().get_image()
 	if image == null or image.is_empty():
 		return

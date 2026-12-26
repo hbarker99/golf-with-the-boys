@@ -69,11 +69,12 @@ func (p picture) args(port int) []string {
 		args = append(args, "-hw_encoding", "1", "-scenario", "display_remoting", "-rate_control", "cbr")
 	}
 	rate := fmt.Sprintf("%dk", p.kbit)
+	// Without localaddr ffmpeg listens on the whole network, and Windows asks about that.
 	return append(args, "-bf", "0", "-b:v", rate, "-maxrate", rate, "-bufsize", fmt.Sprintf("%dk", p.kbit/6),
 		// Somebody who joins, or whose picture broke, waits for one of these.
 		"-g", fmt.Sprint(p.fps),
 		"-bsf:v", "dump_extra=freq=keyframe",
-		"-f", "rtp", fmt.Sprintf("rtp://127.0.0.1:%d?pkt_size=1200", port))
+		"-f", "rtp", fmt.Sprintf("rtp://127.0.0.1:%d?pkt_size=1200&localaddr=127.0.0.1", port))
 }
 
 // What to try after ffmpeg gave up at once: the next encoder, for computers that don't
@@ -314,6 +315,6 @@ func soundArgs(rate int) func(int) []string {
 		return []string{"-hide_banner", "-loglevel", "warning", "-fflags", "nobuffer", "-probesize", "32", "-analyzeduration", "0",
 			"-f", "s16le", "-ar", fmt.Sprint(rate), "-ch_layout", "stereo", "-i", "pipe:0",
 			"-ar", "48000", "-c:a", "libopus", "-application", "lowdelay", "-frame_duration", "10", "-b:a", "96k", "-vbr", "off",
-			"-flush_packets", "1", "-f", "rtp", fmt.Sprintf("rtp://127.0.0.1:%d", port)}
+			"-flush_packets", "1", "-f", "rtp", fmt.Sprintf("rtp://127.0.0.1:%d?localaddr=127.0.0.1", port)}
 	}
 }
