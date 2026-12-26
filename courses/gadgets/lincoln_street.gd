@@ -155,15 +155,21 @@ const GROUND := """
 shader_type spatial;
 uniform sampler2D paint : filter_linear, repeat_disable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+uniform sampler2D dice : filter_nearest, repeat_enable;
 uniform vec2 corner;
 uniform vec2 reach;
 uniform float scale = 1.0;
 varying vec3 world;
-float some(vec2 p) {
-	return fract(sin(dot(floor(p), vec2(12.99, 78.23))) * 43758.5);
+// Four numbers that belong to one stone, read from a picture of nothing but dice.
+vec4 rolled(vec2 cell) {
+	return texelFetch(dice, ivec2(cell) & ivec2(127), 0);
 }
 float smoothly(vec2 p) {
 	return texture(noise, p / 64.0).r;
+}
+// The same where only some dots need it. How far off it is has to be given: the size of a dot, times what p was.
+float softly(vec2 p, float dot_size) {
+	return textureLod(noise, p / 64.0, log2(max(dot_size * 4.0, 0.001))).r;
 }
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / scale;
@@ -172,7 +178,7 @@ void vertex() {
 vec2 stone(vec2 p, vec2 size, out vec2 at) {
 	vec2 cell = p / size;
 	float row = floor(cell.y);
-	cell.x += 0.5 * mod(row, 2.0) + 0.35 * some(vec2(row, 5.0));
+	cell.x += 0.5 * mod(row, 2.0) + 0.35 * rolled(vec2(row, 5.0)).r;
 	at = (fract(cell) - 0.5) * size;
 	return floor(cell);
 }
@@ -183,20 +189,20 @@ vec4 rounded(vec2 p, vec2 size, float blur, out vec2 lean) {
 	float clear = 1.0 - smoothstep(0.3, 0.9, blur / size.y);
 	vec2 edge = 0.5 * size - abs(at);
 	lean = sign(at) * vec2(1.0 - smoothstep(0.0, 0.05, edge.x), 1.0 - smoothstep(0.0, 0.05, edge.y)) * clear;
-	return vec4(min(edge.x, edge.y), some(cell), some(cell + 71.0), clear);
+	return vec4(min(edge.x, edge.y), rolled(cell).rg, clear);
 }
 // Setts are worn to cushions with sunken joints. How high a dot stands, 0 to 1, and which way it leans.
 const vec2 SETT = vec2(0.21, 0.125);
 float cushion(vec2 p) {
 	vec2 at;
-	vec2 cell = stone(p, SETT, at);
+	vec4 own = rolled(stone(p, SETT, at));
 	// Every one is cut a little differently, and its corners are worn off.
-	vec2 half_ = SETT * 0.5 - vec2(0.004, 0.003) - 0.005 * vec2(some(cell + 13.0), some(cell + 29.0));
+	vec2 half_ = SETT * 0.5 - vec2(0.004, 0.003) - 0.005 * own.ba;
 	vec2 q = abs(at) - half_ + 0.028;
 	float out_ = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.028;
 	float top = 1.0 - smoothstep(-0.026, 0.006, out_);
 	float dome = 1.0 - 0.22 * dot(at / SETT, at / SETT) * 4.0;
-	return top * dome * (0.82 + 0.18 * some(cell + 47.0));
+	return top * dome * (0.82 + 0.18 * fract(own.b * 7.0 + own.a * 5.0));
 }
 void fragment() {
 	vec2 p = world.xz;
@@ -213,8 +219,8 @@ void fragment() {
 	float path = (1.0 - smoothstep(side - 0.03, side, wall + wave)) * street;
 	float kerb = (1.0 - smoothstep(side + 0.13, side + 0.16, wall + wave)) * street - path;
 	float patches = smoothly(p * 0.45) * 0.6 + smoothly(p * 1.7) * 0.4;
-	vec2 lean;
-	vec2 lean_flag;
+	vec2 lean = vec2(0.0);
+	vec2 lean_flag = vec2(0.0);
 	float blur = max(length(dFdx(p)), length(dFdy(p)));
 	vec2 on = p + 0.02 * vec2(smoothly(p * 3.0), smoothly(p * 3.0 + 9.0));
 	float close = (1.0 - smoothstep(0.012, 0.035, blur)) * (1.0 - path) * (1.0 - kerb) * smoothstep(0.4, 0.6, here.g);
@@ -237,46 +243,68 @@ void fragment() {
 		on -= slide * past / max(past + before, 0.001);
 		height = cushion(on);
 	}
-	vec4 sett = rounded(on, SETT, blur, lean);
-	vec4 flag = rounded(p.yx + 0.3, vec2(0.85, 0.6), blur, lean_flag);
-	if (close > 0.0) {
-		float e = max(blur, 0.003);
-		vec2 falls = vec2(cushion(on - vec2(e, 0.0)) - cushion(on + vec2(e, 0.0)), cushion(on - vec2(0.0, e)) - cushion(on + vec2(0.0, e))) * 0.03 / (2.0 * e);
-		lean = mix(lean, clamp(falls, vec2(-1.6), vec2(1.6)), close);
-	}
-	vec3 granite = mix(vec3(0.215, 0.195, 0.165), vec3(0.40, 0.365, 0.30), mix(0.5, sett.y, sett.w));
-	granite = mix(granite, vec3(0.28, 0.20, 0.155), step(0.86, sett.z) * sett.w * 0.8);
-	granite = mix(granite, vec3(0.17, 0.175, 0.175), step(sett.z, 0.12) * sett.w * 0.7);
-	float joint = mix((1.0 - smoothstep(0.004, 0.02, sett.x)) * sett.w, 1.0 - smoothstep(0.05, 0.3, height), close);
-	vec3 dirt = mix(vec3(0.085, 0.075, 0.055), vec3(0.09, 0.115, 0.04), smoothstep(0.45, 0.75, patches));
-	granite = mix(granite, dirt, joint * 0.9);
-	granite = mix(granite, dirt * 1.8, 0.16 * (1.0 - sett.w));
-	// Too far off to see single setts, rows and clumps of them still show.
-	float rows = smoothly(vec2(p.x * 1.3, p.y * 6.5)) * 0.5 + smoothly(vec2(p.x * 3.1 + 7.0, p.y * 3.3)) * 0.5;
-	granite *= mix(1.0, 0.66 + 0.68 * rows, 1.0 - sett.w);
-	// Chisel marks and grit.
-	granite *= mix(1.0, (0.8 + 0.4 * smoothly(on * 60.0)) * (0.86 + 0.28 * smoothly(on * 190.0)), sett.w);
-	vec2 lean_far;
-	vec4 far = rounded(p + 3.1, vec2(0.5, 0.42), blur, lean_far);
-	float beyond = (1.0 - sett.w) * far.w;
-	granite *= mix(1.0, 0.74 + 0.52 * far.y, beyond);
-	granite = mix(granite, dirt * 1.3, (1.0 - smoothstep(0.012, 0.06, far.x)) * beyond * 0.55);
-	vec3 slab = mix(vec3(0.34, 0.31, 0.255), vec3(0.47, 0.43, 0.355), mix(0.5, flag.y, flag.w));
-	slab = mix(slab, vec3(0.13, 0.115, 0.09), (1.0 - smoothstep(0.003, 0.014, flag.x)) * flag.w * 0.85);
-	slab *= 0.9 + 0.2 * smoothly(p * 11.0);
-	vec3 paved = mix(granite, slab, path);
-	float ends = 1.0 - smoothstep(0.0, 0.012, abs(fract(p.y / 0.9) - 0.5) * 0.9 - 0.438);
-	paved = mix(paved, vec3(0.43, 0.41, 0.36) * (0.9 + 0.2 * smoothly(p * 9.0)) * mix(0.55, 1.0, ends), kerb);
-	float gutter = smoothstep(side + 0.14, side + 0.17, wall + wave) * (1.0 - smoothstep(side + 0.25, side + 0.37, wall + wave)) * street;
-	paved *= 1.0 - 0.35 * gutter;
-	paved *= 0.74 + 0.5 * patches;
-	// Less sky reaches the foot of a wall.
-	paved *= mix(0.55, 1.0, smoothstep(0.0, 0.55, wall));
-	vec2 blades = p * vec2(9.0, 7.0);
-	vec3 rest = mix(vec3(0.075, 0.125, 0.03), vec3(0.17, 0.22, 0.07), smoothly(p * 0.35) * 0.6 + 0.4 * smoothly(blades));
-	rest = mix(rest, vec3(0.13, 0.10, 0.065), smoothstep(0.62, 0.8, smoothly(p * 0.6 + 4.0)) * 0.6);
-	rest *= 0.8 + 0.4 * smoothly(p * 23.0);
 	float hard = smoothstep(0.4, 0.6, here.g);
+	vec4 sett = vec4(0.0);
+	vec4 flag = vec4(0.0);
+	float joint = 0.0;
+	vec3 paved = vec3(0.0);
+	vec3 rest = vec3(0.0);
+	if (hard > 0.0) {
+		vec3 dirt = mix(vec3(0.085, 0.075, 0.055), vec3(0.09, 0.115, 0.04), smoothstep(0.45, 0.75, patches));
+		if (path < 1.0) {
+			sett = rounded(on, SETT, blur, lean);
+			if (close > 0.0) {
+				float e = max(blur, 0.003);
+				vec2 falls = (height - vec2(cushion(on + vec2(e, 0.0)), cushion(on + vec2(0.0, e)))) * 0.03 / e;
+				lean = mix(lean, clamp(falls, vec2(-1.6), vec2(1.6)), close);
+			}
+			vec3 granite = mix(vec3(0.215, 0.195, 0.165), vec3(0.40, 0.365, 0.30), mix(0.5, sett.y, sett.w));
+			granite = mix(granite, vec3(0.28, 0.20, 0.155), step(0.86, sett.z) * sett.w * 0.8);
+			granite = mix(granite, vec3(0.17, 0.175, 0.175), step(sett.z, 0.12) * sett.w * 0.7);
+			joint = mix((1.0 - smoothstep(0.004, 0.02, sett.x)) * sett.w, 1.0 - smoothstep(0.05, 0.3, height), close);
+			granite = mix(granite, dirt, joint * 0.9);
+			if (sett.w < 1.0) {
+				// Too far off to see single setts, rows and clumps of them still show.
+				granite = mix(granite, dirt * 1.8, 0.16 * (1.0 - sett.w));
+				float rows = softly(vec2(p.x * 1.3, p.y * 6.5), blur * 6.5) * 0.5 + softly(vec2(p.x * 3.1 + 7.0, p.y * 3.3), blur * 3.3) * 0.5;
+				granite *= mix(1.0, 0.66 + 0.68 * rows, 1.0 - sett.w);
+			}
+			if (sett.w > 0.0) {
+				// Chisel marks and grit.
+				granite *= mix(1.0, (0.8 + 0.4 * softly(on * 60.0, blur * 60.0)) * (0.86 + 0.28 * softly(on * 190.0, blur * 190.0)), sett.w);
+			}
+			if (sett.w < 1.0) {
+				vec2 lean_far;
+				vec4 far = rounded(p + 3.1, vec2(0.5, 0.42), blur, lean_far);
+				float beyond = (1.0 - sett.w) * far.w;
+				granite *= mix(1.0, 0.74 + 0.52 * far.y, beyond);
+				granite = mix(granite, dirt * 1.3, (1.0 - smoothstep(0.012, 0.06, far.x)) * beyond * 0.55);
+			}
+			paved = granite;
+		}
+		if (path > 0.0) {
+			flag = rounded(p.yx + 0.3, vec2(0.85, 0.6), blur, lean_flag);
+			vec3 slab = mix(vec3(0.34, 0.31, 0.255), vec3(0.47, 0.43, 0.355), mix(0.5, flag.y, flag.w));
+			slab = mix(slab, vec3(0.13, 0.115, 0.09), (1.0 - smoothstep(0.003, 0.014, flag.x)) * flag.w * 0.85);
+			slab *= 0.9 + 0.2 * softly(p * 11.0, blur * 11.0);
+			paved = mix(paved, slab, path);
+		}
+		if (kerb > 0.0) {
+			float ends = 1.0 - smoothstep(0.0, 0.012, abs(fract(p.y / 0.9) - 0.5) * 0.9 - 0.438);
+			paved = mix(paved, vec3(0.43, 0.41, 0.36) * (0.9 + 0.2 * softly(p * 9.0, blur * 9.0)) * mix(0.55, 1.0, ends), kerb);
+		}
+		float gutter = smoothstep(side + 0.14, side + 0.17, wall + wave) * (1.0 - smoothstep(side + 0.25, side + 0.37, wall + wave)) * street;
+		paved *= 1.0 - 0.35 * gutter;
+		paved *= 0.74 + 0.5 * patches;
+		// Less sky reaches the foot of a wall.
+		paved *= mix(0.55, 1.0, smoothstep(0.0, 0.55, wall));
+	}
+	if (hard < 1.0) {
+		vec2 blades = p * vec2(9.0, 7.0);
+		rest = mix(vec3(0.075, 0.125, 0.03), vec3(0.17, 0.22, 0.07), softly(p * 0.35, blur * 0.35) * 0.6 + 0.4 * softly(blades, blur * 9.0));
+		rest = mix(rest, vec3(0.13, 0.10, 0.065), smoothstep(0.62, 0.8, softly(p * 0.6 + 4.0, blur * 0.6)) * 0.6);
+		rest *= 0.8 + 0.4 * softly(p * 23.0, blur * 23.0);
+	}
 	// Setts are worn round, and light doesn't get down between them.
 	float down_in = mix(mix((1.0 - smoothstep(0.0, 0.03, sett.x)) * sett.w, 1.0 - smoothstep(0.1, 0.75, height), close), (1.0 - smoothstep(0.0, 0.015, flag.x)) * flag.w * 0.7, path) * hard * (1.0 - kerb);
 	ALBEDO = mix(rest, paved, hard) * (1.0 - 0.45 * down_in);
@@ -402,6 +430,7 @@ const GLASS := {"leaded glass": 1, "shop glass": 1, "quarries": 1, "plain": 2}
 static var _scenes := {}
 static var _looks := {}
 static var _blotches: Texture2D
+static var _rolls: Texture2D
 static var _shops: Texture2D
 
 
@@ -441,6 +470,7 @@ func setup(piece: Piece) -> void:
 	ground.set_shader_parameter("reach", _reach)
 	ground.set_shader_parameter("scale", _scale)
 	ground.set_shader_parameter("noise", _noise())
+	ground.set_shader_parameter("dice", _dice())
 	_land(file.near, ground, file.green)
 	_land(file.far, ground)
 	_walls(file.solid)
@@ -540,6 +570,19 @@ static func _noise() -> Texture2D:
 		made.generate_mipmaps()
 		_blotches = ImageTexture.create_from_image(made)
 	return _blotches
+
+
+## 128 by 128 dots of four chance numbers each.
+static func _dice() -> Texture2D:
+	if _rolls == null:
+		var picks := RandomNumberGenerator.new()
+		picks.seed = 11
+		var dots := PackedByteArray()
+		dots.resize(128 * 128 * 4)
+		for i in dots.size():
+			dots[i] = picks.randi() % 256
+		_rolls = ImageTexture.create_from_image(Image.create_from_data(128, 128, false, Image.FORMAT_RGBA8, dots))
+	return _rolls
 
 
 ## Small shapes that share a material and a stretch of street are drawn as one, see _show_gathered.
