@@ -528,12 +528,19 @@ func _land(from: Dictionary, look: Material, green := []) -> void:
 	var order := PackedInt32Array()
 	var known := {}
 	var hole := Rect2()
-	if green:
+	# One green in line with the squares, or several that may be turned, as [x, y, z, half as wide, degrees].
+	var turned: Array[Transform2D] = []
+	if green and green[0] is Array:
+		for each: Array in green:
+			turned.append(Transform2D(-deg_to_rad(each[4]), Vector2(each[0], each[2])).affine_inverse().scaled(Vector2.ONE / (float(each[3]) - 0.1)))
+	elif green:
 		hole = Rect2(green[0] - green[3], green[2] - green[3], green[3] * 2.0, green[3] * 2.0)
 	for j in rows.size() - 1:
 		var wanted: String = from.blocks[j / block]
 		for i in columns - 1:
 			if wanted[i / block] == "0" or hole.has_point(corner + Vector2(i + 0.5, j + 0.5) * step):
+				continue
+			if turned and _under(turned, corner + Vector2(i, j) * step, step):
 				continue
 			var four := PackedInt32Array()
 			for each: Vector2i in [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i, j + 1), Vector2i(i + 1, j + 1)]:
@@ -561,6 +568,18 @@ func _land(from: Dictionary, look: Material, green := []) -> void:
 		shape.backface_collision = true
 		shape.set_faces(sheet.get_faces())
 		Build.collision(body, shape)
+
+
+## Whether a square of ground lies wholly under one of the greens.
+static func _under(greens: Array[Transform2D], at: Vector2, step: float) -> bool:
+	for green in greens:
+		var all := true
+		for each: Vector2 in [Vector2.ZERO, Vector2(step, 0), Vector2(0, step), Vector2(step, step)]:
+			var there := green * (at + each)
+			all = all and absf(there.x) < 1.0 and absf(there.y) < 1.0
+		if all:
+			return true
+	return false
 
 
 ## Every building is a solid block, as far as the ball can tell.
