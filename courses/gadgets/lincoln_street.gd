@@ -1,6 +1,7 @@
 extends Node3D
 ## Steep Hill in Lincoln, from the Jew's House up to Castle Hill square: the ground, every
-## building, garden walls, and straw bales where other streets lead off. The shapes are in the
+## building, garden walls, railings where other streets lead off, and the things that stand in
+## the street: the handrail, lamp posts, benches and trees. The shapes are in the
 ## .ground file next to the course, in real metres and made by hole-ideas/lincoln/game/
 ## make_street.py in the project folder. Everything is built `scale` times bigger than life,
 ## so that the ball looks small.
@@ -11,8 +12,46 @@ render_mode RENDER;
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float rough = 0.9;
+uniform float strong = 1.0;
+uniform float bumps = 0.0;
+varying vec3 world;
+float some(vec3 p) {
+	return fract(sin(dot(p, vec3(12.99, 78.23, 37.7))) * 43758.5);
+}
+float smoothly(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = smoothstep(0.0, 1.0, fract(p));
+	return mix(mix(mix(some(i), some(i + vec3(1, 0, 0)), f.x), mix(some(i + vec3(0, 1, 0)), some(i + vec3(1, 1, 0)), f.x), f.y),
+			mix(mix(some(i + vec3(0, 0, 1)), some(i + vec3(1, 0, 1)), f.x), mix(some(i + vec3(0, 1, 1)), some(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
 void fragment() {
-	ALBEDO = texture(picture, UV).rgb * tint.rgb * COLOR.rgb;
+	vec3 color = texture(picture, UV).rgb;
+	float light = dot(color, vec3(0.3, 0.59, 0.11));
+	if (bumps > 0.0) {
+		// The dark lines between bricks and stones are dents.
+		vec2 across = dFdx(UV);
+		vec2 down = dFdy(UV);
+		float near = 1.0 - smoothstep(0.002, 0.012, max(length(across), length(down)));
+		if (near > 0.0) {
+			float right = dot(texture(picture, UV + across).rgb, vec3(0.3, 0.59, 0.11)) - light;
+			float below = dot(texture(picture, UV + down).rgb, vec3(0.3, 0.59, 0.11)) - light;
+			vec3 to_right = dFdx(VERTEX);
+			vec3 to_below = dFdy(VERTEX);
+			vec3 r1 = cross(to_below, NORMAL);
+			vec3 r2 = cross(NORMAL, to_right);
+			float size = dot(to_right, r1);
+			vec3 lean = sign(size) * (clamp(right, -0.3, 0.3) * r1 + clamp(below, -0.3, 0.3) * r2);
+			NORMAL = normalize(abs(size) * NORMAL - bumps * near * lean);
+		}
+	}
+	color *= COLOR.rgb;
+	color = mix(vec3(dot(color, vec3(0.3, 0.59, 0.11))), color, strong) * tint.rgb;
+	// Weather: walls are never one colour all over.
+	float worn = smoothly(world * vec3(0.55, 0.3, 0.55)) * 0.6 + smoothly(world * vec3(2.1, 0.7, 2.1)) * 0.4;
+	ALBEDO = color * mix(1.0, 0.74 + 0.5 * worn, step(0.001, bumps));
 	ROUGHNESS = rough;
 	SPECULAR = 0.3;
 }
@@ -32,81 +71,167 @@ float smoothly(vec2 p) {
 	vec2 f = smoothstep(0.0, 1.0, fract(p));
 	return mix(mix(some(p), some(p + vec2(1, 0)), f.x), mix(some(p + vec2(0, 1)), some(p + vec2(1, 1)), f.x), f.y);
 }
-vec4 stones(vec2 p, vec2 size, float gap) {
-	vec2 cell = p / size;
-	cell.x += 0.5 * mod(floor(cell.y), 2.0);
-	vec2 blur = fwidth(p / size);
-	vec2 edge = min(fract(cell), 1.0 - fract(cell)) * size;
-	float line = 1.0 - smoothstep(gap, gap + 0.012 + max(blur.x * size.x, blur.y * size.y), min(edge.x, edge.y));
-	return vec4(some(cell), some(cell + 71.0), line, 1.0 - clamp(max(blur.x, blur.y) * 1.6, 0.0, 1.0));
-}
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / scale;
+}
+// How far each dot is from the edge of its stone, which stone it is, and how clear stones are from here.
+vec4 rounded(vec2 p, vec2 size, out vec2 lean) {
+	vec2 cell = p / size;
+	float row = floor(cell.y);
+	cell.x += 0.5 * mod(row, 2.0) + 0.35 * some(vec2(row, 5.0));
+	float blur = max(length(fwidth(p) / size), 0.0001);
+	float clear = 1.0 - smoothstep(0.3, 0.9, blur);
+	vec2 mid = fract(cell) - 0.5;
+	vec2 edge = (0.5 - abs(mid)) * size;
+	float rim = min(edge.x, edge.y);
+	lean = sign(mid) * vec2(1.0 - smoothstep(0.0, 0.045, edge.x), 1.0 - smoothstep(0.0, 0.04, edge.y)) * clear;
+	return vec4(rim, some(floor(cell)), some(floor(cell) + 71.0), clear);
 }
 void fragment() {
 	vec2 p = world.xz;
 	vec3 here = texture(paint, (p - corner) / reach).rgb;
 	float wall = here.r * 8.0;
-	// Flagstones along the walls of the street, and setts in the middle.
-	float path = (1.0 - smoothstep(1.12, 1.2, wall)) * smoothstep(-41.0, -40.0, p.y);
-	vec4 sett = stones(p.yx, vec2(0.24, 0.13), 0.006);
-	vec4 flag = stones(p.yx + 0.3, vec2(0.9, 0.62), 0.008);
-	vec3 set_color = mix(vec3(0.22, 0.185, 0.155), vec3(0.37, 0.31, 0.25), mix(0.5, sett.x, sett.w));
-	set_color = mix(set_color, vec3(0.31, 0.18, 0.13), step(0.82, sett.y) * sett.w * 0.7);
-	set_color *= 1.0 - 0.6 * sett.z * sett.w;
-	vec3 flag_color = mix(vec3(0.42, 0.375, 0.3), vec3(0.55, 0.49, 0.39), mix(0.5, flag.x, flag.w));
-	flag_color *= 1.0 - 0.6 * flag.z * flag.w;
-	float worn = 0.82 + 0.36 * smoothly(p * 0.7) * (0.6 + 0.4 * smoothly(p * 3.1));
-	vec3 paved = mix(set_color, flag_color, path) * worn;
+	// York stone along the walls of the street, a kerb, a drain of long setts, and setts in the middle.
+	float street = smoothstep(-41.0, -40.0, p.y);
+	float wave = 0.02 * smoothly(p * 0.8);
+	float path = (1.0 - smoothstep(1.22, 1.25, wall + wave)) * street;
+	float kerb = (1.0 - smoothstep(1.38, 1.41, wall + wave)) * street - path;
+	float patches = smoothly(p * 0.45) * 0.6 + smoothly(p * 1.7) * 0.4;
+	vec2 lean;
+	vec2 lean_flag;
+	vec4 sett = rounded(p.xy + 0.02 * vec2(smoothly(p * 3.0), smoothly(p * 3.0 + 9.0)), vec2(0.21, 0.125), lean);
+	vec4 flag = rounded(p.yx + 0.3, vec2(0.85, 0.6), lean_flag);
+	vec3 granite = mix(vec3(0.215, 0.195, 0.165), vec3(0.40, 0.365, 0.30), mix(0.5, sett.y, sett.w));
+	granite = mix(granite, vec3(0.28, 0.20, 0.155), step(0.86, sett.z) * sett.w * 0.8);
+	granite = mix(granite, vec3(0.17, 0.175, 0.175), step(sett.z, 0.12) * sett.w * 0.7);
+	float joint = (1.0 - smoothstep(0.004, 0.02, sett.x)) * sett.w;
+	vec3 dirt = mix(vec3(0.085, 0.075, 0.055), vec3(0.09, 0.115, 0.04), smoothstep(0.45, 0.75, patches));
+	granite = mix(granite, dirt, joint * 0.9);
+	granite = mix(granite, dirt * 1.8, 0.16 * (1.0 - sett.w));
+	// Too far off to see single setts, rows and clumps of them still show.
+	float rows = smoothly(vec2(p.x * 1.3, p.y * 6.5)) * 0.5 + smoothly(vec2(p.x * 3.1 + 7.0, p.y * 3.3)) * 0.5;
+	granite *= mix(1.0, 0.66 + 0.68 * rows, 1.0 - sett.w);
+	vec3 slab = mix(vec3(0.34, 0.31, 0.255), vec3(0.47, 0.43, 0.355), mix(0.5, flag.y, flag.w));
+	slab = mix(slab, vec3(0.13, 0.115, 0.09), (1.0 - smoothstep(0.003, 0.014, flag.x)) * flag.w * 0.85);
+	slab *= 0.9 + 0.2 * smoothly(p * 11.0);
+	vec3 paved = mix(granite, slab, path);
+	float ends = 1.0 - smoothstep(0.0, 0.012, abs(fract(p.y / 0.9) - 0.5) * 0.9 - 0.438);
+	paved = mix(paved, vec3(0.43, 0.41, 0.36) * (0.9 + 0.2 * smoothly(p * 9.0)) * mix(0.55, 1.0, ends), kerb);
+	float gutter = smoothstep(1.39, 1.42, wall + wave) * (1.0 - smoothstep(1.5, 1.62, wall + wave)) * street;
+	paved *= 1.0 - 0.35 * gutter;
+	paved *= 0.74 + 0.5 * patches;
+	// Less sky reaches the foot of a wall.
+	paved *= mix(0.55, 1.0, smoothstep(0.0, 0.55, wall));
 	vec2 blades = p * vec2(9.0, 7.0);
-	vec3 rest = mix(vec3(0.1, 0.16, 0.045), vec3(0.19, 0.23, 0.08), smoothly(p * 0.35) * 0.6 + 0.4 * smoothly(blades));
-	ALBEDO = mix(rest, paved, smoothstep(0.4, 0.6, here.g));
-	ROUGHNESS = 0.92;
-	SPECULAR = 0.25;
+	vec3 rest = mix(vec3(0.075, 0.125, 0.03), vec3(0.17, 0.22, 0.07), smoothly(p * 0.35) * 0.6 + 0.4 * smoothly(blades));
+	rest = mix(rest, vec3(0.13, 0.10, 0.065), smoothstep(0.62, 0.8, smoothly(p * 0.6 + 4.0)) * 0.6);
+	rest *= 0.8 + 0.4 * smoothly(p * 23.0);
+	float hard = smoothstep(0.4, 0.6, here.g);
+	ALBEDO = mix(rest, paved, hard);
+	vec2 tip = mix(lean * 0.55, vec2(lean_flag.y, lean_flag.x) * 0.18, path) * hard * (1.0 - kerb);
+	tip += (vec2(smoothly(p * 6.0), smoothly(p * 6.0 + 31.0)) - 0.5) * 0.16;
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(tip.x, 0.0, tip.y, 0.0)).xyz);
+	ROUGHNESS = mix(0.95, mix(0.62, 0.75, path) + 0.25 * joint, hard);
+	SPECULAR = 0.35;
 }
 """
-const STONE := """
+## Old garden brick with a few courses that lean, and stone on top.
+const BRICK := """
 shader_type spatial;
 varying vec3 here;
 varying vec3 facing;
 void vertex() {
-	here = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	here = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / 1.6;
 	facing = NORMAL;
 }
 float some(vec2 p) {
 	return fract(sin(dot(floor(p), vec2(12.99, 78.23))) * 43758.5);
 }
+float smoothly(vec2 p) {
+	vec2 f = smoothstep(0.0, 1.0, fract(p));
+	return mix(mix(some(p), some(p + vec2(1, 0)), f.x), mix(some(p + vec2(0, 1)), some(p + vec2(1, 1)), f.x), f.y);
+}
 void fragment() {
-	vec2 p = vec2(abs(here.x) + here.z, here.y) / vec2(0.62, 0.3);
-	if (facing.y > 0.5) {
-		p = vec2(here.x + here.z, 0.5) / vec2(1.3, 1.0);
-	}
-	p.x += 0.5 * mod(floor(p.y), 2.0) + 0.3 * some(vec2(floor(p.y), 3.0));
-	vec2 edge = min(fract(p), 1.0 - fract(p));
-	float gap = 1.0 - smoothstep(0.03, 0.09, min(edge.x * 2.0, edge.y));
-	vec3 stone = mix(vec3(0.36, 0.31, 0.22), vec3(0.58, 0.51, 0.38), some(p));
-	ALBEDO = stone * (1.0 - 0.5 * gap);
-	ROUGHNESS = 0.95;
+	vec2 at = vec2(abs(here.x) + here.z, here.y);
+	vec2 size = vec2(0.225, 0.075);
+	vec2 p = at / size;
+	p.x += 0.5 * mod(floor(p.y), 2.0);
+	vec2 blur = fwidth(p);
+	float clear = 1.0 - smoothstep(0.35, 1.0, max(blur.x, blur.y));
+	vec2 edge = min(fract(p), 1.0 - fract(p)) * size;
+	float gap = (1.0 - smoothstep(0.004, 0.009 + blur.y * 0.03, min(edge.x, edge.y))) * clear;
+	float one = mix(0.5, some(p), clear);
+	vec3 brick = mix(vec3(0.20, 0.085, 0.055), vec3(0.42, 0.185, 0.11), one);
+	brick = mix(brick, vec3(0.12, 0.075, 0.065), step(0.88, some(p + 31.0)) * clear * 0.8);
+	brick = mix(brick, vec3(0.42, 0.375, 0.30), gap * 0.75);
+	float worn = smoothly(at * 0.9) * 0.6 + smoothly(at * 3.7) * 0.4;
+	brick *= 0.68 + 0.6 * worn;
+	brick = mix(brick, vec3(0.10, 0.12, 0.045), smoothstep(0.62, 0.85, smoothly(at * 1.3 + 7.0)) * 0.45);
+	ALBEDO = brick;
+	ROUGHNESS = 0.93;
 }
 """
-const STRAW := """
+const COPING := """
 shader_type spatial;
 varying vec3 here;
 void vertex() {
-	here = VERTEX;
+	here = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / 1.6;
 }
 float some(vec2 p) {
 	return fract(sin(dot(floor(p), vec2(12.99, 78.23))) * 43758.5);
 }
 void fragment() {
-	vec2 p = vec2(here.x + here.z, here.y);
-	float strand = some(vec2(p.x * 16.0 + 5.0 * some(p * vec2(3.0, 90.0)), p.y * 95.0));
-	vec3 straw = mix(vec3(0.33, 0.21, 0.06), vec3(0.72, 0.52, 0.2), strand);
-	float string = 1.0 - smoothstep(0.008, 0.014, abs(abs(here.x) - 0.5));
-	ALBEDO = mix(straw, vec3(0.12, 0.2, 0.32), string);
-	ROUGHNESS = 1.0;
+	float along = (here.x + here.z) / 0.7;
+	vec3 stone = mix(vec3(0.29, 0.265, 0.21), vec3(0.42, 0.38, 0.30), some(vec2(along, 3.0)));
+	stone *= 0.8 + 0.4 * some(vec2(here.x + here.z, here.y) * 40.0);
+	ALBEDO = stone * mix(0.5, 1.0, smoothstep(0.0, 0.02, min(fract(along), 1.0 - fract(along))));
+	ROUGHNESS = 0.95;
 }
 """
+## Leaves are cards with a cut-out picture. They let some light through and stir in the wind.
+const LEAVES := """
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert_wrap;
+uniform sampler2D picture : source_color, filter_linear_mipmap, repeat_disable;
+varying vec3 shade;
+void vertex() {
+	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	VERTEX.xz += 0.035 * vec2(sin(TIME * 1.3 + at.x * 0.7 + at.y), cos(TIME * 1.1 + at.z * 0.8)) * clamp(VERTEX.y * 0.12, 0.0, 1.0);
+	shade = COLOR.rgb;
+}
+void fragment() {
+	vec4 leaf = texture(picture, UV);
+	ALPHA = leaf.a;
+	ALPHA_SCISSOR_THRESHOLD = 0.45;
+	if (!FRONT_FACING) {
+		NORMAL = -NORMAL;
+	}
+	float grey = dot(leaf.rgb, vec3(0.3, 0.59, 0.11));
+	ALBEDO = mix(vec3(grey), leaf.rgb, 0.78) * shade * vec3(0.66, 0.6, 0.62);
+	BACKLIGHT = leaf.rgb * vec3(0.16, 0.18, 0.05);
+	ROUGHNESS = 0.8;
+	SPECULAR = 0.2;
+}
+"""
+## The green paint of Lincoln's lamps and railings.
+const GREEN_PAINT := Color("0f4a35")
+const BLACK_PAINT := Color("151617")
+
+## Materials by name: how strong their colours are, a tint, and how deep the joints between the stones.
+const TONES := {
+	"brick": [0.47, Color(0.86, 0.85, 0.82), 0.05],
+	"lincoln bond": [0.62, Color(0.92, 0.9, 0.86), 0.05],
+	"lincoln limestone": [0.85, Color(0.95, 0.95, 0.95), 0.06],
+	"rubble": [0.85, Color(0.95, 0.95, 0.95), 0.06],
+	"limestone": [0.85, Color(0.95, 0.95, 0.95), 0.06],
+	"stock": [0.72, Color(0.88, 0.86, 0.85), 0.05],
+	"stone": [0.72, Color(0.9, 0.9, 0.9), 0.07],
+	"pantiles": [0.75, Color(0.9, 0.92, 0.95), 0.05],
+	"slate": [1.0, Color.WHITE, 0.04],
+	"white": [1.0, Color(0.93, 0.93, 0.93), 0.03],
+	"render": [1.0, Color(0.93, 0.93, 0.93), 0.03],
+	"pale": [1.0, Color(0.95, 0.95, 0.95), 0.03],
+}
 
 ## Kept between holes, since reading the buildings takes a moment.
 static var _scenes := {}
@@ -142,6 +267,7 @@ func setup(piece: Piece) -> void:
 	_land(file.far, ground)
 	_walls(file.solid)
 	_fence(file.fence)
+	_furnish(_course.gadget_folder.path_join("../models/" + str(piece.data.get("things", ""))).simplify_path(), file.get("things", []))
 	for model: String in piece.data.get("models", []):
 		var path := _course.gadget_folder.path_join("../models/" + model).simplify_path()
 		if not _add_buildings(path, file.lift):
@@ -230,7 +356,8 @@ func _walls(solid: Array) -> void:
 		var body := StaticBody3D.new()
 		body.name = str(each.name)
 		add_child(body)
-		for part in Geometry2D.decompose_polygon_in_convex(outline):
+		var parts := _parts(outline)
+		for part in parts:
 			var corners := PackedVector3Array()
 			for at in part:
 				corners.append(Vector3(at.x, each.y[0] * _scale, at.y))
@@ -240,13 +367,24 @@ func _walls(solid: Array) -> void:
 			Build.collision(body, shape)
 
 
-## Garden walls, and bales two high. The solid part goes down into the ground, so nothing
-## slips under, and each piece leans with the hill.
+## An outline cut into pieces without hollows. Godot gives up on a few of them, and those go in as triangles.
+func _parts(outline: PackedVector2Array) -> Array[PackedVector2Array]:
+	var parts: Array[PackedVector2Array] = []
+	if Geometry2D.is_polygon_clockwise(outline):
+		outline.reverse()
+	var cut := Geometry2D.triangulate_polygon(outline)
+	for i in range(0, cut.size(), 3):
+		parts.append(PackedVector2Array([outline[cut[i]], outline[cut[i + 1]], outline[cut[i + 2]]]))
+	return parts
+
+
+## Garden walls of brick, and railings across the ends of other streets. The solid part goes
+## down into the ground, so nothing slips under, and each piece leans with the hill.
 func _fence(pieces: Array) -> void:
-	var stone := _shader(STONE)
-	var straw := _shader(STRAW)
-	for i in pieces.size():
-		var from: Dictionary = pieces[i]
+	var brick := _shader(BRICK)
+	var coping := _shader(COPING)
+	var iron := Build.material(BLACK_PAINT)
+	for from: Dictionary in pieces:
 		var long := float(from.long) * _scale
 		var body := StaticBody3D.new()
 		body.position = Vector3(from.at[0], from.at[1], from.at[2]) * _scale
@@ -255,21 +393,115 @@ func _fence(pieces: Array) -> void:
 		var lean := Node3D.new()
 		lean.rotation.z = deg_to_rad(from.tilt)
 		body.add_child(lean)
-		var high := (1.3 if from.kind == "wall" else 1.0) * _scale
-		var thick := (0.4 if from.kind == "wall" else 0.58) * _scale
+		var is_wall: bool = from.kind == "wall"
+		var high := (1.75 if is_wall else 1.15) * _scale
+		var thick := (0.4 if is_wall else 0.3) * _scale
 		var solid := Build.collision(body, Build.box_shape(Vector3(long + 0.12, high * 2.0, thick)))
 		solid.rotation.z = lean.rotation.z
-		if from.kind == "wall":
-			Build.mesh(lean, Build.box_mesh(Vector3(long + 0.06, high * 1.6, thick - 0.06)), Vector3(0, high * 0.2 - 0.06, 0), stone)
-			Build.mesh(lean, Build.box_mesh(Vector3(long + 0.1, 0.12, thick + 0.1)), Vector3(0, high - 0.06, 0), stone)
+		if is_wall:
+			Build.mesh(lean, Build.box_mesh(Vector3(long + 0.06, high * 1.6, thick - 0.06)), Vector3(0, high * 0.2 - 0.06, 0), brick)
+			Build.mesh(lean, Build.box_mesh(Vector3(long + 0.1, 0.12, thick + 0.1)), Vector3(0, high - 0.06, 0), coping)
 			continue
-		for layer in 2:
-			var bale := Build.mesh(lean, Build.box_mesh(Vector3(long - 0.05, high * 0.49, thick - 0.02)), Vector3(0, high * (0.25 + layer * 0.505), 0), straw)
-			bale.rotation.y = 0.012 * float((i * 7 + layer * 3) % 5 - 2)
-		Build.mesh(lean, Build.box_mesh(Vector3(long, high * 0.5, thick - 0.05)), Vector3(0, high * -0.25, 0), straw)
+		# A low kerb with iron railings on it.
+		Build.mesh(lean, Build.box_mesh(Vector3(long + 0.06, 0.9, thick)), Vector3(0, -0.15, 0), coping)
+		for each: float in [0.24, 0.93]:
+			Build.mesh(lean, Build.box_mesh(Vector3(long + 0.06, 0.05, 0.07)), Vector3(0, high * each, 0), iron)
+		var bars := MultiMesh.new()
+		bars.transform_format = MultiMesh.TRANSFORM_3D
+		bars.mesh = Build.box_mesh(Vector3(0.035, high * 0.88, 0.035))
+		bars.instance_count = maxi(1, roundi(long / 0.21))
+		for i in bars.instance_count:
+			bars.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(((i + 0.5) / bars.instance_count - 0.5) * long, high * 0.6, 0)))
+		var shown := MultiMeshInstance3D.new()
+		shown.multimesh = bars
+		shown.material_override = iron
+		lean.add_child(shown)
+
+
+## Everything that stands in the street, one model for each kind.
+func _furnish(path: String, things: Array) -> void:
+	if things.is_empty() or not _read(path):
+		if not things.is_empty():
+			_course.problem.emit("The street furniture for Lincoln is missing")
+		return
+	var shapes := {}
+	for part: Array in _scenes[path]:
+		shapes[part[2]] = part[0]
+	var places := {}
+	var rail := Build.material(BLACK_PAINT)
+	for i in things.size():
+		var thing: Dictionary = things[i]
+		var at := Vector3(thing.at[0], thing.at[1], thing.at[2]) * _scale
+		var turn := Basis(Vector3.UP, deg_to_rad(float(thing.get("turn", 0.0)))).scaled(Vector3.ONE * _scale)
+		var kinds := PackedStringArray([thing.kind])
+		match str(thing.kind):
+			"rail":
+				kinds = ["post"]
+				var to := Vector3(thing.to[0], thing.to[1], thing.to[2]) * _scale
+				var bar := Build.mesh(self, Build.cylinder_mesh(0.03 * _scale, at.distance_to(to)), (at + to) / 2.0 + Vector3(0, 0.95 * _scale, 0), rail)
+				bar.basis = Basis(Quaternion(Vector3.UP, (to - at).normalized()))
+				_solid(at, Vector3(0.14, 2.2, 0.14), turn)
+			"post":
+				_solid(at, Vector3(0.14, 2.2, 0.14), turn)
+			"lamp":
+				_solid(at, Vector3(0.3, 6.0, 0.3), turn)
+			"bench":
+				_solid(at + turn * Vector3(0, 0, 0.27), Vector3(1.75, 1.6, 0.62), turn)
+			"bin":
+				_solid(at + turn * Vector3(0, 0, 0.26), Vector3(0.6, 2.4, 0.56), turn)
+			"board":
+				_solid(at, Vector3(0.6, 1.9, 0.48), turn)
+			"tree":
+				var which := "tree3" if thing.get("far", false) else "tree" if i % 3 else "tree2"
+				kinds = [which + "-wood", which + "-leaves"]
+				turn = Basis(Vector3.UP, i * 2.4).scaled(Vector3.ONE * _scale * float(thing.tall) / 11.0)
+		for kind in kinds:
+			if not places.has(kind):
+				places[kind] = []
+			places[kind].append(Transform3D(turn, at))
+	for kind: String in places:
+		var mesh: Mesh = shapes.get(kind)
+		if mesh == null:
+			continue
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.mesh = mesh
+		many.instance_count = places[kind].size()
+		for i in many.instance_count:
+			many.set_instance_transform(i, places[kind][i])
+		var shown := MultiMeshInstance3D.new()
+		shown.multimesh = many
+		if kind.ends_with("leaves"):
+			var look := _shader(LEAVES)
+			var plain := mesh.surface_get_material(0)
+			if plain is ShaderMaterial:
+				look.set_shader_parameter("picture", plain.get_shader_parameter("picture"))
+			shown.material_override = look
+		add_child(shown)
+
+
+func _solid(at: Vector3, size: Vector3, turn: Basis) -> void:
+	var body := StaticBody3D.new()
+	body.transform = Transform3D(turn.orthonormalized(), at)
+	add_child(body)
+	Build.collision(body, Build.box_shape(size * _scale))
 
 
 func _add_buildings(path: String, lift: Dictionary) -> bool:
+	if not _read(path):
+		return false
+	for part: Array in _scenes[path]:
+		var shown := MeshInstance3D.new()
+		shown.mesh = part[0]
+		var place: Transform3D = part[1]
+		place.origin.y += float(lift.get(part[2], 0.0))
+		shown.transform = Transform3D(Basis.from_scale(Vector3.ONE * _scale), Vector3.ZERO) * place
+		add_child(shown)
+	return true
+
+
+## Takes a model file apart: every mesh with our own material, its place, and its name.
+func _read(path: String) -> bool:
 	if not _scenes.has(path):
 		var document := GLTFDocument.new()
 		var state := GLTFState.new()
@@ -293,16 +525,9 @@ func _add_buildings(path: String, lift: Dictionary) -> bool:
 					called = parent.name
 				place = parent.transform * place
 				parent = parent.get_parent() as Node3D
-			parts.append([each.mesh, place, called])
+			parts.append([each.mesh, place, called if called else str(each.name)])
 		made.free()
 		_scenes[path] = parts
-	for part: Array in _scenes[path]:
-		var shown := MeshInstance3D.new()
-		shown.mesh = part[0]
-		var place: Transform3D = part[1]
-		place.origin.y += float(lift.get(part[2], 0.0))
-		shown.transform = Transform3D(Basis.from_scale(Vector3.ONE * _scale), Vector3.ZERO) * place
-		add_child(shown)
 	return true
 
 
@@ -316,4 +541,9 @@ func _look(plain: BaseMaterial3D) -> ShaderMaterial:
 	made.set_shader_parameter("picture", plain.albedo_texture)
 	made.set_shader_parameter("tint", plain.albedo_color)
 	made.set_shader_parameter("rough", plain.roughness)
+	var called := plain.resource_name.to_lower()
+	var tone: Array = TONES.get(called, TONES.get(called.get_slice("_", 0), [1.0, Color.WHITE, 0.0]))
+	made.set_shader_parameter("strong", tone[0])
+	made.set_shader_parameter("tint", plain.albedo_color * tone[1])
+	made.set_shader_parameter("bumps", tone[2])
 	return made
