@@ -10,6 +10,11 @@ extends Node3D
 
 const LONG := 2.7
 const WIDE := 1.35
+## A horse coming back has to meet a ball nearer the middle to count. The one going your
+## way is more forgiving, since friends on a phone see it all a moment late.
+const NARROW := 0.85
+## Where the red and the green knight hold the lance, in life-size metres from the hooves.
+const HAND := Vector3(0.35, 1.8, 0.12)
 
 var _course: Course
 var _file := ""
@@ -26,11 +31,15 @@ var _shapes: Array[CollisionShape3D] = []
 var _legs := []
 var _lances: Array[Node3D] = []
 var _kicked := {}
+var _models: GDScript
+var _dust: Array[CPUParticles3D] = []
+var _hooves: Array[AudioStreamPlayer3D] = []
 
 
 func setup(piece: Piece) -> void:
 	_course = piece.course
 	_ground = _course.gadget("yard_ground.gd")
+	_models = _course.gadget("yard_models.gd")
 	_file = str(piece.data.get("lawn", ""))
 	_barrier = piece.number("barrier", 12.0)
 	_from = piece.number("from", -34.0)
@@ -46,17 +55,38 @@ func setup(piece: Piece) -> void:
 	_pose()
 
 
+## Planks up to the riders' knees, a rail along the top and a post at every join.
 func _tilt() -> void:
 	var body := StaticBody3D.new()
 	add_child(body)
 	var count := roundi(absf(_to - _from) / 4.0)
-	for i in count:
-		var z := lerpf(_from, _to, (i + 0.5) / count)
-		var long := absf(_to - _from) / count
+	var long := absf(_to - _from) / count
+	var size := Vector3(0.24, 3.2, long)
+	var fence: GDScript = _course.gadget("yard_fence.gd")
+	var boards := []
+	var rails := []
+	var posts := []
+	var feet := []
+	var cloths := [[], []]
+	for i in count + 1:
+		var z := lerpf(_from, _to, float(i) / count)
 		var up: float = _ground.height(_course, _file, _barrier, z)
-		var size := Vector3(0.3, 3.2, long)
-		Build.collision(body, Build.box_shape(size), Vector3(_barrier, up + 0.6, z))
-		Build.mesh(body, Build.box_mesh(size), Vector3(_barrier, up + 0.6, z), Build.material(Color("c22f2f" if i % 2 else "f4efe2")))
+		posts.append(Transform3D(Basis(), Vector3(_barrier, up + 0.75, z)))
+		feet.append(Transform3D(Basis(), Vector3(_barrier, up + 0.1, z)))
+		if i == count:
+			break
+		z = lerpf(_from, _to, (i + 0.5) / count)
+		up = _ground.height(_course, _file, _barrier, z)
+		Build.collision(body, Build.box_shape(Vector3(0.3, 3.2, long)), Vector3(_barrier, up + 0.6, z))
+		boards.append(Transform3D(Basis(), Vector3(_barrier, up + 0.6, z)))
+		rails.append(Transform3D(Basis(), Vector3(_barrier, up + 2.2, z)))
+		cloths[i % 2].append(Transform3D(Basis(), Vector3(_barrier, up + 1.55, z)))
+	fence.many(self, Build.box_mesh(size), boards, _models.planks(size))
+	fence.many(self, Build.box_mesh(Vector3(0.42, 0.16, long)), rails, _models.planks(size, Color("8f6636"), 5.0))
+	fence.many(self, Build.box_mesh(Vector3(0.36, 3.5, 0.36)), posts, _models.planks(size, Color("8f6636"), 5.0))
+	fence.many(self, Build.box_mesh(Vector3(0.4, 1.0, 0.4)), feet, Build.material(Color("2b2a2c")))
+	for i in 2:
+		fence.many(self, Build.box_mesh(Vector3(0.3, 1.1, 1.3)), cloths[i], Build.material(Color(["9c2a2c", "c99a2e"][i])))
 
 
 func _knight(tint: String, hide: String) -> Node3D:
@@ -64,6 +94,11 @@ func _knight(tint: String, hide: String) -> Node3D:
 	body.sync_to_physics = false
 	add_child(body)
 	_shapes.append(Build.collision(body, Build.box_shape(Vector3(1.4, 4.0, 4.4)), Vector3.UP * 2.0))
+	_raise_dust(body)
+	var parts: Dictionary = _models.meshes(_course, "lincoln-joust.glb")
+	if not parts.is_empty():
+		_dress(body, parts, ["red", "green"][_horses.size()])
+		return body
 	var coat := Build.material(Color(hide))
 	var cloth := Build.material(Color(tint))
 	var steel := Build.material(Color("aab2b8"))
@@ -95,6 +130,86 @@ func _knight(tint: String, hide: String) -> Node3D:
 	return body
 
 
+## The real thing: a horse, its rider, a lance that comes down, and legs that bend.
+func _dress(body: Node3D, parts: Dictionary, side: String) -> void:
+	var whole := Node3D.new()
+	whole.rotation.y = PI
+	whole.scale = Vector3.ONE * _models.SCALE
+	body.add_child(whole)
+	_models.add(whole, parts, "horse_" + side)
+	_models.add(whole, parts, "knight_" + side)
+	var arm := Node3D.new()
+	arm.position = HAND
+	whole.add_child(arm)
+	_models.add(arm, parts, "lance_" + side).rotation.y = 0.16
+	_lances.append(arm)
+	var legs := []
+	for k in 4:
+		var end := "front" if k < 2 else "back"
+		var hip: Node3D = _models.add(whole, parts, "leg_%s_%s_up" % [side, end], Vector3(0.17 if k % 2 else -0.17, 1.06, 0.5 if k < 2 else -0.62))
+		_models.add(hip, parts, "leg_%s_%s_low" % [side, end], Vector3(0, -0.47, 0.02 if k < 2 else -0.10))
+		legs.append(hip)
+	_legs.append(legs)
+
+
+func _raise_dust(body: Node3D) -> void:
+	var dust := CPUParticles3D.new()
+	dust.amount = 26
+	dust.lifetime = 1.1
+	dust.emitting = false
+	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	dust.emission_box_extents = Vector3(0.6, 0.1, 1.6)
+	dust.direction = Vector3.UP
+	dust.spread = 60.0
+	dust.initial_velocity_min = 0.6
+	dust.initial_velocity_max = 2.2
+	dust.gravity = Vector3(0, -1.2, 0)
+	dust.scale_amount_min = 0.5
+	dust.scale_amount_max = 1.5
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.35))
+	grow.add_point(Vector2(1, 1))
+	dust.scale_amount_curve = grow
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.55, 0.42, 0.29, 0.5))
+	fade.set_color(1, Color(0.62, 0.50, 0.37, 0.0))
+	dust.color_ramp = fade
+	var puff := QuadMesh.new()
+	puff.size = Vector2.ONE
+	var look := StandardMaterial3D.new()
+	look.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	look.vertex_color_use_as_albedo = true
+	look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var soft := GradientTexture2D.new()
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(0.5, 0.0)
+	soft.width = 32
+	soft.height = 32
+	soft.gradient = Gradient.new()
+	soft.gradient.set_color(0, Color.WHITE)
+	soft.gradient.set_color(1, Color(1, 1, 1, 0))
+	look.albedo_texture = soft
+	puff.material = look
+	dust.mesh = puff
+	dust.position.y = 0.2
+	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(dust)
+	_dust.append(dust)
+	var path := _course.gadget_folder.path_join("../sounds/lincoln-hooves.ogg").simplify_path()
+	if FileAccess.file_exists(path):
+		var beat := AudioStreamPlayer3D.new()
+		var stream := AudioStreamOggVorbis.load_from_file(path)
+		stream.loop = true
+		beat.stream = stream
+		beat.unit_size = 14.0
+		beat.max_distance = 90.0
+		beat.volume_db = -4.0
+		body.add_child(beat)
+		_hooves.append(beat)
+
+
 ## Where a knight is at a time: how far along, 0 to 1, how fast that changes each second,
 ## and which way it faces, 1 for towards the court.
 func _ride(which: int, clock: float) -> Dictionary:
@@ -121,10 +236,20 @@ func _pose() -> void:
 		horse.position = Vector3(x, float(_ground.height(_course, _file, x, z)) + 0.28 * gallop * absf(sin(beat)), z)
 		horse.rotation = Vector3(0.05 * gallop * sin(beat * 2.0), (0.0 if now.way > 0.0 else PI) + PI * (1.0 - now.turned), 0)
 		_shapes[i].disabled = now.pace > 0.02 or (_shapes[i].disabled and _over_ball(horse))
+		var jointed: bool = (_legs[i][0] as Node3D).get_child_count() > 0 and _legs[i][0] is MeshInstance3D
 		for k in 4:
-			(_legs[i][k] as Node3D).rotation.x = 0.8 * gallop * sin(beat + (0.0 if k < 2 else 2.2) + (k % 2) * 0.6)
+			var step := beat * 0.5 + (0.0 if k < 2 else 2.4) + (k % 2) * 0.7
+			var hip := _legs[i][k] as Node3D
+			hip.rotation.x = (-1.0 if jointed else 1.0) * 0.75 * gallop * sin(step)
+			if jointed:
+				# Folded on the way forward, straight on the way back.
+				var fold := gallop * (0.35 + 1.0 * maxf(0.0, cos(step)))
+				(hip.get_child(0) as Node3D).rotation.x = fold if k < 2 else fold * 0.8
 		# Down it comes a moment before the charge, so you can see it coming.
-		_lances[i].rotation.x = lerpf(1.35, 0.0, maxf(now.ready, gallop))
+		_lances[i].rotation.x = lerpf(-1.25 if jointed else 1.35, 0.0, maxf(now.ready, gallop))
+		_dust[i].emitting = gallop > 0.5
+		if i < _hooves.size() and _hooves[i].playing != (gallop > 0.2):
+			_hooves[i].playing = gallop > 0.2
 
 
 ## How far along the yard each knight is, for those who are charging.
@@ -159,7 +284,7 @@ func _physics_process(_delta: float) -> void:
 				continue
 			var at := to_local(ball.global_position)
 			var by := at - horse.position
-			if absf(by.x) < WIDE and absf(by.z) < LONG and by.y < 3.0:
+			if absf(by.x) < (WIDE if now.way > 0.0 else NARROW) and absf(by.z) < LONG and by.y < 3.0:
 				_kicked[ball] = _course.clock
 				if now.way > 0.0:
 					# Up a little, then a long roll. It loses a bit when it lands.
