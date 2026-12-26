@@ -113,6 +113,11 @@ void fragment() {
 	// Too far off to see single setts, rows and clumps of them still show.
 	float rows = smoothly(vec2(p.x * 1.3, p.y * 6.5)) * 0.5 + smoothly(vec2(p.x * 3.1 + 7.0, p.y * 3.3)) * 0.5;
 	granite *= mix(1.0, 0.66 + 0.68 * rows, 1.0 - sett.w);
+	vec2 lean_far;
+	vec4 far = rounded(p + 3.1, vec2(0.5, 0.42), lean_far);
+	float beyond = (1.0 - sett.w) * far.w;
+	granite *= mix(1.0, 0.74 + 0.52 * far.y, beyond);
+	granite = mix(granite, dirt * 1.3, (1.0 - smoothstep(0.012, 0.06, far.x)) * beyond * 0.55);
 	vec3 slab = mix(vec3(0.34, 0.31, 0.255), vec3(0.47, 0.43, 0.355), mix(0.5, flag.y, flag.w));
 	slab = mix(slab, vec3(0.13, 0.115, 0.09), (1.0 - smoothstep(0.003, 0.014, flag.x)) * flag.w * 0.85);
 	slab *= 0.9 + 0.2 * smoothly(p * 11.0);
