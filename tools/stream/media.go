@@ -111,19 +111,21 @@ type feed struct {
 	ended bool
 	// Something to try differently after failing straight away.
 	other func(said string)
+	// Somebody else who wants the packets.
+	also func(packet *rtp.Packet)
 
 	packets uint64
 	last    time.Time
 }
 
-func newFeed(name, bin string, track *webrtc.TrackLocalStaticRTP, rate uint32, args func(int) []string) (*feed, error) {
+func newFeed(name, bin string, track *webrtc.TrackLocalStaticRTP, rate uint32, args func(int) []string, also func(*rtp.Packet)) (*feed, error) {
 	socket, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		return nil, err
 	}
 	// A whole picture arrives at once.
 	_ = socket.SetReadBuffer(8 << 20)
-	made := &feed{name: name, bin: bin, track: track, rate: rate, args: args, port: socket.LocalAddr().(*net.UDPAddr).Port}
+	made := &feed{name: name, bin: bin, track: track, rate: rate, args: args, also: also, port: socket.LocalAddr().(*net.UDPAddr).Port}
 	go made.forward(socket)
 	return made, nil
 }
@@ -163,6 +165,9 @@ func (f *feed) forward(socket *net.UDPConn) {
 		f.lock.Unlock()
 		// Devices that have gone are not a problem of this packet.
 		_ = f.track.WriteRTP(&packet)
+		if f.also != nil {
+			f.also(&packet)
+		}
 	}
 }
 

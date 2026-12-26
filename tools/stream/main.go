@@ -102,10 +102,11 @@ func main() {
 	fail(err)
 	h, err := newHouse(strings.ToUpper(*code), ice, *near, to, video, sound)
 	fail(err)
+	h.film = newFilm(*rate)
 
-	eyes, err := newFeed("picture", p.ffmpeg, video, 90000, func(port int) []string { return p.args(port) })
+	eyes, err := newFeed("picture", p.ffmpeg, video, 90000, func(port int) []string { return p.args(port) }, h.film.packet)
 	fail(err)
-	ears, err := newFeed("sound", p.ffmpeg, sound, 48000, soundArgs(*rate))
+	ears, err := newFeed("sound", p.ffmpeg, sound, 48000, soundArgs(*rate), nil)
 	fail(err)
 	p.ask = func() { tell(map[string]any{"t": "film", "width": p.width, "height": p.height, "fps": p.fps}) }
 	if p.source == "game" {
@@ -116,11 +117,15 @@ func main() {
 	go eyes.run(problem("picture"))
 	go ears.run(problem("sound"))
 	heard := &steady{}
-	go heard.run(*rate, ears.write)
+	go heard.run(*rate, func(samples []byte) {
+		h.film.samples(samples)
+		ears.write(samples)
+	})
 
 	files, _ := fs.Sub(pages, "web")
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", h.serve)
+	mux.HandleFunc("/film", h.serveFilm)
 	mux.Handle("/", http.FileServer(http.FS(files)))
 	port, err := net.Listen("tcp", *listen)
 	fail(err)
@@ -228,13 +233,15 @@ func watchQuality(h *house, eyes *feed, p *picture, tell func(map[string]any)) {
 	bad := 0
 	for range time.Tick(time.Second) {
 		who, loss := h.worst()
-		if loss > 0.05 {
+		if loss > 0.1 {
+			bad += 2
+		} else if loss > 0.05 {
 			bad++
 		} else {
 			bad = 0
 		}
 		if bad >= 6 && p.kbit > 1500 {
-			bad = -10
+			bad = -4
 			p.kbit = max(1500, p.kbit*2/3)
 			log.Printf("%s loses %.0f%%, so down to %d kbit", who, loss*100, p.kbit)
 			tell(map[string]any{"t": "quality", "kbit": p.kbit})

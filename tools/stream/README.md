@@ -17,6 +17,9 @@ How it goes together:
 
 - The web page (`web/`) and the first hello go through the tunnel. The picture goes straight
   from house to house (WebRTC). Each device costs about 6 Mbps of upload, and nothing else.
+- Phone networks often block the straight way. After 4 seconds the page then asks for the same
+  picture through the tunnel (`film.go`, `web/film.js`). If a device falls behind, it skips to a
+  newer picture, and everybody's gets lighter until it keeps up.
 - The picture is encoded once for everybody, at 1280x720 and 60 a second. If filming the window
   doesn't work, the game sends small pictures of itself, 30 a second. That costs it some speed.
 - Only the buttons in `BUTTONS` and `AXES` in broadcast.gd ever reach the game, and only from

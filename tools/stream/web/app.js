@@ -145,6 +145,7 @@ function complain(why) {
 	leaving = true;
 	joined = false;
 	hangUp();
+	Film.stop();
 	if (socket) socket.close();
 	$("join").hidden = false;
 	$("play").hidden = true;
@@ -180,6 +181,7 @@ $("form").onsubmit = event => {
 	tries = 0;
 	// Browsers only play sound after a press like this one.
 	$("sound").play().catch(() => { });
+	Film.wake();
 	if (touchy) fillScreen();
 	connect();
 };
@@ -192,6 +194,7 @@ function connect() {
 	made.onclose = () => {
 		if (leaving || socket !== made) return;
 		if (++tries > (joined ? 40 : 2)) return complain("gone");
+		Film.stop();
 		if (joined) wait("Lost the host. Trying again.");
 		setTimeout(connect, Math.min(4000, 400 * tries));
 	};
@@ -203,6 +206,7 @@ function hear(message) {
 	case "welcome":
 		tries = 0;
 		joined = true;
+		pass = message.pass;
 		$("join").hidden = true;
 		$("play").hidden = false;
 		wait("Ringing the host");
@@ -213,6 +217,7 @@ function hear(message) {
 		break;
 	case "offer": return answer(message);
 	case "ice": if (peer) peer.addIceCandidate(message.candidate).catch(() => { }); break;
+	case "ping": trip = performance.now() - message.at; break;
 	case "catalogue": learn(message.list); break;
 	case "turn": turn = message; showTurn(); break;
 	case "stage": stage = message.now; pressed(stage === "aim"); break;
@@ -230,12 +235,19 @@ function wait(words) {
 // --- The picture ----------------------------------------------------------
 
 function hangUp() {
+	clearTimeout(detour);
 	if (peer) peer.close();
 	peer = null;
 	pads = null;
 }
 
-let patience = 0;
+let patience = 0, detour = 0, pass = "";
+// Some networks, phone ones above all, don't let the picture come straight here. Then it
+// comes the way this page did, a little later.
+function goRound() {
+	if (!joined || !pass || !Film.able()) return;
+	Film.start(pass, me, () => { seen = true; clearTimeout(patience); wait(""); });
+}
 async function answer(message) {
 	hangUp();
 	const made = peer = new RTCPeerConnection({ iceServers: message.ice });
@@ -258,12 +270,13 @@ async function answer(message) {
 		};
 	};
 	clearTimeout(patience);
-	const again = words => { wait(words); say({ t: "again" }); };
-	patience = setTimeout(() => { if (peer === made && made.connectionState !== "connected") again(HARD); }, 15000);
+	const again = words => { if (Film.on()) return; wait(words); say({ t: "again" }); };
+	if (!Film.on()) detour = setTimeout(goRound, 4000);
+	patience = setTimeout(() => { if (peer === made && made.connectionState !== "connected") again(HARD); }, 25000);
 	made.onconnectionstatechange = () => {
 		if (peer !== made) return;
-		if (made.connectionState === "connected") { clearTimeout(patience); wait(seen ? "" : "Waiting for the picture"); }
-		if (made.connectionState === "disconnected") wait("The line\u2019s gone quiet");
+		if (made.connectionState === "connected") { clearTimeout(patience); clearTimeout(detour); Film.stop(); wait(seen ? "" : "Waiting for the picture"); }
+		if (made.connectionState === "disconnected" && !Film.on()) { wait("The line\u2019s gone quiet"); detour = setTimeout(goRound, 2000); }
 		if (made.connectionState === "failed") setTimeout(() => { if (peer === made) again(seen ? "Ringing the host again" : HARD); }, 1000);
 	};
 	await made.setRemoteDescription({ type: "offer", sdp: message.sdp });
@@ -334,7 +347,9 @@ function tick(now) {
 	}
 	if (now - pinged > 1000) {
 		pinged = now;
-		if (pads && pads.readyState === "open") pads.send(JSON.stringify({ t: "ping", at: performance.now() }));
+		const ping = { t: "ping", at: performance.now() };
+		if (pads && pads.readyState === "open") pads.send(JSON.stringify(ping));
+		else say(ping);
 		$("delay").textContent = trip ? Math.round(trip) + " ms" : "\u2013 ms";
 	}
 }
@@ -344,10 +359,12 @@ Pads.slide($("aim"), 2);
 Pads.button($("hit"));
 $("hit").addEventListener("pointerup", () => { if (!stage) pressed(true); });
 Pads.look($("picture"));
+Pads.look($("film"));
 
 $("mute").onclick = () => {
 	const sound = $("sound");
 	sound.muted = !sound.muted;
+	Film.mute(sound.muted);
 	sound.play().catch(() => { });
 	$("mute").textContent = sound.muted ? "Sound off" : "Sound on";
 };

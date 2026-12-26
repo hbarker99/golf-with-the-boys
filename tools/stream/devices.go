@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/subtle"
 	"encoding/json"
 	"log"
@@ -30,6 +31,7 @@ var goodID = regexp.MustCompile(`^[a-z0-9]{6,20}$`)
 
 type device struct {
 	id     string
+	pass   string // for asking for the picture through the tunnel
 	title  string
 	socket *websocket.Conn
 	out    chan any
@@ -47,6 +49,7 @@ type house struct {
 	code   string
 	game   *link
 	tracks []webrtc.TrackLocal
+	film   *film
 
 	lock    sync.Mutex
 	devices map[string]*device
@@ -160,7 +163,7 @@ func (h *house) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := []rune(first.Title)
-	made := &device{id: first.ID, title: string(title[:min(len(title), 24)]), socket: socket, out: make(chan any, 64), gone: make(chan struct{}), heard: time.Now()}
+	made := &device{id: first.ID, pass: rand.Text(), title: string(title[:min(len(title), 24)]), socket: socket, out: make(chan any, 64), gone: make(chan struct{}), heard: time.Now()}
 	h.lock.Lock()
 	old := h.devices[made.id]
 	if old == nil && len(h.devices) >= mostDevices {
@@ -180,7 +183,7 @@ func (h *house) serve(w http.ResponseWriter, r *http.Request) {
 		time.AfterFunc(300*time.Millisecond, old.close)
 	}
 	go made.write()
-	made.say(map[string]any{"t": "welcome", "id": made.id})
+	made.say(map[string]any{"t": "welcome", "id": made.id, "pass": made.pass})
 	for _, each := range news {
 		made.say(each)
 	}
@@ -278,6 +281,7 @@ func (h *house) listen(d *device) {
 			if d.peer == nil || said.Candidate == nil {
 				continue
 			}
+			log.Printf("%s: can be reached by %s", d.id, wayOf(said.Candidate.Candidate))
 			if d.peer.RemoteDescription() == nil {
 				d.early = append(d.early, *said.Candidate)
 			} else {
@@ -290,10 +294,25 @@ func (h *house) listen(d *device) {
 			if err := h.call(d); err != nil {
 				log.Printf("%s: %v", d.id, err)
 			}
+		case "ping":
+			d.say(json.RawMessage(body))
 		case "pad":
 			h.pad(d, body)
 		}
 	}
+}
+
+// Which sort of way in it is, without writing down anybody's address.
+func wayOf(candidate string) string {
+	words := strings.Fields(candidate)
+	if len(words) < 8 {
+		return "nothing"
+	}
+	kind := map[string]string{"host": "its own network", "srflx": "its router", "relay": "a relay"}[words[7]]
+	if strings.Contains(words[4], ":") {
+		kind += " (IPv6)"
+	}
+	return kind + " over " + strings.ToLower(words[2])
 }
 
 func (h *house) pad(d *device, body []byte) {
@@ -340,6 +359,7 @@ func (h *house) call(d *device) error {
 	})
 	peer.OnICECandidate(func(found *webrtc.ICECandidate) {
 		if found != nil {
+			log.Printf("%s: offered %s", d.id, wayOf(strings.TrimPrefix(found.ToJSON().Candidate, "candidate:")+" "))
 			d.say(map[string]any{"t": "ice", "candidate": found.ToJSON()})
 		}
 	})
