@@ -4,14 +4,23 @@ extends Node3D
 ## `reads` seconds and then looks up for `looks`. While they look up, nothing flies past the
 ## pulpit: a ball in the air there comes straight back, with the hymn book. A warder paces
 ## up and down in front of the flag, along `beat`, [x from, x to, z], in `round` seconds.
+## The figures are in models/lincoln-chapel.glb, in life-size metres.
 
 const LINES := ["Pass it on.", "Not mine.", "Quick, take it.", "I never saw a thing.", "Shh.", "Is it raining golf?", "Amen."]
 const CAUGHT := ["No ball games.", "I saw that.", "Silence.", "Who threw that?"]
-const SKIN := [Color("e0b08c"), Color("c68d66"), Color("8d5a3b"), Color("eec3a2")]
-const GREY := Color("4a4f57")
+const KINDS := 6
+## How much bigger than life they are. The room itself is about 3.2 times.
+const PRISONER := 1.68
+const CHAPLAIN := 3.2
+const WARDER := 2.7
+## Where the chaplain's head and right arm turn, in life-size metres.
+const NECK := Vector3(0, 1.557, 0)
+const SHOULDER := Vector3(0.19, 1.454, 0)
 
 var _course: Course
 var _room: GDScript
+var _models: GDScript
+var _parts := {}
 var _reads := 6.0
 var _looks := 3.5
 var _seats: Array[Dictionary] = []
@@ -29,6 +38,8 @@ var _spoken := -9.0
 func setup(piece: Piece) -> void:
 	_course = piece.course
 	_room = _course.gadget("chapel_room.gd")
+	_models = _course.gadget("yard_models.gd")
+	_parts = _models.meshes(_course, "lincoln-chapel.glb")
 	_reads = piece.number("reads", 6.0)
 	_looks = piece.number("looks", 3.5)
 	var some := RandomNumberGenerator.new()
@@ -46,12 +57,7 @@ func setup(piece: Piece) -> void:
 	_warder.sync_to_physics = false
 	add_child(_warder)
 	Build.collision(_warder, Build.cone_shape(0.85, 4.0, 0.7), Vector3.UP * 2.0)
-	var blue := Build.material(Color("27324a"))
-	Build.mesh(_warder, Build.cylinder_mesh(0.8, 3.6, 0.6), Vector3.UP * 1.9, blue)
-	Build.mesh(_warder, Build.sphere_mesh(0.55), Vector3.UP * 4.2, Build.material(SKIN[0]))
-	Build.mesh(_warder, Build.cylinder_mesh(0.62, 0.55, 0.66), Vector3.UP * 4.75, blue)
-	Build.mesh(_warder, Build.box_mesh(Vector3(0.9, 0.1, 0.5)), Vector3(0, 4.52, -0.6), Build.material(Color("111114")))
-	Build.mesh(_warder, Build.box_mesh(Vector3(0.7, 0.18, 0.2)), Vector3(0, 3.75, -0.5), Build.material(Color("4a3a28")))
+	_figure(_warder, "warder", WARDER).rotation.y = PI
 	_walk()
 	_speech = Build.label(self, Vector3.ZERO, "", 88)
 	_speech.visible = false
@@ -65,9 +71,7 @@ func _prisoner(row: int, angle: float, some: RandomNumberGenerator) -> void:
 	body.position = at
 	body.rotation.y = angle
 	add_child(body)
-	Build.mesh(body, Build.cylinder_mesh(0.62, 2.0, 0.42), Vector3.UP * 0.95, Build.material(GREY))
-	Build.mesh(body, Build.sphere_mesh(0.42), Vector3.UP * 2.35, Build.material(SKIN[some.randi() % SKIN.size()]))
-	Build.mesh(body, Build.cylinder_mesh(0.44, 0.32, 0.4), Vector3.UP * 2.68, Build.material(GREY.darkened(0.3)))
+	_figure(body, "prisoner_%d" % (some.randi() % KINDS), PRISONER).rotation.y = PI + some.randf_range(-0.2, 0.2)
 	var solid := AnimatableBody3D.new()
 	solid.sync_to_physics = false
 	solid.position = at
@@ -80,25 +84,21 @@ func _chaplain() -> void:
 	var stand := Node3D.new()
 	stand.position = Vector3(0, 13.2, _room.BACK - 1.4)
 	add_child(stand)
-	var black := Build.material(Color("17171b"))
-	var white := Build.material(Color("ece9e0"))
-	Build.mesh(stand, Build.cylinder_mesh(1.7, 4.2, 0.85), Vector3.UP * 2.1, black)
-	Build.mesh(stand, Build.box_mesh(Vector3(0.5, 0.8, 0.1)), Vector3(0, 3.7, 0.95), white)
+	_figure(stand, "chaplain", CHAPLAIN)
 	_head = Node3D.new()
-	_head.position.y = 4.3
+	_head.position = NECK * CHAPLAIN
 	stand.add_child(_head)
-	Build.mesh(_head, Build.sphere_mesh(0.75), Vector3.UP * 0.7, Build.material(SKIN[0]))
-	Build.mesh(_head, Build.sphere_mesh(0.8), Vector3(0, 0.95, -0.2), white).scale = Vector3(1.0, 0.8, 0.95)
-	Build.mesh(_head, Build.sphere_mesh(0.16), Vector3(0, 0.65, 0.78), Build.material(SKIN[1]))
-	for side: float in [-1.0, 1.0]:
-		Build.mesh(_head, Build.sphere_mesh(0.09), Vector3(side * 0.27, 0.82, 0.7), black)
-		Build.mesh(_head, Build.box_mesh(Vector3(0.34, 0.09, 0.1)), Vector3(side * 0.27, 1.0, 0.72), white)
+	_figure(_head, "chaplain_head", CHAPLAIN)
 	_arm = Node3D.new()
-	_arm.position = Vector3(1.0, 3.5, 0.2)
+	_arm.position = SHOULDER * CHAPLAIN
 	stand.add_child(_arm)
-	Build.mesh(_arm, Build.cylinder_mesh(0.34, 2.4, 0.26), Vector3.UP * 1.2, black)
-	Build.mesh(_arm, Build.box_mesh(Vector3(2.0, 2.6, 0.5)), Vector3.UP * 3.4, Build.material(Color("7a2224")))
-	Build.mesh(_arm, Build.box_mesh(Vector3(1.85, 2.45, 0.36)), Vector3(0.12, 3.4, 0), white)
+	_figure(_arm, "chaplain_arm", CHAPLAIN)
+
+
+func _figure(on: Node3D, part: String, size: float) -> Node3D:
+	var shown: Node3D = _models.add(on, _parts, part)
+	shown.scale = Vector3.ONE * size
+	return shown
 
 
 ## 0 while the chaplain reads, 1 while they look up, and in between as the head comes up.
