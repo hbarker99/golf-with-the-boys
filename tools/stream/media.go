@@ -137,6 +137,9 @@ type feed struct {
 
 	packets uint64
 	last    time.Time
+	// Since somebody last asked, for the log.
+	frames int
+	hole   time.Duration
 }
 
 func newFeed(name, bin string, rate uint32, args func(int) []string, out func(*rtp.Packet)) (*feed, error) {
@@ -179,9 +182,16 @@ func (f *feed) forward(socket *net.UDPConn) {
 		}
 		packet.SequenceNumber += seqGap
 		packet.Timestamp += timeGap
+		fresh := packet.Timestamp != stamp
 		seq, stamp = packet.SequenceNumber, packet.Timestamp
 		f.lock.Lock()
 		f.packets++
+		if fresh {
+			f.frames++
+			if !f.last.IsZero() {
+				f.hole = max(f.hole, time.Since(f.last))
+			}
+		}
 		f.last = time.Now()
 		f.lock.Unlock()
 		f.out(&packet)
@@ -273,6 +283,15 @@ func (f *feed) latest() func([]byte) {
 		}
 		waiting <- body
 	}
+}
+
+// How many pictures came since the last time, and the longest wait between two.
+func (f *feed) pace() (wanted bool, frames int, hole time.Duration) {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	frames, hole = f.frames, f.hole
+	f.frames, f.hole = 0, 0
+	return f.wanted, frames, hole
 }
 
 // It worked, and then there was nothing for a while.

@@ -43,15 +43,18 @@ type device struct {
 	heard  time.Time
 	viewer *viewer
 	// For choosing its size of picture: see ladder.go.
-	slow     bool
-	small    bool
-	before   int
-	late     time.Duration // how much longer than needed the pictures take to get there
-	lateAt   time.Time
-	climbed  bool
-	moved    time.Time
-	calm     time.Time
-	patience time.Duration
+	slow    bool
+	small   bool
+	before  int
+	late    time.Duration // how much longer than needed the pictures take to get there
+	lateAt  time.Time
+	climbed bool
+	moved   time.Time
+	calm    time.Time
+	// How long to wait before each size, where that is longer than usual.
+	patience [6]time.Duration
+	// Looking at something else on their phone, so no pictures get shown.
+	away bool
 }
 
 type house struct {
@@ -186,7 +189,7 @@ func (h *house) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := []rune(first.Title)
-	made := &device{id: first.ID, pass: rand.Text(), title: string(title[:min(len(title), 24)]), socket: socket, out: make(chan any, 64), gone: make(chan struct{}), heard: time.Now(), patience: climbs, small: first.Small}
+	made := &device{id: first.ID, pass: rand.Text(), title: string(title[:min(len(title), 24)]), socket: socket, out: make(chan any, 64), gone: make(chan struct{}), heard: time.Now(), small: first.Small}
 	h.lock.Lock()
 	old := h.devices[made.id]
 	if old == nil && len(h.devices) >= mostDevices {
@@ -337,6 +340,15 @@ func (h *house) listen(d *device) {
 					h.lock.Unlock()
 				}
 			}
+		case "away":
+			var said struct{ On bool }
+			if json.Unmarshal(body, &said) == nil {
+				h.lock.Lock()
+				// What was measured while nobody looked says nothing.
+				d.away, d.late, d.loss, d.slow, d.calm, d.lateAt = said.On, 0, 0, false, time.Now().Add(settle), time.Time{}
+				h.lock.Unlock()
+				log.Printf("%s: looks at the game: %v", d.id, !said.On)
+			}
 		case "lan":
 			var said struct{ State string }
 			if json.Unmarshal(body, &said) == nil && (said.State == "granted" || said.State == "prompt" || said.State == "denied") {
@@ -483,7 +495,7 @@ func (h *house) call(d *device) error {
 			h.lock.Lock()
 			if d.peer == peer {
 				now := time.Now()
-				d.viewer, d.before, d.climbed, d.slow, d.loss, d.late, d.moved, d.calm = view, first, false, false, 0, 0, now, now.Add(settle)
+				d.viewer, d.before, d.climbed, d.slow, d.loss, d.late, d.moved, d.calm, d.lateAt = view, first, false, false, 0, 0, now, now.Add(settle), time.Time{}
 				view.begin()
 			}
 			h.lock.Unlock()

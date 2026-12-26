@@ -46,6 +46,11 @@ var _trusted := false
 var _ears: AudioEffectCapture
 var _told := {}
 var _stage := {}
+## How the game keeps up, for the log: since when, how many pictures, the longest one.
+var _paced := 0
+var _pictures := 0
+var _longest := 0
+var _picture_at := 0
 ## Pictures are sent from another thread.
 var _mail := Mutex.new()
 
@@ -149,6 +154,8 @@ func stop() -> void:
 	_inbox.clear()
 	_told.clear()
 	_stage.clear()
+	_paced = 0
+	_picture_at = 0
 	_down.clear()
 	_late.clear()
 	_wanted.clear()
@@ -176,6 +183,7 @@ func _process(delta: float) -> void:
 		return
 	_send_sound()
 	_tell_stage()
+	_tell_pace()
 	game.behind = minf(MOST_BEHIND, _late[game.turn_device()] + FILMING) if _late.has(game.turn_device()) else 0.0
 	if not (_held.is_empty() and _pushed.is_empty()):
 		_quiet += delta
@@ -302,6 +310,21 @@ func _tell_stage() -> void:
 	if stage != _stage:
 		_stage = stage
 		_say(stage)
+
+
+func _tell_pace() -> void:
+	var now := Time.get_ticks_usec()
+	_pictures += 1
+	_longest = maxi(_longest, now - _picture_at) if _picture_at else 0
+	_picture_at = now
+	if now - _paced < 5000000:
+		return
+	if _trusted and _paced:
+		_say({"t": "pace", "fps": snappedf(_pictures * 1e6 / (now - _paced), 0.1), "worst": roundi(_longest / 1000.0),
+			"doing": "%s, %s" % [_stage.get("now", ""), "menu" if game.menu.active else game.files.current]})
+	_paced = now
+	_pictures = 0
+	_longest = 0
 
 
 func _tell_stock() -> void:

@@ -442,7 +442,12 @@ setInterval(async () => {
 async function stayAwake() {
 	try { hold = await navigator.wakeLock.request("screen"); } catch { /* Then it may dim. */ }
 }
-document.addEventListener("visibilitychange", () => { if (joined && !document.hidden) stayAwake(); });
+document.addEventListener("visibilitychange", () => {
+	if (!joined) return;
+	if (!document.hidden) stayAwake();
+	// No pictures get shown meanwhile. That isn't the line's fault.
+	say({ t: "away", on: document.hidden });
+});
 
 // --- Playing --------------------------------------------------------------
 

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"log"
 	"math/rand/v2"
 	"sync"
@@ -71,6 +73,8 @@ type ladder struct {
 	house *house
 	rungs []*rung
 	top   func() int
+	paced time.Time
+	quiet int
 }
 
 func newLadder(h *house, p *picture, tall int) (*ladder, error) {
@@ -137,6 +141,35 @@ func (l *ladder) show() func([]byte) {
 	}
 }
 
+// The game says how fast it went. With how fast the filming went, the log can tell a slow
+// computer from a slow line. Only what stands out, and now and then the rest.
+func (l *ladder) pace(body []byte) {
+	var said struct {
+		Fps, Worst float64
+		Doing      string
+	}
+	if json.Unmarshal(body, &said) != nil {
+		return
+	}
+	now := time.Now()
+	past := now.Sub(l.paced)
+	l.paced = now
+	words, odd := "", said.Fps < 50 || said.Worst > 100
+	for _, each := range l.rungs {
+		wanted, frames, hole := each.feed.pace()
+		if !wanted || past > time.Minute {
+			continue
+		}
+		fps := float64(frames) / past.Seconds()
+		words += fmt.Sprintf(", %dx%d %.0f (%d ms)", each.width, each.height, fps, hole.Milliseconds())
+		odd = odd || fps < float64(each.fps)*0.8 || hole > 150*time.Millisecond
+	}
+	if l.quiet++; odd || l.quiet >= 12 {
+		l.quiet = 0
+		log.Printf("the game: %.0f pictures a second (%.0f ms at worst), %.60q. Filmed%s", said.Fps, said.Worst, said.Doing, words)
+	}
+}
+
 func (l *ladder) steer(now time.Time) {
 	l.house.lock.Lock()
 	wanted := map[int]bool{first: true}
@@ -168,23 +201,27 @@ func (l *ladder) judge(d *device, now time.Time) {
 	}
 	slow := d.slow
 	d.slow = false
-	if now.Before(d.calm) || now.Sub(d.heard) > 5*time.Second {
+	if d.away || now.Before(d.calm) || now.Sub(d.heard) > 5*time.Second {
 		return
 	}
 	best := l.top()
 	if d.small {
 		best = min(best, forPhone)
 	}
-	wait := d.patience
+	if now.Sub(d.moved) > 2*time.Minute {
+		// It holds here after all.
+		d.patience[on] = 0
+	}
+	wait := max(climbs, d.patience[min(on+1, len(sizes)-1)])
 	if on >= hdSixty {
 		wait = max(wait, bigClimbs)
 	}
-	// Pictures that stop coming are the worst way of being late.
+	// Pictures that stop coming are the worst way of being late. Not every browser can tell.
 	seen := d.lateAt
 	if seen.Before(d.calm) {
 		seen = d.calm
 	}
-	stuck := l.rungs[on].feed.steady() && now.Sub(seen) > 2500*time.Millisecond
+	stuck := !d.lateAt.IsZero() && l.rungs[on].feed.steady() && now.Sub(seen) > 2500*time.Millisecond
 	next := on
 	switch {
 	case on > best:
@@ -208,7 +245,8 @@ func (l *ladder) judge(d *device, now time.Time) {
 	}
 	if next < on && d.climbed && now.Sub(d.moved) < 40*time.Second {
 		// It was only just all right before that, so wait longer before trying again.
-		d.patience = min(max(d.patience, climbs)*3, mostClimb)
+		// Only this size: the ones below it may be fine.
+		d.patience[on] = min(max(d.patience[on], climbs)*3, mostClimb)
 	}
 	log.Printf("%s: loses %.0f%%, %d ms behind, to %dx%d at %d kbit", d.id, d.loss*100, d.late.Milliseconds(), l.rungs[next].width, l.rungs[next].height, l.rungs[next].kbit)
 	d.climbed = next > on

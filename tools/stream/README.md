@@ -46,6 +46,8 @@ How it goes together:
   `_tell_stage`), so it can move freely, but keep it one wide box.
 - Devices say how late they see things. A shot counts as made when they saw it, up to 0.35 s
   earlier (`Course.rewind`).
+- Every five seconds the game says how fast it went, and the log puts that next to how fast the
+  filming went, if one of them was slow. So all phones freezing at once can be explained.
 - `-near -bad "2200,60,3000,0.3"` pretends a bad line, to try all this: see `bad.go`.
 - Only the buttons in `BUTTONS` and `AXES` in broadcast.gd ever reach the game, and only from
   the device whose go it is. They never touch the computer's own mouse, keyboard or controllers.

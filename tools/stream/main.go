@@ -217,6 +217,9 @@ func main() {
 		case "kick":
 			h.kick(device)
 		case "":
+		case "pace":
+			whole, _ := json.Marshal(parts)
+			eyes.pace(whole)
 		default:
 			whole, _ := json.Marshal(parts)
 			h.spread(kind, whole, device)

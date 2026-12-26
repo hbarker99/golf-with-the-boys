@@ -77,7 +77,7 @@ func TestJudge(t *testing.T) {
 	}
 	v, _ := newViewer(3)
 	v.on = 3
-	d := &device{viewer: v, small: true, heard: now, moved: now.Add(-20 * time.Second), patience: climbs, climbed: true, loss: 0.1}
+	d := &device{viewer: v, small: true, heard: now, moved: now.Add(-20 * time.Second), climbed: true, loss: 0.1}
 	h.devices["a"] = d
 	step := func(want int, paused bool) {
 		t.Helper()
@@ -91,7 +91,7 @@ func TestJudge(t *testing.T) {
 		d.heard = now
 	}
 	step(2, true) // loses too much
-	if d.patience != 3*climbs {
+	if d.patience[3] != 3*climbs || d.patience[2] != 0 {
 		t.Errorf("patience %v", d.patience)
 	}
 	step(2, false) // not again already
@@ -109,7 +109,17 @@ func TestJudge(t *testing.T) {
 	d.late = 3 * time.Second
 	step(0, true) // nothing lighter, so only a pause
 	// A phone never gets the biggest.
-	v.on, v.to, d.patience, d.moved = forPhone, forPhone, climbs, now.Add(-time.Hour)
+	v.on, v.to, d.moved = forPhone, forPhone, now.Add(-time.Hour)
+	step(forPhone, false)
+	// Nothing gets shown while they look at something else, and that's no reason for less.
+	d.lateAt, d.calm, d.away = now.Add(-time.Minute), now.Add(-time.Minute), true
+	l.rungs[forPhone].feed.last = time.Now()
+	step(forPhone, false)
+	d.away = false
+	step(forPhone-2, true)
+	// Nor is a browser that can't tell.
+	v.on, v.to, d.lateAt = forPhone, forPhone, time.Time{}
+	l.rungs[forPhone].feed.last = time.Now()
 	step(forPhone, false)
 	// A size that never shows up.
 	v.on, v.to, d.before, d.moved, d.loss = -1, 3, 2, now.Add(-tooLong*2), 0
