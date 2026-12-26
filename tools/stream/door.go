@@ -6,6 +6,10 @@ import (
 	"log"
 	"net"
 	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/huin/goupnp/dcps/internetgateway2"
@@ -28,6 +32,7 @@ const (
 type router interface {
 	AddPortMapping(host string, outside uint16, protocol string, inside uint16, client string, on bool, name string, seconds uint32) error
 	DeletePortMapping(host string, outside uint16, protocol string) error
+	GetSpecificPortMappingEntry(host string, outside uint16, protocol string) (inside uint16, client string, on bool, name string, seconds uint32, err error)
 	GetExternalIPAddress() (string, error)
 	LocalAddr() net.IP
 }
@@ -37,12 +42,42 @@ func ask(r router, port uint16) error {
 	return r.AddPortMapping("", port, "UDP", port, r.LocalAddr().String(), true, doorway, uint32(lease.Seconds()))
 }
 
+// The port is written down while it is open, so that the next start can close what a crash left.
+func note() string {
+	folder, err := os.UserCacheDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(folder, "golf-with-the-boys-port.txt")
+}
+
+func tidy(r router, note string) {
+	body, err := os.ReadFile(note)
+	if err != nil {
+		return
+	}
+	port, err := strconv.ParseUint(strings.TrimSpace(string(body)), 10, 16)
+	if err != nil {
+		return
+	}
+	_, client, _, name, _, err := r.GetSpecificPortMappingEntry("", uint16(port), "UDP")
+	if err != nil || name != doorway || client != r.LocalAddr().String() {
+		return // long gone, or somebody else's
+	}
+	if err = r.DeletePortMapping("", uint16(port), "UDP"); err != nil {
+		log.Printf("router: a port left open last time won't close: %v", err)
+		return
+	}
+	log.Print("router: closed a port left open last time")
+}
+
 type door struct {
 	router  router
 	mux     *ice.MultiUDPMuxDefault
 	port    uint16
 	address string
 	done    chan struct{}
+	note    string
 }
 
 func findRouters(at *url.URL) []router {
@@ -89,7 +124,7 @@ func inside(ip net.IP) bool {
 	return ip == nil || ip.IsPrivate() || ip.IsLoopback() || ip.IsUnspecified() || shared.Contains(ip)
 }
 
-func openDoor(at *url.URL) (*door, error) {
+func openDoor(at *url.URL, note string) (*door, error) {
 	routers := findRouters(at)
 	if len(routers) == 0 {
 		return nil, fmt.Errorf("the router doesn't take requests (UPnP is off)")
@@ -101,6 +136,9 @@ func openDoor(at *url.URL) (*door, error) {
 	port := uint16(probe.LocalAddr().(*net.UDPAddr).Port)
 	_ = probe.Close()
 	for _, each := range routers {
+		tidy(each, note)
+	}
+	for _, each := range routers {
 		var address string
 		if address, err = each.GetExternalIPAddress(); err != nil {
 			continue
@@ -109,10 +147,17 @@ func openDoor(at *url.URL) (*door, error) {
 			err = fmt.Errorf("the provider shares one address between homes, so an open port doesn't help")
 			continue
 		}
+		_ = os.WriteFile(note, []byte(strconv.Itoa(int(port))), 0o600)
 		if err = ask(each, port); err != nil {
 			continue
 		}
-		made := &door{router: each, port: port, address: address, done: make(chan struct{})}
+		made := &door{router: each, port: port, address: address, done: make(chan struct{}), note: note}
+		if _, _, _, _, seconds, wrong := each.GetSpecificPortMappingEntry("", port, "UDP"); wrong == nil && (seconds == 0 || seconds > uint32(lease.Seconds())) {
+			// It said yes, and then left the time out.
+			made.shut()
+			err = fmt.Errorf("the router only opens ports for good, so it stays closed")
+			continue
+		}
 		if made.mux, err = ice.NewMultiUDPMuxFromPort(int(port), ice.UDPMuxFromPortWithNetworks(ice.NetworkTypeUDP4)); err != nil {
 			made.shut()
 			return nil, err
@@ -144,6 +189,7 @@ func (d *door) shut() {
 		log.Printf("router: %v", err)
 	} else {
 		log.Print("router: closed again")
+		_ = os.Remove(d.note)
 	}
 }
 

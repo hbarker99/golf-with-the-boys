@@ -100,7 +100,7 @@ func main() {
 	var way *door
 	if *knock && !*near {
 		var err error
-		if way, err = openDoor(nil); err != nil {
+		if way, err = openDoor(nil, note()); err != nil {
 			log.Printf("router: %v", err)
 		} else {
 			log.Print("router: open")
