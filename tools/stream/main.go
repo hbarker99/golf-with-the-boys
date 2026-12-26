@@ -21,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
 )
 
@@ -39,10 +40,8 @@ func main() {
 	flag.StringVar(&p.source, "source", "window", "window, game, x11 or test")
 	flag.StringVar(&p.target, "target", "", "the window's program, or the X display")
 	flag.StringVar(&p.encoder, "encoder", "h264_qsv,h264_nvenc,h264_amf,h264_mf,libx264", "ffmpeg's names for the encoders to try, in order")
-	flag.IntVar(&p.width, "width", 1920, "")
-	flag.IntVar(&p.height, "height", 1080, "")
 	flag.IntVar(&p.fps, "fps", 60, "")
-	flag.IntVar(&p.kbit, "kbit", 10000, "for each device")
+	tall := flag.Int("top", len(sizes)-1, "the best size to send, from 0 to 3")
 	near := flag.Bool("near", false, "only for this computer, for tests")
 	knock := flag.Bool("router", true, "ask the router to let the picture through while this runs")
 	round := flag.Bool("round", false, "send the picture through the tunnel when there is no straight way. Not allowed on Cloudflare's free one")
@@ -106,28 +105,26 @@ func main() {
 			log.Print("router: open")
 		}
 	}
-	video, err := webrtc.NewTrackLocalStaticRTP(videoKind(nil), "picture", "picture")
-	fail(err)
 	// Its own stream, or the browser holds the picture back to match the sound.
 	sound, err := webrtc.NewTrackLocalStaticRTP(soundKind(), "sound", "sound")
 	fail(err)
-	h, err := newHouse(strings.ToUpper(*code), ice, *near, way, to, video, sound)
+	h, err := newHouse(strings.ToUpper(*code), ice, *near, way, to, sound)
 	fail(err)
 	h.film = newFilm(*rate)
 	h.round = *round
 
-	eyes, err := newFeed("picture", p.ffmpeg, video, 90000, func(port int) []string { return p.args(port) }, h.film.packet)
+	ears, err := newFeed("sound", p.ffmpeg, 48000, soundArgs(*rate), func(packet *rtp.Packet) { _ = sound.WriteRTP(packet) })
 	fail(err)
-	ears, err := newFeed("sound", p.ffmpeg, sound, 48000, soundArgs(*rate), nil)
-	fail(err)
-	p.ask = func() { tell(map[string]any{"t": "film", "width": p.width, "height": p.height, "fps": p.fps}) }
+	ears.want(true)
+	p.ask = func() { tell(map[string]any{"t": "film", "width": gameWide, "height": gameHigh, "fps": p.fps}) }
 	if p.source == "game" {
 		p.fps = min(p.fps, 30)
-		p.width, p.height = min(p.width, 1280), min(p.height, 720)
 		p.ask()
 	}
-	eyes.other = p.next
+	eyes, err := newLadder(h, &p, max(0, min(*tall, len(sizes)-1)))
+	fail(err)
 	go eyes.run(problem("picture"))
+	base := eyes.rungs[first].feed
 	go ears.run(problem("sound"))
 	heard := &steady{}
 	go heard.run(*rate, func(samples []byte) {
@@ -152,12 +149,11 @@ func main() {
 	if *tunnel != "" {
 		open = openTunnel(*tunnel, local, func(address string) { tell(map[string]any{"t": "open", "address": address}) }, problem("link"))
 	}
-	go watchQuality(h, eyes, &p, tell)
 	go func() {
 		// A window that is minimised isn't drawn, and nobody gets an error about it.
 		still := false
 		for range time.Tick(time.Second) {
-			if now := eyes.stuck(); now != still {
+			if now := base.stuck(); now != still {
 				still = now
 				log.Printf("no new pictures: %v", still)
 				whole, _ := json.Marshal(map[string]any{"t": "still", "on": still})
@@ -168,7 +164,7 @@ func main() {
 	go func() {
 		// Says so when the picture is back.
 		for range time.Tick(2 * time.Second) {
-			if troubled.Load() && eyes.steady() && troubled.CompareAndSwap(true, false) {
+			if troubled.Load() && base.steady() && troubled.CompareAndSwap(true, false) {
 				tell(map[string]any{"t": "fine"})
 			}
 		}
@@ -187,7 +183,7 @@ func main() {
 	if to == nil {
 		select {}
 	}
-	show := eyes.latest()
+	show := eyes.show()
 	_ = to.listen(func(parts map[string]json.RawMessage) {
 		var kind, device string
 		_ = json.Unmarshal(parts["t"], &kind)
@@ -201,7 +197,7 @@ func main() {
 			h.spread(kind, whole, device)
 		}
 	}, heard.add, func(body []byte) {
-		if len(body) == p.width*p.height*4 {
+		if len(body) == gameWide*gameHigh*4 {
 			show(body)
 		}
 	})
@@ -253,31 +249,4 @@ func openTunnel(bin, local string, found func(string), problem func(string)) *ex
 		problem("The link to the outside world closed.")
 	}()
 	return command
-}
-
-// When a device keeps losing packets, everyone's picture gets a bit lighter. It is the
-// same picture for all of them, so it can't be done for one.
-func watchQuality(h *house, eyes *feed, p *picture, tell func(map[string]any)) {
-	bad := 0
-	for range time.Tick(time.Second) {
-		who, loss := h.worst()
-		if loss > 0.1 {
-			bad += 2
-		} else if loss > 0.05 {
-			bad++
-		} else {
-			bad = 0
-		}
-		if bad >= 6 && p.kbit > 1500 {
-			bad = -4
-			p.kbit = max(1500, p.kbit*2/3)
-			if p.kbit < 5000 && p.width > 1280 {
-				// Few details, drawn well, beat many drawn badly.
-				p.width, p.height = 1280, 720
-			}
-			log.Printf("%s loses %.0f%%, so down to %d kbit", who, loss*100, p.kbit)
-			tell(map[string]any{"t": "quality", "kbit": p.kbit})
-			eyes.restart()
-		}
-	}
 }

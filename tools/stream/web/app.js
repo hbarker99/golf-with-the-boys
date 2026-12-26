@@ -227,7 +227,7 @@ function hear(message) {
 	case "ping": trip = performance.now() - message.at; break;
 	case "catalogue": learn(message.list); break;
 	case "turn": turn = message; showTurn(); break;
-	case "stage": stage = message.now; pressed(stage === "aim"); break;
+	case "stage": stage = message.now; pressed(stage === "aim"); place(); break;
 	case "you": note(message.names.length < message.asked ? `There was only room for ${message.names.join(", ")}.` : ""); break;
 	// Quiet lines get cut, so answer. The host does the same.
 	case "beat": say({ t: "beat" }); break;
@@ -266,6 +266,7 @@ async function answer(message) {
 		const box = event.track.kind === "video" ? $("picture") : $("sound");
 		box.srcObject = new MediaStream([event.track]);
 		box.play().catch(() => { });
+		if (box === $("picture")) { $("bar").srcObject = box.srcObject; $("bar").play().catch(() => { }); }
 	};
 	made.onicecandidate = event => { if (event.candidate) say({ t: "ice", candidate: event.candidate.toJSON() }); };
 	made.ondatachannel = event => {
@@ -293,7 +294,59 @@ async function answer(message) {
 	say({ t: "answer", sdp: made.localDescription.sdp });
 }
 const HARD = "This network is being difficult about the picture. Still trying. If it never comes, try another network, such as your phone\u2019s.";
-$("picture").onplaying = () => { seen = true; wait(""); };
+$("picture").onplaying = () => { seen = true; wait(""); place(); };
+
+// A phone is wider than the host's screen. While playing, the picture fills it: the top stays,
+// with the scores, and the bottom goes, with the power bar put back over it from a second copy.
+// Menus and results are shown whole.
+let full = keep.get("fill", true), bars = 0;
+const mostTrim = 0.27;
+
+// The host's window has another shape than the film, so there are black bars in it. Finds them.
+function findBars() {
+	const film = $("picture"), wide = 192, high = 24;
+	if (!film.videoWidth) return;
+	const small = findBars.canvas ||= Object.assign(document.createElement("canvas"), { width: wide, height: high });
+	const pen = small.getContext("2d", { willReadFrequently: true });
+	pen.drawImage(film, 0, 0, wide, high);
+	const dots = pen.getImageData(0, 0, wide, high).data;
+	const black = x => { for (let y = 0; y < high; y++) { const at = (y * wide + x) * 4; if (dots[at] + dots[at + 1] + dots[at + 2] > 24) return false; } return true; };
+	let left = 0, right = 0;
+	while (left < wide / 4 && black(left)) left++;
+	while (right < wide / 4 && black(wide - 1 - right)) right++;
+	// A dark picture isn't a bar. Those are the same on both sides.
+	if (left === wide / 4 || Math.abs(left - right) > 1) return;
+	const found = Math.min(left, right) ? (Math.min(left, right) + 0.5) / wide : 0;
+	if (Math.abs(found - bars) > 0.004) { bars = found; place(); }
+}
+setInterval(() => { if (joined && !document.hidden) findBars(); }, 3000);
+
+function put(box, left, top, wide, high) {
+	Object.assign(box.style, { left: left + "px", top: top + "px", width: wide + "px", height: high + "px" });
+}
+
+function place() {
+	const film = $("picture"), bar = $("bar"), W = innerWidth, H = innerHeight;
+	const shape = film.videoWidth * (1 - 2 * bars) / film.videoHeight;
+	const could = touchy && shape > 0 && W / H > shape * 1.02;
+	$("view").hidden = !could;
+	$("view").textContent = full ? "Show all" : "Fill";
+	const doing = could && full && stage && stage !== "wait";
+	film.classList.toggle("placed", !!doing);
+	bar.hidden = !(doing && stage === "aim");
+	if (!doing) { film.removeAttribute("style"); return; }
+	const high = Math.min(W / shape, H / (1 - mostTrim)), wide = high * shape;
+	const all = wide / (1 - 2 * bars);
+	put(film, (W - all) / 2, 0, all, high);
+	const small = H * shape / (1 - 2 * bars);
+	put(bar, (W - small) / 2, 0, small, H);
+	// Where hud.gd draws it, on a screen that counts as 1600 by at least 900.
+	const unit = shape < 16 / 9 ? H * shape / 1600 : H / 900;
+	bar.style.clipPath = `inset(${H - 120 * unit}px ${small / 2 - 540 * unit}px ${28 * unit}px ${small / 2 - 540 * unit}px round ${22 * unit}px)`;
+}
+addEventListener("resize", place);
+$("picture").addEventListener("resize", place);
+$("view").onclick = () => { full = !full; keep.set("fill", full); place(); };
 
 // How it is going over here, for the host's log.
 let was = null;

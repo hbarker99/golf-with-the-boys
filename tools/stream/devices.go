@@ -41,6 +41,13 @@ type device struct {
 	early  []webrtc.ICECandidateInit
 	loss   float64
 	heard  time.Time
+	viewer *viewer
+	// For choosing its size of picture: see ladder.go.
+	slow     bool
+	climbed  bool
+	moved    time.Time
+	calm     time.Time
+	patience time.Duration
 }
 
 type house struct {
@@ -169,7 +176,7 @@ func (h *house) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := []rune(first.Title)
-	made := &device{id: first.ID, pass: rand.Text(), title: string(title[:min(len(title), 24)]), socket: socket, out: make(chan any, 64), gone: make(chan struct{}), heard: time.Now()}
+	made := &device{id: first.ID, pass: rand.Text(), title: string(title[:min(len(title), 24)]), socket: socket, out: make(chan any, 64), gone: make(chan struct{}), heard: time.Now(), patience: climbs}
 	h.lock.Lock()
 	old := h.devices[made.id]
 	if old == nil && len(h.devices) >= mostDevices {
@@ -310,6 +317,12 @@ func (h *house) listen(d *device) {
 			if json.Unmarshal(body, &numbers) == nil {
 				log.Printf("%s: %.0f pictures a second, %.0f wide, held back %.0f ms, %.1f ms to unpack, %.0f lost, %.0f freezes, %.0f ms there and back",
 					d.id, numbers.Fps, numbers.Width, numbers.Late, numbers.Decode, numbers.Lost, numbers.Freezes, numbers.Trip)
+				if numbers.Trip > 500 || numbers.Late > 400 {
+					// Piling up somewhere, even if nothing gets lost.
+					h.lock.Lock()
+					d.slow = true
+					h.lock.Unlock()
+				}
 			}
 		case "ping":
 			d.say(json.RawMessage(body))
@@ -346,8 +359,17 @@ func (h *house) call(d *device) error {
 	if err != nil {
 		return err
 	}
+	h.lock.Lock()
 	d.peer = peer
-	for _, track := range h.tracks {
+	h.lock.Unlock()
+	view, err := newViewer(first)
+	if err != nil {
+		return err
+	}
+	h.lock.Lock()
+	d.viewer = nil // until the new one is through
+	h.lock.Unlock()
+	for _, track := range append([]webrtc.TrackLocal{view.track}, h.tracks...) {
 		sender, err := peer.AddTrack(track)
 		if err != nil {
 			return err
@@ -390,6 +412,15 @@ func (h *house) call(d *device) error {
 	})
 	peer.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
 		log.Printf("%s: %s", d.id, state)
+		if state == webrtc.PeerConnectionStateConnected {
+			h.lock.Lock()
+			if d.peer == peer {
+				now := time.Now()
+				d.viewer, d.climbed, d.slow, d.loss, d.moved, d.calm = view, false, false, 0, now, now.Add(settle)
+				view.begin()
+			}
+			h.lock.Unlock()
+		}
 		h.tell(map[string]any{"t": "picture", "device": d.id, "state": state.String()})
 	})
 	offer, err := peer.CreateOffer(nil)
@@ -420,8 +451,10 @@ func (h *house) reports(d *device, sender *webrtc.RTPSender, video bool) {
 			if report, ok := packet.(*rtcp.ReceiverReport); ok && video {
 				for _, each := range report.Reports {
 					h.lock.Lock()
-					d.loss = d.loss*0.7 + float64(each.FractionLost)/256*0.3
 					d.heard = time.Now()
+					if d.heard.After(d.calm) {
+						d.loss = d.loss*0.7 + float64(each.FractionLost)/256*0.3
+					}
 					h.lock.Unlock()
 				}
 			}
@@ -429,17 +462,16 @@ func (h *house) reports(d *device, sender *webrtc.RTPSender, video bool) {
 	}
 }
 
-// The share of packets that the worst connected device is losing.
-func (h *house) worst() (string, float64) {
+func (h *house) watching() []*viewer {
 	h.lock.Lock()
 	defer h.lock.Unlock()
-	who, most := "", 0.0
-	for id, each := range h.devices {
-		if time.Since(each.heard) < 5*time.Second && each.loss > most {
-			who, most = id, each.loss
+	all := make([]*viewer, 0, len(h.devices))
+	for _, each := range h.devices {
+		if each.viewer != nil {
+			all = append(all, each.viewer)
 		}
 	}
-	return who, most
+	return all
 }
 
 // Something the game wants everyone to know. With "to" it is for one device.

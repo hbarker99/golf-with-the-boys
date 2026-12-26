@@ -14,45 +14,48 @@ import (
 	"time"
 
 	"github.com/pion/rtp"
-	"github.com/pion/webrtc/v4"
 )
 
 // The picture and the sound are each made once, by ffmpeg, and the same packets go to
 // everybody. So another device costs upload, but no more work for this computer.
+
+// How big the game draws the pictures it sends itself.
+const gameWide, gameHigh = 1280, 720
 
 type picture struct {
 	ffmpeg  string
 	source  string // window, game, x11 or test
 	target  string // what the window's program is called, or which X display
 	encoder string // the first of these that works is kept: h264_qsv,h264_nvenc,…
-	width   int
-	height  int
 	fps     int
-	kbit    int
 
+	lock  sync.Mutex
 	tried int
 	// Asks the game to send its own pictures.
 	ask func()
 }
 
-func (p picture) args(port int) []string {
+func (p *picture) args(z size, port int) []string {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	z.fps = min(z.fps, p.fps)
 	args := []string{"-hide_banner", "-loglevel", "warning", "-fflags", "nobuffer", "-flags", "low_delay"}
-	size := fmt.Sprintf("%dx%d", p.width, p.height)
+	size := fmt.Sprintf("%dx%d", z.width, z.height)
 	// Bars at the sides rather than a stretched picture. The page can hide bars, but not squashed golfers.
-	fit := fmt.Sprintf("fps=%d,scale=%d:%d:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad=%d:%d:(ow-iw)/2:(oh-ih)/2", p.fps, p.width, p.height, p.width, p.height)
+	fit := fmt.Sprintf("fps=%d,scale=%d:%d:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad=%d:%d:(ow-iw)/2:(oh-ih)/2", z.fps, z.width, z.height, z.width, z.height)
 	switch p.source {
 	case "window":
 		grab := fmt.Sprintf("gfxcapture=window_exe='%s':width=%d:height=%d:resize_mode=scale_aspect:max_framerate=%d:capture_cursor=0,hwdownload,format=bgra,fps=%d,format=nv12",
-			p.target, p.width, p.height, p.fps, p.fps)
+			p.target, z.width, z.height, z.fps, z.fps)
 		args = append(args, "-filter_complex", grab)
 	case "game":
 		// Whenever the game has one ready, so the clock on the wall says when it was.
-		args = append(args, "-use_wallclock_as_timestamps", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", size, "-framerate", fmt.Sprint(p.fps),
-			"-i", "pipe:0", "-vf", "format=nv12", "-fps_mode", "vfr")
+		args = append(args, "-use_wallclock_as_timestamps", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", fmt.Sprintf("%dx%d", gameWide, gameHigh), "-framerate", fmt.Sprint(z.fps),
+			"-i", "pipe:0", "-vf", fmt.Sprintf("scale=%d:%d:flags=fast_bilinear,format=nv12", z.width, z.height), "-fps_mode", "vfr")
 	case "x11":
-		args = append(args, "-f", "x11grab", "-draw_mouse", "0", "-framerate", fmt.Sprint(p.fps), "-i", p.target, "-vf", fit+",format=nv12")
+		args = append(args, "-f", "x11grab", "-draw_mouse", "0", "-framerate", fmt.Sprint(z.fps), "-i", p.target, "-vf", fit+",format=nv12")
 	default:
-		args = append(args, "-re", "-f", "lavfi", "-i", fmt.Sprintf("testsrc2=s=%s:r=%d", size, p.fps), "-vf", "format=nv12")
+		args = append(args, "-re", "-f", "lavfi", "-i", fmt.Sprintf("testsrc2=s=%s:r=%d", size, z.fps), "-vf", "format=nv12")
 	}
 	encoder, _, _ := strings.Cut(p.encoder, ",")
 	args = append(args, "-an", "-c:v", encoder)
@@ -68,11 +71,11 @@ func (p picture) args(port int) []string {
 	case "h264_mf":
 		args = append(args, "-hw_encoding", "1", "-scenario", "display_remoting", "-rate_control", "cbr")
 	}
-	rate := fmt.Sprintf("%dk", p.kbit)
+	rate := fmt.Sprintf("%dk", z.kbit)
 	// Without localaddr ffmpeg listens on the whole network, and Windows asks about that.
-	return append(args, "-bf", "0", "-b:v", rate, "-maxrate", rate, "-bufsize", fmt.Sprintf("%dk", p.kbit/6),
+	return append(args, "-bf", "0", "-b:v", rate, "-maxrate", rate, "-bufsize", fmt.Sprintf("%dk", z.kbit/4),
 		// Somebody who joins, or whose picture broke, waits for one of these.
-		"-g", fmt.Sprint(p.fps),
+		"-g", fmt.Sprint(z.fps),
 		"-bsf:v", "dump_extra=freq=keyframe",
 		"-f", "rtp", fmt.Sprintf("rtp://127.0.0.1:%d?pkt_size=1200&localaddr=127.0.0.1", port))
 }
@@ -80,29 +83,40 @@ func (p picture) args(port int) []string {
 // What to try after ffmpeg gave up at once: the next encoder, for computers that don't
 // have the first. If it was the window that couldn't be filmed, the game sends its own
 // pictures instead, which costs it some speed.
-func (p *picture) next(said string) {
+func (p *picture) next(said string) (everything bool) {
+	p.lock.Lock()
+	defer p.lock.Unlock()
 	p.tried++
 	all := strings.Count(p.encoder, ",") + 1
 	blind := strings.Contains(said, "gfxcapture") || strings.Contains(said, "CreateFreeThreaded") || strings.Contains(said, "No such filter")
 	if p.source == "window" && p.ask != nil && (blind || p.tried >= all) {
 		log.Print("can't film the window, so the game sends its pictures")
 		p.source, p.fps, p.tried = "game", min(p.fps, 30), 0
-		p.width, p.height, p.kbit = 1280, 720, min(p.kbit, 6000)
 		p.ask()
-		return
+		return true
 	}
 	if first, rest, more := strings.Cut(p.encoder, ","); more {
 		p.encoder = rest + "," + first
 	}
+	return false
+}
+
+// The biggest size that this way of filming can do well.
+func (p *picture) most() int {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	if p.source == "game" || p.source == "window" && strings.HasPrefix(p.encoder, "libx264") {
+		return first
+	}
+	return len(sizes) - 1
 }
 
 // Keeps an ffmpeg going and passes its packets on, joined up so that a new ffmpeg
 // looks like the old one carrying on.
 type feed struct {
-	name  string
-	track *webrtc.TrackLocalStaticRTP
-	port  int
-	rate  uint32 // timestamps a second
+	name string
+	port int
+	rate uint32 // timestamps a second
 
 	lock  sync.Mutex
 	stdin io.WriteCloser
@@ -110,23 +124,29 @@ type feed struct {
 	args  func(port int) []string
 	bin   string
 	ended bool
+	// Whether anybody needs it, and a nudge for when that changes.
+	wanted bool
+	wake   chan struct{}
+	// Stopped by us, so that it isn't taken for a failure.
+	asked bool
+	// It has worked for a while with these settings.
+	proven bool
 	// Something to try differently after failing straight away.
 	other func(said string)
-	// Somebody else who wants the packets.
-	also func(packet *rtp.Packet)
+	out   func(packet *rtp.Packet)
 
 	packets uint64
 	last    time.Time
 }
 
-func newFeed(name, bin string, track *webrtc.TrackLocalStaticRTP, rate uint32, args func(int) []string, also func(*rtp.Packet)) (*feed, error) {
+func newFeed(name, bin string, rate uint32, args func(int) []string, out func(*rtp.Packet)) (*feed, error) {
 	socket, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		return nil, err
 	}
 	// A whole picture arrives at once.
 	_ = socket.SetReadBuffer(8 << 20)
-	made := &feed{name: name, bin: bin, track: track, rate: rate, args: args, also: also, port: socket.LocalAddr().(*net.UDPAddr).Port}
+	made := &feed{name: name, bin: bin, rate: rate, args: args, out: out, wake: make(chan struct{}, 1), port: socket.LocalAddr().(*net.UDPAddr).Port}
 	go made.forward(socket)
 	return made, nil
 }
@@ -164,11 +184,7 @@ func (f *feed) forward(socket *net.UDPConn) {
 		f.packets++
 		f.last = time.Now()
 		f.lock.Unlock()
-		// Devices that have gone are not a problem of this packet.
-		_ = f.track.WriteRTP(&packet)
-		if f.also != nil {
-			f.also(&packet)
-		}
+		f.out(&packet)
 	}
 }
 
@@ -181,6 +197,12 @@ func (f *feed) run(problem func(string)) {
 			f.lock.Unlock()
 			return
 		}
+		if !f.wanted {
+			f.lock.Unlock()
+			<-f.wake
+			continue
+		}
+		f.asked = false
 		command := exec.Command(f.bin, f.args(f.port)...)
 		hideWindow(command)
 		stdin, _ := command.StdinPipe()
@@ -203,19 +225,27 @@ func (f *feed) run(problem func(string)) {
 			err = command.Wait()
 		}
 		f.lock.Lock()
-		f.stdin = nil
-		ended := f.ended
+		f.stdin, f.kill = nil, nil
+		ended, asked := f.ended, f.asked
 		f.lock.Unlock()
 		if ended {
 			return
 		}
 		if time.Since(began) > 10*time.Second {
+			failed, f.proven = 0, true
+		}
+		if asked {
+			continue
+		}
+		if failed == 0 && time.Since(began) > 10*time.Second {
 			wait = time.Second / 4
-			failed = 0
+			log.Printf("%s stopped after a while: %v", f.name, err)
 		} else {
 			failed++
 			log.Printf("%s stopped: %v", f.name, err)
-			if f.other != nil {
+			// What worked before deserves a few more tries.
+			if f.other != nil && (!f.proven || failed >= 3) {
+				f.proven = false
 				f.other(all)
 			}
 			if failed%5 == 0 {
@@ -249,7 +279,7 @@ func (f *feed) latest() func([]byte) {
 func (f *feed) stuck() bool {
 	f.lock.Lock()
 	defer f.lock.Unlock()
-	return f.packets > 0 && time.Since(f.last) > 2*time.Second
+	return f.wanted && f.packets > 0 && time.Since(f.last) > 2*time.Second
 }
 
 func (f *feed) steady() bool {
@@ -261,8 +291,30 @@ func (f *feed) steady() bool {
 func (f *feed) restart() {
 	f.lock.Lock()
 	defer f.lock.Unlock()
+	f.halt()
+}
+
+func (f *feed) halt() {
 	if f.kill != nil {
+		f.asked = true
 		f.kill()
+	}
+}
+
+func (f *feed) want(on bool) {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	if on == f.wanted {
+		return
+	}
+	f.wanted = on
+	if !on {
+		f.halt()
+		return
+	}
+	select {
+	case f.wake <- struct{}{}:
+	default:
 	}
 }
 
@@ -270,6 +322,7 @@ func (f *feed) stop() {
 	f.lock.Lock()
 	f.ended = true
 	f.lock.Unlock()
+	f.want(true) // in case it was resting
 	f.restart()
 }
 
