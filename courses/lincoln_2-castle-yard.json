@@ -2818,9 +2818,61 @@
 ],
 [
 3.4,
+-36
+]
+]
+},
+{
+"id": "drive-court",
+"type": "script",
+"file": "yard_drive.gd",
+"at": [
+-116.8,
+0,
+-137.6
+],
+"turn": [
+0,
+59.537,
+0
+],
+"lawn": "lincoln_2-castle-yard.ground",
+"locked": true,
+"width": 8,
+"path": [
+[
+3.4,
+-120
+],
+[
+3.4,
 -204
 ]
 ]
+},
+{
+"id": "track",
+"type": "script",
+"file": "yard_track.gd",
+"at": [
+-116.8,
+0,
+-137.6
+],
+"turn": [
+0,
+59.537,
+0
+],
+"lawn": "lincoln_2-castle-yard.ground",
+"locked": true,
+"over": [
+1,
+-122,
+20.6,
+88
+],
+"high": 0.35
 },
 {
 "id": "fence-north",
@@ -2916,7 +2968,7 @@
 ]
 },
 {
-"id": "queue",
+"id": "audience",
 "type": "script",
 "file": "yard_people.gd",
 "at": [
@@ -2931,7 +2983,7 @@
 ],
 "lawn": "lincoln_2-castle-yard.ground",
 "locked": true,
-"queue": true,
+"audience": true,
 "gap": 1.45,
 "path": [
 [
@@ -2949,26 +3001,26 @@
 ]
 },
 {
-"id": "back-of-queue",
+"id": "sign-archery",
 "type": "label",
 "at": [
 -269.323,
 16.71,
 -225.453
 ],
-"text": "Back of the queue",
+"text": "Archery",
 "font": 88,
 "locked": true
 },
 {
-"id": "front-of-queue",
+"id": "sign-joust",
 "type": "label",
 "at": [
--139.11,
-18.451,
--139.12
+-145.195,
+17.88,
+-152.445
 ],
-"text": "Magna Carta",
+"text": "Jousting today",
 "font": 88,
 "locked": true
 },
@@ -3150,7 +3202,7 @@
 "volley": 5,
 "most": 60,
 "start": 8,
-"snaps": 11
+"snaps": 7
 },
 {
 "id": "archers",

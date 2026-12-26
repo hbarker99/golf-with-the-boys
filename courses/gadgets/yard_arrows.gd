@@ -2,11 +2,19 @@ extends Node3D
 ## Archery practice, which is going badly. Every `every` seconds a volley of `volley` arrows
 ## comes down somewhere in `over`, [x, z, width, depth], and they stay in the ground for the
 ## rest of the hole, up to `most`. The lawn starts with `start` of them. They fly from
-## `archers`, [x, y, z]. A ball going faster than `snaps` flattens an arrow and loses a
-## little speed. Slower ones bounce off. An arrow never lands on a ball or beside the flag.
+## `archers`, [x, y, z]. A ball going faster than `snaps` knocks an arrow flat, loses some
+## speed and glances off a little to the side it hit. Slower ones bounce off and leave it
+## wobbling. An arrow never lands on a ball or beside the flag.
 
 const FLIGHT := 1.6
 const TALL := 1.7
+## A ball and an arrow, side by side.
+const TOUCH := 0.3
+## How much of a square hit comes back off an arrow that gives way, and what a ball
+## keeps of its speed whatever way it hits.
+const SPRING := 0.28
+const KEEPS := 0.92
+const WOBBLE := 1.2
 
 var _course: Course
 var _ground: GDScript
@@ -33,6 +41,7 @@ func setup(piece: Piece) -> void:
 	_volley = int(piece.number("volley", 5))
 	_most = int(piece.number("most", 60))
 	_snaps = piece.number("snaps", 11.0)
+	add_to_group("yard_arrows")
 	var fence: GDScript = _course.gadget("yard_fence.gd")
 	var nowhere := []
 	nowhere.resize(_most)
@@ -58,7 +67,7 @@ func stick(x: float, z: float, lean: float, when: float) -> void:
 	add_child(body)
 	var shape := Build.collision(body, Build.cone_shape(0.09, TALL, 0.09), Vector3.UP * TALL * 0.4)
 	shape.disabled = true
-	_arrows.append({"body": body, "shape": shape, "lean": lean, "when": when, "fell": -1.0, "way": Vector3.FORWARD, "done": false})
+	_arrows.append({"body": body, "shape": shape, "lean": lean, "when": when, "fell": -1.0, "way": Vector3.FORWARD, "shook": -9.0, "done": false})
 
 
 func flatten(which: int, way: Vector3) -> void:
@@ -67,6 +76,17 @@ func flatten(which: int, way: Vector3) -> void:
 	arrow.way = way
 	arrow.done = false
 	(arrow.shape as CollisionShape3D).set_deferred("disabled", true)
+
+
+func wobble(which: int, way: Vector3) -> void:
+	_arrows[which].shook = _course.clock
+	_arrows[which].way = way
+	_arrows[which].done = false
+
+
+## When the latest volley came down.
+func landed_at() -> float:
+	return _shot * _every + FLIGHT
 
 
 func _physics_process(_delta: float) -> void:
@@ -93,16 +113,27 @@ func _physics_process(_delta: float) -> void:
 			continue
 		for ball in balls:
 			var speed := ball.linear_velocity.length()
-			if speed < _snaps:
-				continue
 			var by := to_local(ball.global_position) - (arrow.body as Node3D).position
 			# Fast enough to get there before the next step.
-			if by.y < TALL and Vector2(by.x, by.z).length() < 0.4 + speed * 0.02:
-				var going := global_basis.inverse() * ball.linear_velocity
-				if Vector2(by.x, by.z).dot(Vector2(going.x, going.z)) < 0.0 and absf(Vector2(by.x, by.z).cross(Vector2(going.x, going.z).normalized())) < 0.3:
-					ball.linear_velocity *= 0.94
-					ball._last_velocity = ball.linear_velocity
-					_course.announce(self, &"flatten", [i, going.normalized()])
+			if speed < 1.0 or by.y > TALL or Vector2(by.x, by.z).length() > 0.4 + speed * 0.02:
+				continue
+			var way := (global_basis.inverse() * ball.linear_velocity).slide(Vector3.UP).normalized()
+			var beside := Vector3(by.x, 0, by.z).slide(way)
+			if by.dot(way) > 0.0 or beside.length() > TOUCH:
+				continue
+			if speed < _snaps:
+				if _course.clock - float(arrow.shook) > 0.4:
+					_course.announce(self, &"wobble", [i, way])
+				continue
+			var square := sqrt(1.0 - (beside / TOUCH).length_squared())
+			var off := beside / TOUCH - way * square
+			var going := (global_basis.inverse() * ball.linear_velocity + off * speed * square * SPRING) * KEEPS
+			ball.linear_velocity = global_basis * going
+			ball.angular_velocity = ball.up.cross(ball.linear_velocity) / Ball.RADIUS
+			ball._last_velocity = ball.linear_velocity
+			ball._last_spin = ball.angular_velocity
+			_course.announce(self, &"flatten", [i, way])
+			break
 
 
 func _near_ball(at: Vector2) -> bool:
@@ -137,7 +168,13 @@ func _process(_delta: float) -> void:
 			var back: Vector3 = (spot.call(flown - 0.02) - here).normalized()
 			place = Transform3D(Basis(Quaternion(Vector3.UP, back)), here + back * TALL * 0.5)
 		else:
-			arrow.done = true
+			var since: float = (_course.clock - arrow.shook) / WOBBLE
+			if since < 1.0:
+				var shake := 0.3 * (1.0 - since) * sin(since * 34.0)
+				var bent := Basis(Vector3.UP.cross(arrow.way).normalized(), shake) * stuck
+				place = Transform3D(bent, home + bent.y * TALL * 0.42)
+			else:
+				arrow.done = true
 		_drawn.shaft.multimesh.set_instance_transform(i, place)
 		for tail: String in ["feather", "other"]:
 			_drawn[tail].multimesh.set_instance_transform(i, place * Transform3D(Basis(), Vector3.UP * TALL * 0.42))

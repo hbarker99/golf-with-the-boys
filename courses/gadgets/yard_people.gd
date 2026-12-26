@@ -1,42 +1,61 @@
 extends Node3D
-## People standing in a line along `path`, [x, z] each, `gap` metres apart. With `queue`
-## they are a queue: solid all the way along, so that no ball gets through, over or under,
-## and they shuffle up every so often without ever letting anyone in. They have things to
-## say to a ball that tries. Without it they are a crowd to look at, facing `faces` degrees.
+## People standing in a line along `path`, [x, z] each, `gap` metres apart. With `audience`
+## they are two rows, back to back: the row on the right of the path watches the jousting
+## and the other one the archery. They cheer the knights past and jump when a volley lands.
+## They are solid, so a ball has to go round them, unless it bounces clean over. They have
+## something to say about either. Without it they are a crowd to look at, facing `faces`
+## degrees.
 
 const CLOTHES := ["c22f2f", "2c56a5", "e8b93a", "f4efe2", "4c6b34", "5a4632", "7f6a9c", "3f7f86"]
-const SAYS := [
-	"There is a queue.",
-	"Excuse me.",
-	"The back is that way.",
-	"We've been here since 1215.",
-	"Tut.",
-	"Was that yours?",
-	"No pushing in.",
-	"I'm sure they meant to go round.",
-	"Unbelievable.",
-	"I'm not angry. I'm just next.",
-]
+const SAYS := {
+	"joust": [
+		"Down in front.",
+		"We're watching that.",
+		"Is this part of it?",
+		"Excuse me.",
+		"I've been saving this spot since 1215.",
+		"Was that yours?",
+		"The other knight's better.",
+		"Tut.",
+	],
+	"archery": [
+		"They've not hit one yet.",
+		"That last one was close. To us.",
+		"Which one's the target?",
+		"It's the taking part.",
+		"I'd stand further back.",
+		"Excuse me.",
+	],
+	"over": [
+		"Good for them.",
+		"Fair play.",
+		"Well, that's one way.",
+		"Did that count?",
+	],
+}
 const TALL := 2.7
-## However high a ball comes over, somebody in the queue is taller. Henry's rule: nobody
-## gets through.
-const REACH := 16.0
+## Half the depth of the two rows together, and how far each row is from the middle.
+const DEEP := 1.05
+const ROW := 0.58
 
 var _course: Course
 var _places: Array[Vector3] = []
 var _ways: Array[Vector3] = []
 var _sizes: Array[float] = []
 var _groups := {}
-var _queue := false
+var _audience := false
+var _hops := PackedFloat32Array()
+var _sides := {}
 var _gap := 1.5
 var _speech: Label3D
 var _quiet := 0.0
 var _said := -1
+var _line := PackedVector2Array()
 
 
 func setup(piece: Piece) -> void:
 	_course = piece.course
-	_queue = piece.data.get("queue", false)
+	_audience = piece.data.get("audience", false)
 	_gap = piece.number("gap", 1.5)
 	var ground: GDScript = _course.gadget("yard_ground.gd")
 	var file := str(piece.data.get("lawn", ""))
@@ -44,28 +63,38 @@ func setup(piece: Piece) -> void:
 	some.seed = hash(piece.id)
 	var path: Array = piece.data.path
 	var body := StaticBody3D.new()
-	if _queue:
+	if _audience:
 		add_child(body)
-	var left := 0.0
-	for i in path.size() - 1:
-		var from := Vector2(path[i][0], path[i][1])
-		var to := Vector2(path[i + 1][0], path[i + 1][1])
-		var long := from.distance_to(to)
-		var way := (to - from) / long
-		while left < long:
-			var at := from + way * left
-			if not _queue:
-				at += Vector2(some.randf_range(-0.4, 0.4), some.randf_range(-0.9, 0.9))
-			_places.append(Vector3(at.x, ground.height(_course, file, at.x, at.y), at.y))
-			_ways.append(Vector3(-way.x, 0, -way.y))
-			_sizes.append(some.randf_range(0.88, 1.08))
-			left += _gap * (1.0 if _queue else some.randf_range(0.7, 1.3))
-		left -= long
-		if _queue:
-			_wall(body, ground, file, from, to)
-	if not _queue:
+	for corner: Array in path:
+		_line.append(Vector2(corner[0], corner[1]))
+	for row: float in ([ROW, -ROW] if _audience else [0.0]):
+		var left := 0.0 if row >= 0.0 else _gap / 2.0
+		for i in _line.size() - 1:
+			var from := _line[i]
+			var to := _line[i + 1]
+			var long := from.distance_to(to)
+			var way := (to - from) / long
+			# To the right of the path, seen from above.
+			var right := Vector2(-way.y, way.x)
+			while left < long:
+				var at := from + way * left + right * row
+				if _audience:
+					at += Vector2(some.randf_range(-0.12, 0.12), some.randf_range(-0.12, 0.12))
+				else:
+					at += Vector2(some.randf_range(-0.4, 0.4), some.randf_range(-0.9, 0.9))
+				_places.append(Vector3(at.x, ground.height(_course, file, at.x, at.y), at.y))
+				var faces := Vector3(right.x, 0, right.y) * signf(row)
+				_ways.append(faces.rotated(Vector3.UP, some.randf_range(-0.35, 0.35)))
+				_sizes.append(some.randf_range(0.88, 1.08))
+				left += _gap * (1.0 if _audience else some.randf_range(0.7, 1.3))
+			left -= long
+	if _audience:
+		for i in _line.size() - 1:
+			_wall(body, ground, file, _line[i], _line[i + 1])
+	if not _audience:
 		for i in _ways.size():
 			_ways[i] = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(piece.number("faces", 0.0) + some.randf_range(-20, 20)))
+	_hops.resize(_places.size())
 	var fence: GDScript = _course.gadget("yard_fence.gd")
 	var stands := []
 	for i in _places.size():
@@ -90,21 +119,31 @@ func setup(piece: Piece) -> void:
 	_groups.bodies = bodies
 	_speech = Build.label(self, Vector3.ZERO, "", 72)
 	_speech.visible = false
-	set_physics_process(_queue)
+	set_physics_process(_audience)
 
 
-## One end of the wall is round, so a ball that clips the last person goes on past.
+## As high as their heads, with a ridge along the top so that a ball which lands on them
+## rolls off one side or the other. The ends are round, so a ball that clips one goes past.
 func _wall(body: StaticBody3D, ground: GDScript, file: String, from: Vector2, to: Vector2) -> void:
 	var count := maxi(1, roundi(from.distance_to(to) / 6.0))
 	for k in count:
 		var a := from.lerp(to, float(k) / count)
 		var b := from.lerp(to, float(k + 1) / count)
-		var floor_at := minf(ground.height(_course, file, a.x, a.y), ground.height(_course, file, b.x, b.y))
-		var way := b - a
-		var shape := Build.collision(body, Build.box_shape(Vector3(0.9, REACH + 2.0, way.length())), Vector3((a.x + b.x) / 2.0, floor_at + REACH / 2.0 - 1.0, (a.y + b.y) / 2.0))
-		shape.rotation.y = atan2(way.x, way.y)
+		var out := (b - a).normalized().orthogonal() * DEEP
+		var corners := PackedVector3Array()
+		for end: Vector2 in [a, b]:
+			var up: float = ground.height(_course, file, end.x, end.y)
+			for side: float in [-1.0, 1.0]:
+				for high: float in [-1.0, TALL - 0.5]:
+					corners.append(Vector3(end.x + out.x * side, up + high, end.y + out.y * side))
+			corners.append(Vector3(end.x, up + TALL + 0.3, end.y))
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = corners
+		Build.collision(body, shape)
 	for end: Vector2 in [from, to]:
-		Build.collision(body, Build.cone_shape(0.45, REACH + 2.0, 0.45), Vector3(end.x, ground.height(_course, file, end.x, end.y) + REACH / 2.0 - 1.0, end.y))
+		var up: float = ground.height(_course, file, end.x, end.y)
+		Build.collision(body, Build.cone_shape(DEEP, TALL + 0.5, DEEP), Vector3(end.x, up + TALL / 2.0 - 0.75, end.y))
+		Build.collision(body, Build.cone_shape(DEEP, 0.8, 0.02), Vector3(end.x, up + TALL - 0.1, end.y))
 
 
 static func _part(radius: float, height: float, up: float, ball := false) -> ArrayMesh:
@@ -117,25 +156,36 @@ static func _part(radius: float, height: float, up: float, ball := false) -> Arr
 	return tool.commit()
 
 
-## Where someone stands. A shuffle runs along the queue from the front, and by the time it
-## gets to the back everybody is where they were, which is how queues work.
+## Where someone stands. When there is something to cheer they jump up and down.
 func _stand(i: int, clock: float) -> Transform3D:
-	var step := 0.0
-	var sway := 0.0
-	if _queue:
-		var wave := fposmod(clock * 9.0 - i, 130.0)
-		step = 0.5 * smoothstep(0.0, 4.0, wave) * (1.0 - smoothstep(20.0, 60.0, wave))
-		sway = 0.06 * sin(wave * 1.6) * (1.0 - smoothstep(0.0, 6.0, wave))
-	var turn := Basis.looking_at(_ways[i]) * Basis(Vector3.BACK, sway)
-	return Transform3D(turn.scaled(Vector3.ONE * _sizes[i]), _places[i] + _ways[i] * step)
+	var hop := _hops[i] * absf(sin(clock * 9.0 + i * 2.4))
+	var turn := Basis.looking_at(_ways[i])
+	return Transform3D(turn.scaled(Vector3.ONE * _sizes[i]), _places[i] + Vector3.UP * hop * 0.55)
 
 
 func _process(_delta: float) -> void:
-	if not _queue:
+	if not _audience:
 		set_process(false)
 		return
-	# A third of them at a time is plenty for a shuffle.
-	for i in range(Engine.get_process_frames() % 3, _places.size(), 3):
+	var knights: Array[float] = []
+	for joust in get_tree().get_nodes_in_group("yard_joust"):
+		knights.append_array(joust.charging())
+	var volley := -99.0
+	for archery in get_tree().get_nodes_in_group("yard_arrows"):
+		volley = maxf(volley, archery.landed_at())
+	var since := _course.clock - volley
+	var thrill := 1.0 - smoothstep(0.8, 1.8, since) if since > 0.0 else 0.0
+	# Half of them at a time is plenty.
+	for i in range(Engine.get_process_frames() % 2, _places.size(), 2):
+		var cheer := 0.0
+		if i < _places.size() / 2:
+			for along in knights:
+				cheer = maxf(cheer, 1.0 - smoothstep(4.0, 14.0, absf(along - _places[i].z)))
+		elif i % 3 == 0:
+			cheer = thrill
+		if cheer <= 0.0 and _hops[i] <= 0.0:
+			continue
+		_hops[i] = cheer
 		var stand := _stand(i, _course.clock)
 		for group: MultiMeshInstance3D in _groups.values():
 			group.multimesh.set_instance_transform(i, stand)
@@ -145,21 +195,50 @@ func _physics_process(delta: float) -> void:
 	_quiet -= delta
 	if _speech.visible and _quiet < 1.5:
 		_speech.visible = false
-	if _quiet > 0.0:
-		return
 	for ball: Ball in get_tree().get_nodes_in_group("balls"):
-		if ball.held or ball.linear_velocity.length() < 2.0:
+		if ball.held:
+			_sides.erase(ball)
 			continue
 		var at := to_local(ball.global_position)
-		for i in _places.size():
-			if Vector2(at.x - _places[i].x, at.z - _places[i].z).length() < 0.95:
-				_said = (_said + 1 + _course.dice.randi() % (SAYS.size() - 1)) % SAYS.size()
-				_course.announce(self, &"say", [i, _said])
-				return
+		var over := _went_over(ball, at)
+		if not over and (_quiet > 0.0 or ball.linear_velocity.length() < 2.0):
+			continue
+		var who := _nearest(at)
+		var away := Vector2(at.x - _places[who].x, at.z - _places[who].z).length()
+		if over or away < 0.95:
+			var about: String = "over" if over else "joust" if who < _places.size() / 2 else "archery"
+			var lines: Array = SAYS[about]
+			_said = (_said + 1 + _course.dice.randi() % (lines.size() - 1)) % lines.size()
+			_course.announce(self, &"say", [who, about, _said])
+			return
 
 
-func say(who: int, line: int) -> void:
-	_speech.text = SAYS[line]
+func _nearest(at: Vector3) -> int:
+	var best := 0
+	var near := INF
+	for i in _places.size():
+		var away := Vector2(at.x - _places[i].x, at.z - _places[i].z).length_squared()
+		if away < near:
+			near = away
+			best = i
+	return best
+
+
+## Whether a ball has just crossed the line through the middle of them, up in the air.
+func _went_over(ball: Ball, at: Vector3) -> bool:
+	var here := Vector2(at.x, at.z)
+	var before: Vector2 = _sides.get(ball, here)
+	_sides[ball] = here
+	if before.distance_to(here) > 3.0:
+		return false
+	for i in _line.size() - 1:
+		if Geometry2D.segment_intersects_segment(before, here, _line[i], _line[i + 1]) != null:
+			return true
+	return false
+
+
+func say(who: int, about: String, line: int) -> void:
+	_speech.text = SAYS[about][line]
 	_speech.position = _places[who] + Vector3.UP * 3.9
 	_speech.visible = true
 	_quiet = 4.0

@@ -39,6 +39,7 @@ func setup(piece: Piece) -> void:
 	_charge = piece.number("charge", 5.0)
 	_rest = piece.number("rest", 4.0)
 	_aims = piece.data.get("aims", _aims)
+	add_to_group("yard_joust")
 	_tilt()
 	for i in 2:
 		_horses.append(_knight(["c22f2f", "2c56a5"][i], ["7a5236", "e9e4da"][i]))
@@ -126,6 +127,15 @@ func _pose() -> void:
 		_lances[i].rotation.x = lerpf(1.35, 0.0, maxf(now.ready, gallop))
 
 
+## How far along the yard each knight is, for those who are charging.
+func charging() -> Array[float]:
+	var found: Array[float] = []
+	for i in 2:
+		if _ride(i, _course.clock).pace > 0.02:
+			found.append(_horses[i].position.z)
+	return found
+
+
 ## Whether a ball lies where a horse has pulled up. Then the horse stands over it, and only
 ## gets in the way again once the ball has gone.
 func _over_ball(horse: Node3D) -> bool:
@@ -140,9 +150,10 @@ func _physics_process(_delta: float) -> void:
 	_pose()
 	for i in 2:
 		var now := _ride(i, _course.clock)
-		if now.pace <= 0.02:
-			continue
 		var horse := _horses[i]
+		if now.pace <= 0.02:
+			_keep_low(horse)
+			continue
 		for ball: Ball in get_tree().get_nodes_in_group("balls"):
 			if ball.held or ball.settled or ball.rest_speed < 0.4 or _course.clock - float(_kicked.get(ball, -9.0)) < 1.5:
 				continue
@@ -160,6 +171,16 @@ func _physics_process(_delta: float) -> void:
 					var over := _barrier + 13.5 + _course.dice.randf_range(0.0, 2.0) - at.x
 					ball.launch(global_basis * Vector3(over / 1.7, 10.2, _course.dice.randf_range(-3.0, 3.0)))
 				_course.announce(self, &"thump", [ball.global_position])
+
+
+## A hard putt into a horse that is waiting would climb it and sail over the audience to
+## the flag, and that one could be done on purpose from the gate.
+func _keep_low(horse: Node3D) -> void:
+	for ball: Ball in get_tree().get_nodes_in_group("balls"):
+		var by := to_local(ball.global_position) - horse.position
+		if not ball.held and absf(by.x) < 2.0 and absf(by.z) < 4.0 and by.y < 4.5 and ball.linear_velocity.y > 3.0:
+			ball.linear_velocity.y = 3.0
+			ball._last_velocity = ball.linear_velocity
 
 
 func thump(at: Vector3) -> void:
