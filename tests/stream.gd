@@ -41,6 +41,13 @@ func _setting_up() -> void:
 	_check("hosting gives a link and a code", guests.hosting and guests.address.begins_with("http") and guests.code.length() == 5, guests.address)
 	print("LINK ", guests.address)
 	game.menu.purse.count = 0
+	# PHONE=1 is one real browser on its own, for as long as it likes.
+	if OS.has_environment("PHONE"):
+		await _until(func() -> bool: return not guests.devices().is_empty(), 40.0)
+		await _tee_off()
+		await _until(func() -> bool: return guests.devices().is_empty(), 100.0)
+		get_tree().quit()
+		return
 	for i in 3 if real else 4:
 		_bot("device%d" % i, 3, ["-drop", "14s"] if i == 1 else [])
 	await _until(func() -> bool: return guests.players().size() == (10 if real else 12) and guests.devices().size() == 4, 40.0)
@@ -50,6 +57,16 @@ func _setting_up() -> void:
 		await _ticks(240)
 		_check("a thirteenth player isn't", guests.players().size() == 12 and not "latecomer" in guests.devices())
 	await _picture("hosting")
+	await _tee_off()
+	await _until(func() -> bool: return game.state == Sandbox.State.PASSING, 10.0)
+	_check("everybody tees off", game.game_round != null and game.game_round.players.size() == guests.players().size())
+	_check("nobody here is needed", game.turn_device() != "", game.turn_device())
+	# The wrong device can't do anything.
+	broadcast._press("somebody", {"b": 1.0, "a": [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]})
+	_check("only whoever is up can press anything", not Input.is_action_pressed("hit") and Input.get_axis("power_down", "power_up") == 0.0)
+
+
+func _tee_off() -> void:
 	game.menu._show_page("who")
 	_focus("Choose holes")
 	await _press(JOY_BUTTON_A)
@@ -57,12 +74,6 @@ func _setting_up() -> void:
 	await _press(JOY_BUTTON_A)
 	_focus("Tee off, 1 hole")
 	await _press(JOY_BUTTON_A)
-	await _until(func() -> bool: return game.state == Sandbox.State.PASSING, 10.0)
-	_check("everybody tees off", game.game_round != null and game.game_round.players.size() == guests.players().size())
-	_check("nobody here is needed", game.turn_device() != "", game.turn_device())
-	# The wrong device can't do anything.
-	broadcast._press("somebody", {"b": 1.0, "a": [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]})
-	_check("only whoever is up can press anything", not Input.is_action_pressed("hit") and Input.get_axis("power_down", "power_up") == 0.0)
 
 
 func _turns() -> void:

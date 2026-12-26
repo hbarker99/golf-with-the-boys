@@ -1,6 +1,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const MOST = 12;
+const touchy = matchMedia("(pointer: coarse)").matches;
 const ROWS = { pattern: "Pattern", trail: "Trail", hat: "Hat", sink: "When it goes in" };
 // Until the game says what there is. It has the last word either way.
 let stock = {
@@ -179,6 +180,7 @@ $("form").onsubmit = event => {
 	tries = 0;
 	// Browsers only play sound after a press like this one.
 	$("sound").play().catch(() => { });
+	if (touchy) fillScreen();
 	connect();
 };
 
@@ -213,6 +215,7 @@ function hear(message) {
 	case "ice": if (peer) peer.addIceCandidate(message.candidate).catch(() => { }); break;
 	case "catalogue": learn(message.list); break;
 	case "turn": turn = message; showTurn(); break;
+	case "stage": stage = message.now; pressed(stage === "aim"); break;
 	case "you": note(message.names.length < message.asked ? `There was only room for ${message.names.join(", ")}.` : ""); break;
 	// Quiet lines get cut, so answer. The host does the same.
 	case "beat": say({ t: "beat" }); break;
@@ -277,7 +280,16 @@ document.addEventListener("visibilitychange", () => { if (joined && !document.hi
 
 // --- Playing --------------------------------------------------------------
 
-let goes = 0;
+let goes = 0, isReady = false;
+// What the game is doing: wait, ready, aim or roll. Older games don't say.
+let stage = "";
+// The first press of a go only says that you're there.
+function pressed(yes) {
+	isReady = yes;
+	$("hit").textContent = yes ? "Hit" : "Ready";
+	$("hit").className = yes ? "" : "ready";
+	showHelp();
+}
 const mine = () => turn.device === me;
 
 function showTurn() {
@@ -286,16 +298,18 @@ function showTurn() {
 	box.className = mine() ? "yours" : "";
 	box.textContent = mine() ? `${turn.name}, you\u2019re up` : `${turn.name}\u2019s go`;
 	if (mine()) goes++;
+	pressed(false);
 	showHelp();
 	if (mine() && navigator.vibrate) navigator.vibrate(60);
 }
 
-const touchy = matchMedia("(pointer: coarse)").matches;
 function showHelp() {
 	const kind = Pads.kind();
-	$("touch").hidden = !(mine() && touchy && kind !== "pad");
+	$("touch").hidden = !(mine() && touchy && kind !== "pad") || stage === "wait" || stage === "roll";
 	// Twice is enough.
-	$("help").textContent = !mine() || goes > 2 || (touchy && kind !== "pad") ? "" : kind === "pad"
+	$("help").textContent = !mine() || goes > 2 ? "" : touchy && kind !== "pad"
+		? (isReady ? "Slide Power and Aim, then tap Hit. Swipe the picture to look about." : "")
+		: kind === "pad"
 		? "Left stick  power     Right stick  aim     A  hit     LB  slow, careful aim"
 		: "A / D  power     Arrows  aim     Space  hit     Shift  slow, careful aim";
 	$("help").style.whiteSpace = "pre-wrap";
@@ -328,6 +342,8 @@ function tick(now) {
 Pads.slide($("power"), 0);
 Pads.slide($("aim"), 2);
 Pads.button($("hit"));
+$("hit").addEventListener("pointerup", () => { if (!stage) pressed(true); });
+Pads.look($("picture"));
 
 $("mute").onclick = () => {
 	const sound = $("sound");
@@ -335,18 +351,25 @@ $("mute").onclick = () => {
 	sound.play().catch(() => { });
 	$("mute").textContent = sound.muted ? "Sound off" : "Sound on";
 };
-$("full").onclick = async () => {
+async function fillScreen() {
 	try {
-		if (document.fullscreenElement) return await document.exitFullscreen();
-		await document.documentElement.requestFullscreen();
+		await document.documentElement.requestFullscreen({ navigationUI: "hide" });
 		await screen.orientation.lock("landscape");
 	} catch { /* Not every phone can. */ }
-};
+}
+$("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : fillScreen();
+// An iPhone only starts the sound straight after a tap, and the first one came too soon.
+for (const each of ["touchend", "click", "keydown"]) addEventListener(each, () => {
+	if (joined && $("sound").srcObject && $("sound").paused) $("sound").play().catch(() => { });
+});
 if (!document.documentElement.requestFullscreen) $("full").hidden = true;
 $("edit").onclick = () => dress(Math.max(0, players.findIndex(each => mine() && each.name === turn.name)));
 
 let calm = 0;
-const stir = () => { $("play").classList.remove("quiet"); clearTimeout(calm); calm = setTimeout(() => $("play").classList.add("quiet"), 4000); };
+const stir = event => {
+	// Not while playing with your thumbs, or the buttons would come and go all the time.
+	if (event.target.closest && event.target.closest("#touch")) return;
+	 $("play").classList.remove("quiet"); clearTimeout(calm); calm = setTimeout(() => $("play").classList.add("quiet"), 4000); };
 for (const each of ["pointermove", "pointerdown", "keydown"]) addEventListener(each, stir);
 for (const each of $("tools").children) each.addEventListener("click", () => each.blur());
 

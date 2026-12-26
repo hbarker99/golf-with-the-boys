@@ -26,7 +26,7 @@ const PROBLEMS := {
 	"link": "The link has closed. Stop hosting and start again for a new one.",
 }
 
-var game: Node
+var game: Sandbox
 var guests: Guests
 ## Where the helper is, and anything extra to tell it. Tests change these.
 var helper := OS.get_executable_path().get_base_dir().path_join("stream/golfstream.exe")
@@ -41,6 +41,7 @@ var _inbox := PackedByteArray()
 var _trusted := false
 var _ears: AudioEffectCapture
 var _told := {}
+var _stage := ""
 ## Pictures are sent from another thread.
 var _mail := Mutex.new()
 
@@ -138,6 +139,7 @@ func stop() -> void:
 	_trusted = false
 	_inbox.clear()
 	_told.clear()
+	_stage = ""
 	_down.clear()
 	_listen(false)
 	guests.closed()
@@ -161,6 +163,7 @@ func _process(delta: float) -> void:
 	if not running():
 		return
 	_send_sound()
+	_tell_stage()
 	if not (_held.is_empty() and _pushed.is_empty()):
 		_quiet += delta
 		if _quiet > SILENCE:
@@ -263,6 +266,22 @@ func _change_turn(player: int, device: String) -> void:
 	if player >= 0:
 		called = game.game_round.players[player].name
 	_say({"t": "turn", "player": player, "device": device, "name": called})
+
+
+## So that a phone shows the right buttons, and none while there is nothing to press.
+func _tell_stage() -> void:
+	var now := "wait"
+	if game.turn_now() >= 0 and not game.cover.down():
+		match game.state:
+			Sandbox.State.PASSING:
+				now = "ready"
+			Sandbox.State.AIMING:
+				now = "aim"
+			_:
+				now = "roll"
+	if now != _stage:
+		_stage = now
+		_say({"t": "stage", "now": now})
 
 
 func _tell_stock() -> void:
