@@ -1,28 +1,33 @@
 extends Node3D
 ## Plain buildings from their outlines on the map. `blocks` is a list of
 ## {"outline": [[x, z], ...], "from", "to", "color", "solid"}: the outline seen from the
-## piece itself, the heights it goes from and to, and whether a ball can hit it.
+## piece itself, the heights it goes from and to, and whether a ball can hit it. One with a
+## `model` isn't drawn once that file is there, and is then only what a ball hits.
 
 
 func setup(piece: Piece) -> void:
 	var tools := {}
+	var masonry: GDScript = piece.course.gadget("yard_models.gd")
 	for each: Dictionary in piece.data.get("blocks", []):
 		var outline := PackedVector2Array()
 		for corner: Array in each.outline:
 			outline.append(Vector2(corner[0], corner[1]))
 		if Geometry2D.is_polygon_clockwise(outline):
 			outline.reverse()
+		if each.get("solid", false):
+			_solid(outline, float(each.from), float(each.to))
+		var models := piece.course.gadget_folder.path_join("../models/").simplify_path()
+		if each.has("model") and FileAccess.file_exists(models.path_join(str(each.model))):
+			continue
 		var tint := str(each.get("color", "d8c08a"))
 		if not tools.has(tint):
 			tools[tint] = SurfaceTool.new()
 			tools[tint].begin(Mesh.PRIMITIVE_TRIANGLES)
 			tools[tint].set_smooth_group(-1)
 		_wall(tools[tint], outline, float(each.from), float(each.to))
-		if each.get("solid", false):
-			_solid(outline, float(each.from), float(each.to))
 	for tint: String in tools:
 		tools[tint].generate_normals()
-		Build.mesh(self, tools[tint].commit(), Vector3.ZERO, Build.grid_material(Color(tint)))
+		Build.mesh(self, tools[tint].commit(), Vector3.ZERO, masonry.masonry(Color(tint), Color(tint).s > 0.5 and Color(tint).h < 0.07))
 
 
 func _wall(tool: SurfaceTool, outline: PackedVector2Array, low: float, high: float) -> void:

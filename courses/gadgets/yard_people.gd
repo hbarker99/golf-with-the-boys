@@ -36,6 +36,27 @@ const SAYS := {
 const TALL := 2.7
 ## Half the depth of the two rows together, and how far each row is from the middle.
 const DEEP := 1.05
+## Real people, joined into blocks by hole-ideas/lincoln-castle/models/make_crowd.py from
+## this course file, so run that again after moving anyone. The shader does the jumping. UV
+## is each person's own number, and 0 for watching the joust or 1 for the archery.
+const CROWD := """
+shader_type spatial;
+uniform float clock = 0.0;
+uniform vec2 knights = vec2(-999.0);
+uniform float thrill = 0.0;
+void vertex() {
+	float cheer = UV.y < 0.5 ? max(1.0 - smoothstep(4.0, 14.0, abs(knights.x - VERTEX.z * 1.6)), 1.0 - smoothstep(4.0, 14.0, abs(knights.y - VERTEX.z * 1.6))) : thrill * step(0.6, UV.x);
+	VERTEX.y += 0.32 * cheer * abs(sin(clock * 9.0 + UV.x * 50.0));
+	VERTEX.x += 0.012 * sin(clock * 0.9 + UV.x * 40.0) * smoothstep(0.0, 1.0, UV.x);
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.85;
+	SPECULAR = 0.25;
+}
+"""
+## From this far off a block of people is drawn with fewer triangles.
+const SIMPLER := 27.0
 const ROW := 0.58
 
 var _course: Course
@@ -51,6 +72,7 @@ var _speech: Label3D
 var _quiet := 0.0
 var _said := -1
 var _line := PackedVector2Array()
+var _coats: ShaderMaterial
 
 
 func setup(piece: Piece) -> void:
@@ -94,6 +116,11 @@ func setup(piece: Piece) -> void:
 	if not _audience:
 		for i in _ways.size():
 			_ways[i] = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(piece.number("faces", 0.0) + some.randf_range(-20, 20)))
+	if _show_models(piece.id):
+		_speech = Build.label(self, Vector3.ZERO, "", 72)
+		_speech.visible = false
+		set_physics_process(_audience)
+		return
 	_hops.resize(_places.size())
 	var fence: GDScript = _course.gadget("yard_fence.gd")
 	var stands := []
@@ -120,6 +147,34 @@ func setup(piece: Piece) -> void:
 	_speech = Build.label(self, Vector3.ZERO, "", 72)
 	_speech.visible = false
 	set_physics_process(_audience)
+
+
+func _show_models(id: String) -> bool:
+	var models: GDScript = _course.gadget("yard_models.gd")
+	var parts: Dictionary = models.meshes(_course, "lincoln-audience.glb")
+	var any := false
+	for part: String in parts:
+		if not part.begins_with(id + "_"):
+			continue
+		any = true
+		if _coats == null:
+			_coats = models.look(CROWD)
+		var shown := MeshInstance3D.new()
+		shown.mesh = parts[part]
+		shown.material_override = _coats
+		shown.scale = Vector3.ONE * models.SCALE
+		if part.ends_with("near"):
+			shown.visibility_range_end = SIMPLER
+			# A shadow doesn't show how many corners a coat has.
+			shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			var shade := shown.duplicate() as MeshInstance3D
+			shade.visibility_range_end = SIMPLER
+			shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			add_child(shade)
+			shown.visibility_range_begin = SIMPLER
+		add_child(shown)
+	return any
 
 
 ## As high as their heads, with a ridge along the top so that a ball which lands on them
@@ -175,6 +230,11 @@ func _process(_delta: float) -> void:
 		volley = maxf(volley, archery.landed_at())
 	var since := _course.clock - volley
 	var thrill := 1.0 - smoothstep(0.8, 1.8, since) if since > 0.0 else 0.0
+	if _coats:
+		_coats.set_shader_parameter("clock", fposmod(_course.clock, 1000.0))
+		_coats.set_shader_parameter("knights", Vector2(knights[0] if knights else -999.0, knights[1] if knights.size() > 1 else -999.0))
+		_coats.set_shader_parameter("thrill", thrill)
+		return
 	# Half of them at a time is plenty.
 	for i in range(Engine.get_process_frames() % 2, _places.size(), 2):
 		var cheer := 0.0

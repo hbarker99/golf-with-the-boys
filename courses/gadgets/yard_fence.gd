@@ -1,6 +1,6 @@
 extends Node3D
-## Knee-high painted boards with posts and bunting, along `path`, [x, z] each. `height` is
-## the boards'. They are solid down to the ground, so nothing rolls underneath.
+## Knee-high woven hurdles with posts and bunting, along `path`, [x, z] each. `height` is
+## the hurdles'. They are solid down to the ground, so nothing rolls underneath.
 
 const FLAGS := ["c22f2f", "e8b93a", "2c56a5", "f4efe2"]
 
@@ -11,7 +11,7 @@ func setup(piece: Piece) -> void:
 	var tall := piece.number("height", 1.1)
 	var body := StaticBody3D.new()
 	add_child(body)
-	var boards := {"f4efe2": [], "c22f2f": []}
+	var hurdles: Array[Transform3D] = []
 	var posts: Array[Transform3D] = []
 	var flags := [[], [], [], []]
 	var path: Array = piece.data.path
@@ -30,16 +30,16 @@ func setup(piece: Piece) -> void:
 			# Deep in the ground, where the lawn curves between the posts.
 			var shape := Build.collision(body, Build.box_shape(Vector3(0.36, tall + 1.0, long + 0.1)), middle + Vector3.UP * (tall - 1.0) / 2.0)
 			shape.basis = turn
-			boards["f4efe2" if k % 2 else "c22f2f"].append(Transform3D(turn.scaled_local(Vector3(0.3, tall + 0.4, long)), middle + Vector3.UP * (tall - 0.4) / 2.0))
+			hurdles.append(Transform3D(turn.scaled_local(Vector3(0.3, tall + 0.4, long)), middle + Vector3.UP * (tall - 0.4) / 2.0))
 			posts.append(Transform3D(Basis(), start + Vector3.UP * 1.1))
 			for f in 5:
 				var hang := start.lerp(end, (f + 0.5) / 5.0) + Vector3.UP * (2.0 - 0.25 * sin(PI * (f + 0.5) / 5.0))
 				flags[(f + k) % 4].append(Transform3D(turn, hang))
 		var last := path[i + 1] as Array
 		posts.append(Transform3D(Basis(), Vector3(last[0], ground.height(piece.course, file, last[0], last[1]) + 1.1, last[1])))
-	for tint: String in boards:
-		many(self, Build.box_mesh(Vector3.ONE), boards[tint], Build.material(Color(tint)))
-	many(self, Build.cylinder_mesh(0.09, 2.2), posts, Build.material(Color("5a4632")))
+	var models: GDScript = piece.course.gadget("yard_models.gd")
+	many(self, Build.box_mesh(Vector3.ONE), hurdles, models.look(models.WATTLE))
+	many(self, Build.cylinder_mesh(0.07, 2.2), posts, Build.material(Color("23402f")))
 	var flag := PrismMesh.new()
 	flag.size = Vector3(0.36, 0.5, 0.04)
 	for i in 4:
