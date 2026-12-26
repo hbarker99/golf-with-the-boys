@@ -14,7 +14,9 @@ The game opens on a toy island. "Local" is where you play: pick who is playing, 
 
 Every hole gives you 2:30 of thinking time, which only runs while you are deciding on a shot. After that you have 5 seconds a shot. Miss that and the hole is over, with 15 strokes added. In practice it is off, and the page with the holes switches it on. A round has its own switch.
 
-Local play with 2 to 8 is pass and play: one shot each in turn, everyone with their own ball, shots and thinking time, on any number of holes. Every finished hole pays 10 coins a player into one pot. Coins buy things for your ball, which are only for looks, and belong to the computer. The coins, the balls and every result are in `user://club.json`.
+Local play with 2 to 12 is pass and play: one shot each in turn, everyone with their own ball, shots and thinking time, on any number of holes. Every finished hole pays 10 coins a player into one pot. Coins buy things for your ball, which are only for looks, and belong to the computer. The coins, the balls and every result are in `user://club.json`.
+
+"Online", then "Host a game", is the same round with others on their own devices. `scripts/menu/guests.gd` keeps the list of them. The controller at the computer always works too, so a lost connection never stops a game.
 
 While you play:
 

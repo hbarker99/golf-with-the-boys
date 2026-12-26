@@ -7,6 +7,9 @@ extends Node3D
 signal hole_finished(record: Dictionary)
 signal round_finished(record: Dictionary)
 ## A player's ball is on the course, and can be dressed up as its `look` says.
+## Whose go it is now, and which device they are on. -1 is for nobody, such as while the
+## scores are up. The controller here always works as well.
+signal turn_changed(player: int, device: String)
 signal ball_made(ball: Ball)
 signal ball_holed(look: Dictionary, at: Vector3, up: Vector3)
 
@@ -85,6 +88,7 @@ var camera: ChaseCamera
 var hud: Hud
 var menu: MainMenu
 var clubhouse: Clubhouse
+var broadcast: Node
 ## Shows the scores in place of the plain table, once something is put here. Needs
 ## show_hole(record), show_final(record) and close(). The game still handles A.
 var score_screen: Node
@@ -188,6 +192,11 @@ func _ready() -> void:
 	clubhouse = Clubhouse.new()
 	add_child(clubhouse)
 	clubhouse.begin(self)
+	# Lets other devices watch and play along. Not every version has it.
+	if ResourceLoader.exists("res://scripts/stream/broadcast.gd"):
+		broadcast = load("res://scripts/stream/broadcast.gd").new()
+		broadcast.set("game", self)
+		add_child(broadcast)
 	Tuning.changed.connect(_apply_gravity)
 	_apply_gravity()
 	go_to_spot(0)
@@ -1173,6 +1182,17 @@ func toggle_editor() -> void:
 		editor.open()
 
 
+## Who is up, by number, or -1.
+func turn_now() -> int:
+	if game_round == null or game_round.hole < 0 or menu.active or tour.active or ride.active or state == State.BOARD:
+		return -1
+	return game_round.now
+
+
+func turn_device() -> String:
+	return game_round.current().device if turn_now() >= 0 else ""
+
+
 func using_pad() -> bool:
 	return _using_pad
 
@@ -1341,6 +1361,7 @@ func _show() -> void:
 	turn.hint_aim(ready_to_hit and not _aimed and not hud.panel_open())
 	if state == State.PASSING:
 		var player := game_round.current()
+		turn.away = menu.guests.title(player.device)
 		turn.hand_over(player.name, player.color, player.goes < Round.LESSONS)
 	else:
 		turn.taken()

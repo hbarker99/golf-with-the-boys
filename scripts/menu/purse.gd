@@ -5,7 +5,8 @@ class_name Purse
 
 const PER_PLAYER := 10
 const WELCOME := 100
-const PLAYERS := 8
+const PLAYERS := 12
+const LETTERS := 14
 
 ## Tests point this somewhere else, to leave the real one alone.
 static var file_path := "user://club.json"

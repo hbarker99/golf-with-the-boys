@@ -22,6 +22,8 @@ var pad := true
 var ball_at := Vector2.ZERO
 var aim_at := Vector2.ZERO
 var rows: Array[Dictionary] = []
+## Where the player is, if that is somewhere else.
+var away := ""
 
 var _who := ""
 var _color := Color.WHITE
@@ -140,6 +142,8 @@ func _draw_start() -> void:
 		draw_circle(middle, 74.0 + 44.0 * wave, Color(Glyphs.GO, 0.8 * (1.0 - wave)), false, 9.0, true)
 	Glyphs.hit(self, middle, 66.0 + 4.0 * sin(beat * TAU / 1.3), pad, 7.0)
 	var words := "when you've got it, %s" % _who if pad else "when you're ready, %s" % _who
+	if not away.is_empty():
+		words = "%s is up, at %s" % [_who, away]
 	Glyphs.words(self, Vector2(size.x / 2.0, size.y - 42.0), words, Glyphs.fit(words, 46, 800.0), S.PAPER, BOTH, null, 16)
 	if _lesson:
 		if pad:

@@ -21,15 +21,15 @@ const FLAGS: Array[String] = ["Local", "Online", "Your ball", "Results", "Settin
 const PAGES: Array[String] = ["who", "online", "ball", "results", "settings", "quit"]
 const ABOUT: Array[String] = [
 	"Everyone on one sofa, passing one controller. Somebody will be blamed.",
-	"Play with the boys from separate sofas. Not open yet.",
+	"Play with the boys from separate sofas, all blaming the same internet.",
 	"Dress it up and spend your winnings. It won\u2019t play any better.",
 	"Who won, who didn\u2019t, and how long ago you should have let it go.",
 	"Sound and picture. Your golf can\u2019t be adjusted here.",
 	"Leave them to it."]
-const BACK := {"menu": "splash", "who": "menu", "where": "who", "online": "menu", "results": "menu", "settings": "menu", "quit": "menu", "ball": "menu"}
+const BACK := {"menu": "splash", "guest": "who", "who": "menu", "where": "who", "online": "menu", "results": "menu", "settings": "menu", "quit": "menu", "ball": "menu"}
 ## Pages next to each other on the island. The camera flies between them. Anywhere
 ## else, a circle closes over the picture, like dropping into a hole.
-const NEAR := [["splash", "menu"], ["menu", "quit"], ["who", "where"]]
+const NEAR := [["splash", "menu"], ["menu", "quit"], ["who", "where"], ["who", "guest"]]
 ## Which courses make up each world, by the start of their file names, in playing order.
 const WORLDS := [
 	["lava", "Lava", ["switchbacks", "dungeon", "castle-dungeon", "volcano"]],
@@ -45,12 +45,14 @@ const DETAIL: Array[String] = ["Low", "Medium", "High"]
 const TOURS: Array[String] = ["Every hole", "Never"]
 ## Half of the circle's way, closing or opening.
 const IRIS := 0.32
-const LETTERS := 14
+const LETTERS := Purse.LETTERS
 const HOLD := 0.38
 const REPEAT := 0.12
 
 var active := false
 var purse := Purse.new()
+## Everyone who joined from another device.
+var guests := Guests.new(purse)
 ## Skips the putt and the circle, for tests and for anyone in a hurry.
 var quick := false
 
@@ -73,6 +75,8 @@ var _options := {}
 var _worlds: Array[Dictionary] = []
 var _world := 0
 var _editing := 0
+## The device somebody is being asked about.
+var _asking := ""
 var _from := "menu"
 ## The look being tried on, while some of it hasn't been paid for.
 var _trying := {}
@@ -89,6 +93,7 @@ var _parts := {}
 func _ready() -> void:
 	layer = 5
 	visible = false
+	guests.changed.connect(_guests_changed)
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_root)
@@ -197,7 +202,10 @@ func _hide() -> void:
 
 
 func _playing_looks() -> Array[Dictionary]:
-	return purse.looks.slice(0, purse.count)
+	var all: Array[Dictionary] = []
+	for each in _everyone():
+		all.append(each.look)
+	return all
 
 
 # --- Going from page to page ----------------------------------------------
@@ -285,7 +293,7 @@ func _show_page(to: String, focus := "", fly := false) -> void:
 		_trying = {}
 		_note = ""
 	_page = to
-	_isle.look("menu" if to == "quit" else to, fly)
+	_isle.look({"quit": "menu", "guest": "who"}.get(to, to), fly)
 	_draw_page(focus)
 
 
@@ -375,12 +383,15 @@ func _place_on_island() -> void:
 			button.position = spot.position * _root.size
 			button.size = spot.size * _root.size
 	elif _page == "who":
-		for i in purse.count:
+		var many := _isle.looks.size()
+		for i in many:
 			var tag: Control = _parts["player%d" % i]
 			var at := _isle.on_screen(_isle.tee_spot(i, -0.1)) * _root.size
 			tag.reset_size()
 			# With a crowd, every other name sits lower so that they all fit.
-			var lower := 48.0 if purse.count > 5 and i % 2 else 0.0
+			var lower := 48.0 * (i % 2) if many > 5 else 0.0
+			if many > 8:
+				lower = 34.0 * (i % 3) - 8.0
 			tag.position = at + Vector2(-tag.size.x / 2.0, 14.0 + lower)
 
 
@@ -566,6 +577,13 @@ func _main(parent: Node, words: String, action: Callable) -> Button:
 
 
 func _page_quit() -> void:
+	var two := _ask("Leaving already?", "The others will talk about you.")
+	_name(_main(two, "Stay", _go.bind("menu")), "first")
+	_name(S.button(two, "Leave", func() -> void: quit_pressed.emit(), S.SLATE, S.PAPER, 22), "leave")
+
+
+## A question in the middle of the page. Gives back the line for its answers.
+func _ask(words: String, small: String) -> HBoxContainer:
 	var shade := ColorRect.new()
 	shade.color = Color(S.INK, 0.45)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -575,50 +593,155 @@ func _page_quit() -> void:
 	plate.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	plate.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var column := S.column(plate, 8)
-	S.title(column, "Leaving already?", 42)
-	S.text(column, "The others will talk about you.", 21, 500, S.QUIET)
-	var two := S.line(column, 14)
-	_name(_main(two, "Stay", _go.bind("menu")), "first")
-	_name(S.button(two, "Leave", func() -> void: quit_pressed.emit(), S.SLATE, S.PAPER, 22), "leave")
+	S.title(column, words, 42)
+	S.text(column, small, 21, 500, S.QUIET)
+	return S.line(column, 14)
 
+
+# --- Other devices --------------------------------------------------------
 
 func _page_online() -> void:
-	_header("Online", "Nobody\u2019s up here yet. For now, the boys will have to come round.")
+	var foot := _footer()
+	if guests.host_wanted.get_connections().is_empty():
+		_header("Online", "Nobody\u2019s up here yet. For now, the boys will have to come round.")
+		_name(_main(foot, "Back to the ground", _go.bind("menu")), "first")
+		return
+	if not guests.hosting:
+		_header("Online", "This computer runs the game. Everyone else only needs a browser.")
+		if not guests.news.is_empty():
+			var plate := S.panel(_holder, S.INK, 14, 24, 16)
+			plate.position = Vector2(44, 190)
+			var said := S.text(plate, guests.news, 22, 600)
+			said.custom_minimum_size.x = 520
+			said.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_name(S.button(foot, "Back to the ground", _stop_waiting, S.INK, S.PAPER, 22), "back")
+		_name(_main(foot, "Host a game", func() -> void: guests.host_wanted.emit(true)), "first")
+		return
+	_header("You\u2019re hosting", "Send the others this. It only works while the game is open.")
 	var column := S.column(_holder, 14)
-	column.position = Vector2(44, 220)
-	for each: Array in [["Host a game", "Your computer runs it, and everyone sees the same thing happen."], ["Join a game", "Type in the code your host shouts at you."]]:
-		var plate := S.panel(column, Color(S.INK, 0.72), 14, 24, 16)
-		plate.custom_minimum_size.x = 430
-		var inside := S.column(plate, 2)
-		S.text(inside, each[0], 24, 700, Color(S.PAPER, 0.55))
-		var words := S.text(inside, each[1], 18, 500, Color(S.PAPER, 0.55))
-		words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_name(_main(_footer(), "Back to the ground", _go.bind("menu")), "first")
+	column.position = Vector2(44, 180)
+	var ticket := S.column(S.panel(column, S.INK, 16, 28, 18), 4)
+	S.text(ticket, "Open this in a browser", 18, 600, S.QUIET)
+	var link := S.text(ticket, guests.address, 23, 700)
+	link.custom_minimum_size.x = 620
+	link.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	if not guests.code.is_empty():
+		S.text(ticket, "and type in this code", 18, 600, S.QUIET)
+		S.title(ticket, guests.code, 64).add_theme_color_override("font_color", S.GOLD)
+	if not guests.news.is_empty():
+		S.text(ticket, guests.news, 18, 500, S.QUIET)
+	var there := S.column(S.panel(column, S.INK, 16, 28, 16), 6)
+	S.text(there, "Who\u2019s here" if guests.devices() else "Nobody yet. They may still be looking for their glasses.", 20, 700)
+	for device: String in guests.devices():
+		var line := S.line(there, 10)
+		S.text(line, guests.title(device), 19, 700, S.GOLD)
+		for each in guests.players():
+			if each.device == device:
+				S.chip(line, each.look, 24)
+				S.text(line, each.name, 19)
+	_name(S.button(foot, "Stop hosting", func() -> void: guests.host_wanted.emit(false), S.INK, S.PAPER, 22), "stop")
+	var copy := S.button(foot, "Copy the link", Callable(), S.INK, S.PAPER, 22)
+	copy.pressed.connect(func() -> void:
+		DisplayServer.clipboard_set(guests.address)
+		copy.text = "Copied")
+	_name(copy, "copy")
+	_name(_main(foot, "Who\u2019s playing?", _go.bind("who")), "first")
+
+
+func _stop_waiting() -> void:
+	guests.news = ""
+	_go("menu")
+
+
+## Somebody came, went or changed. Whoever is halfway through something keeps their place.
+func _guests_changed() -> void:
+	if guests.devices().is_empty() and purse.count == 0:
+		purse.count = 1
+	if not active or _isle == null:
+		return
+	if _page == "guest" and guests.title(_asking).is_empty():
+		_show_page("who")
+	elif _page in ["who", "online", "where"]:
+		_draw_page()
+	else:
+		_isle.looks = _playing_looks()
+
+
+## Picking somebody from another device.
+func _page_guest() -> void:
+	var names := PackedStringArray()
+	for each in guests.players():
+		if each.device == _asking:
+			names.append(each.name)
+	var two := _ask(guests.title(_asking), "%s. They dress their own balls over there." % ", ".join(names))
+	_name(_main(two, "Let them stay", _go.bind("who")), "first")
+	_name(S.button(two, "Send them home", func() -> void: guests.kick(_asking), S.SLATE, S.PAPER, 22), "kick")
 
 
 # --- Playing here ---------------------------------------------------------
 
-func _page_who() -> void:
-	_header("Who\u2019s playing?", "Just you, then. No scores, no witnesses." if purse.count == 1 else "Pick a ball to change it.")
+## By yourself, with nobody on another device either, it is only practice.
+func _alone() -> bool:
+	return purse.count == 1 and guests.devices().is_empty()
+
+
+## Everyone: the ones here first, then the others.
+func _everyone() -> Array[Dictionary]:
+	var all: Array[Dictionary] = []
 	for i in purse.count:
-		var tag := S.button(_holder, purse.names[i], func() -> void:
-			_editing = i
-			_go("ball", "pattern"), S.INK, S.PAPER, 19)
+		all.append({"name": purse.names[i], "look": purse.looks[i], "device": "", "title": ""})
+	all.append_array(guests.players())
+	return all.slice(0, Purse.PLAYERS)
+
+
+func _page_who() -> void:
+	var all := _everyone()
+	_header("Who\u2019s playing?", "Just you, then. No scores, no witnesses." if _alone() else "%d of you. Pick a ball to change it." % all.size())
+	if guests.hosting:
+		var plate := S.panel(_holder, S.INK, 12, 22, 8)
+		plate.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		plate.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		plate.offset_right = -44
+		plate.offset_top = 34
+		var line := S.line(plate, 14)
+		S.text(line, "Others can still join" if all.size() < Purse.PLAYERS else "That\u2019s everyone", 20, 600)
+		if not guests.code.is_empty():
+			S.text(line, guests.code, 22, 800, S.GOLD)
+	for i in all.size():
+		var guest: bool = not all[i].device.is_empty()
+		var tag := S.button(_holder, all[i].name, func() -> void:
+			if guest:
+				_asking = all[i].device
+				_go("guest")
+			else:
+				_editing = i
+				_go("ball", "pattern"), S.SLATE if guest else S.INK, S.PAPER, 19 if all.size() <= 8 else 17)
+		tag.custom_minimum_size.y = 46 if all.size() <= 8 else 32
+		if all.size() > 8:
+			for each: String in ["plain", "chosen"]:
+				var at := 0 if each == "plain" else 1
+				tag.get_meta("looks")[at] = S.box(S.GOLD if at else (S.SLATE if guest else S.INK), 10, 14, 4)
+			S.paint(tag, false)
 		_name(tag, "player%d" % i)
 		tag.focus_entered.connect(func() -> void: _isle.hopping = i)
 		tag.focus_exited.connect(func() -> void: _isle.hopping = -1)
 	var foot := _footer()
 	var fewer := S.button(foot, "One fewer", _count.bind(-1), S.INK, S.PAPER, 22)
-	fewer.disabled = purse.count < 2
+	fewer.disabled = purse.count <= _least()
 	_name(fewer, "fewer")
 	var more := S.button(foot, "One more", _count.bind(1), S.INK, S.PAPER, 22)
-	more.disabled = purse.count >= Purse.PLAYERS
+	more.disabled = all.size() >= Purse.PLAYERS
 	_name(more, "more")
-	_name(_main(foot, "Practice" if purse.count == 1 else "Choose holes", _go.bind("where")), "first")
+	_name(_main(foot, "Practice" if _alone() else "Choose holes", _go.bind("where")), "first")
+
+
+## Nobody has to play on this computer if there are others.
+func _least() -> int:
+	return 1 if guests.devices().is_empty() else 0
 
 
 func _count(by: int) -> void:
-	purse.count = clampi(purse.count + by, 1, Purse.PLAYERS)
+	purse.count = clampi(purse.count + by, _least(), Purse.PLAYERS - guests.players().size())
 	purse.save()
 	_draw_page()
 
@@ -658,7 +781,7 @@ func _playable(world: Dictionary) -> Array:
 
 
 func _page_where() -> void:
-	var alone := purse.count == 1
+	var alone := _alone()
 	_header("Where to?", "Pick a hole and it starts." if alone else "Pick whole worlds, or just the holes you like.")
 	var shown := _worlds.filter(func(each: Dictionary) -> bool: return alone or not _playable(each).is_empty())
 	var plate := S.panel(_holder, Color(S.INK, 0.96), 18, 22, 20)
@@ -733,7 +856,7 @@ func _card(parent: Node, world: Dictionary, alone: bool) -> void:
 
 ## Fills in what changes when holes are picked, without building the page again.
 func _show_holes() -> void:
-	var alone := purse.count == 1
+	var alone := _alone()
 	for w in _worlds.size():
 		var card: Button = _parts.get("world%d" % w)
 		if card == null:
@@ -788,7 +911,7 @@ func _count_holes(cards := true) -> void:
 ## The whole world, or none of it. By yourself, on to its holes.
 func _pick_world(at: int) -> void:
 	_world = at
-	if purse.count == 1:
+	if _alone():
 		_show_holes()
 		for each: Node in _parts.holes.get_children():
 			if each is Button and not each.disabled:
@@ -819,9 +942,11 @@ func _tee_off() -> void:
 	if holes.is_empty():
 		return
 	_options.holes = holes
-	_options.players = purse.count
-	_options.names = purse.names.duplicate()
-	_options.looks = purse.looks.duplicate(true)
+	var all := _everyone()
+	_options.players = all.size()
+	_options.names = all.map(func(each: Dictionary) -> String: return each.name)
+	_options.looks = all.map(func(each: Dictionary) -> Dictionary: return each.look.duplicate())
+	_options.devices = all.map(func(each: Dictionary) -> String: return each.device)
 	_hide()
 	round_picked.emit(_options)
 
@@ -853,7 +978,8 @@ func _page_ball() -> void:
 	var column := _side("Your ball")
 	S.coins(_parts.top, str(purse.coins), 22, S.SLATE)
 	if purse.count > 1:
-		var tabs := S.line(column, 8)
+		var small := purse.count > 8
+		var tabs := S.line(column, 5 if small else 8)
 		for i in purse.count:
 			var tab := S.button(tabs, "", func() -> void:
 				_editing = i
@@ -861,13 +987,13 @@ func _page_ball() -> void:
 				_note = ""
 				_draw_page())
 			tab.set_meta("says", purse.names[i])
-			tab.custom_minimum_size = Vector2(62, 56)
+			tab.custom_minimum_size = Vector2(44 if small else 62, 56)
 			S.dress(tab, S.box(Color("6b7482") if i == _editing else S.SLATE, 10), S.box(S.GOLD, 10))
 			var middle := CenterContainer.new()
 			middle.set_anchors_preset(Control.PRESET_FULL_RECT)
 			middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			tab.add_child(middle)
-			S.chip(middle, purse.looks[i] if i != _editing else look, 36)
+			S.chip(middle, purse.looks[i] if i != _editing else look, 28 if small else 36)
 			_name(tab, "tab%d" % i)
 	_name_row(column)
 	for each: Array in [["color", "Colour"], ["second", "Second colour"]]:
