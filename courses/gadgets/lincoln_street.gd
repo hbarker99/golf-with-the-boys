@@ -426,6 +426,11 @@ const SIMPLER := 55.0
 ## Which materials are windows, or have windows in them: see `glass` in BUILDINGS.
 const GLASS := {"leaded glass": 1, "shop glass": 1, "quarries": 1, "plain": 2}
 
+## How wide a piece of the street is hidden from or shown at once, in the game's metres.
+const LOT := 9.0
+## How far round a camera inside a house nothing is hidden.
+const INSIDE := 24.0
+
 ## Kept between holes, since reading the buildings takes a moment.
 static var _scenes := {}
 static var _looks := {}
@@ -442,8 +447,11 @@ var _corner := Vector2.ZERO
 var _reach := Vector2.ONE
 var _outside := {}
 var _gathered := {}
-## How high the hiding boxes reach over each metre of ground they cover.
+## The hiding boxes, a few neighbours at a time: {"hider", "around"}.
+var _hiders: Array[Dictionary] = []
+## How high they reach over each metre of ground they cover.
 var _houses := {}
+var _look_again := 0.0
 
 
 func setup(piece: Piece) -> void:
@@ -489,48 +497,74 @@ func setup(piece: Piece) -> void:
 func _hide_behind(boxes: Array) -> void:
 	if boxes.is_empty():
 		return
-	var dots := PackedVector3Array()
-	var corners := PackedInt32Array()
+	var lots := {}
 	for each: Array in boxes:
 		var box := AABB(Vector3(each[0], each[4], each[1]) * _scale, Vector3(each[2], each[5] - each[4], each[3]) * _scale)
 		for x in int(each[2]):
 			for z in int(each[3]):
 				var cell := Vector2i(int(each[0]) + x, int(each[1]) + z)
 				_houses[cell] = maxf(_houses.get(cell, -INF), box.end.y)
-		var first := dots.size()
-		for i in 8:
-			dots.append(box.get_endpoint(i))
-		# Its four sides and its top. Nobody sees one from below.
-		for side: Array in [[0, 1, 3, 2], [4, 5, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5], [2, 3, 7, 6]]:
-			var a: int = first + side[0]
-			var b: int = first + side[1]
-			var c: int = first + side[2]
-			var d: int = first + side[3]
-			corners.append_array([a, b, c, a, c, d])
-	var shape := ArrayOccluder3D.new()
-	shape.set_arrays(dots, corners)
-	var hider := OccluderInstance3D.new()
-	hider.occluder = shape
-	add_child(hider)
+		var middle := box.get_center() / LOT
+		var lot := Vector2i(floori(middle.x), floori(middle.z))
+		if not lots.has(lot):
+			lots[lot] = []
+		lots[lot].append(box)
+	for lot: Vector2i in lots:
+		var dots := PackedVector3Array()
+		var corners := PackedInt32Array()
+		var around: AABB = lots[lot][0]
+		for box: AABB in lots[lot]:
+			around = around.merge(box)
+			var first := dots.size()
+			for i in 8:
+				dots.append(box.get_endpoint(i))
+			# Its four sides and its top. Nobody sees one from below.
+			for side: Array in [[0, 1, 3, 2], [4, 5, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5], [2, 3, 7, 6]]:
+				var a: int = first + side[0]
+				var b: int = first + side[1]
+				var c: int = first + side[2]
+				var d: int = first + side[3]
+				corners.append_array([a, b, c, a, c, d])
+		var shape := ArrayOccluder3D.new()
+		shape.set_arrays(dots, corners)
+		var hider := OccluderInstance3D.new()
+		hider.occluder = shape
+		add_child(hider)
+		_hiders.append({"hider": hider, "around": around})
 
 
-## Everything has to be there while a wall is see-through, while the hole is being got ready
-## behind the cover, and when the camera is inside a house.
-func _process(_delta: float) -> void:
-	if _houses.is_empty():
+## Houses hide nothing where a wall between you and the ball is see-through, nor round the
+## camera when it's inside one. The rest go on hiding what's behind them, or the whole street
+## would be drawn. Everything has to be there while the hole is being got ready behind the cover.
+func _process(delta: float) -> void:
+	if _hiders.is_empty():
 		return
 	var game := _course.get_parent() as Sandbox
 	var eye := get_viewport().get_camera_3d()
-	var on := eye != null and not (game and (game.cover.down() or not game.peek._faded.is_empty()))
-	if on:
-		var at := eye.global_position
-		on = at.y > float(_houses.get(Vector2i(floori(at.x / _scale), floori(at.z / _scale)), -INF))
+	var on := eye != null and not (game and game.cover.down())
 	if get_viewport().use_occlusion_culling != on:
 		get_viewport().use_occlusion_culling = on
+	_look_again -= delta
+	if not on or _look_again > 0.0:
+		return
+	_look_again = 0.08
+	var from := eye.global_position
+	var to := from
+	var wide := -1.0
+	if from.y <= float(_houses.get(Vector2i(floori(from.x / _scale), floori(from.z / _scale)), -INF)):
+		wide = INSIDE
+	elif game and is_instance_valid(game.ball) and not game.peek._faded.is_empty():
+		to = game.ball.global_position
+		# As wide as the window that scripts/peek.gd makes, and a bit.
+		wide = maxf(4.0, 0.33 * from.distance_to(to)) * 1.7 + 1.5
+	for each in _hiders:
+		var hides: bool = wide < 0.0 or (each.around as AABB).grow(wide).intersects_segment(from, to) == null
+		if each.hider.visible != hides:
+			each.hider.visible = hides
 
 
 func _exit_tree() -> void:
-	if not _houses.is_empty():
+	if not _hiders.is_empty():
 		get_viewport().use_occlusion_culling = false
 
 
