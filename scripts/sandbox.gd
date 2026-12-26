@@ -67,6 +67,12 @@ var shots := 0
 var thought := 0.0
 ## Whether there is a limit on that while testing. A round has its own setting.
 var clock_on := false
+## How late whoever is up sees things, in seconds. Nothing for somebody sitting here.
+var behind := 0.0
+## Their screen decides the aim and the power, and shows them at once.
+var _decided := false
+## What they had on their screen lately: the aim and the power.
+var _seen: Array[Dictionary] = []
 ## The game being played, or null while testing a course by yourself.
 var game_round: Round
 ## The choices made for the last round, to start from next time.
@@ -761,11 +767,50 @@ func launch_spin(speed: float) -> float:
 	return -Tuning.value("backspin") * speed * cos(deg_to_rad(BACKSPIN_LOFT)) * loft / BACKSPIN_LOFT
 
 
+## Somebody on another device sees everything a little late. Their shot counts as made when
+## they saw it: with the aim and the power that they had on their screen, and with everything
+## that runs on the course's clock where it was. Loose things stay where they are.
+func _as_they_saw() -> void:
+	if behind <= 0.0:
+		return
+	var then := Engine.get_physics_frames() - roundi(behind * Engine.physics_ticks_per_second)
+	for i in range(-1 if _decided else _seen.size() - 1, -1, -1):
+		if _seen[i].at <= then:
+			if _seen[i].slider > 0.0:
+				slider = _seen[i].slider
+				aim_yaw = _seen[i].yaw
+				loft = _seen[i].loft
+			break
+	for each: Ball in get_tree().get_nodes_in_group("balls"):
+		# What carries a ball can't jump back without it.
+		if not each.held and _ground_below(each.global_position, each.up, 1.0).get("collider") is AnimatableBody3D:
+			return
+	course.rewind(behind)
+
+
+## From a touch screen: so many degrees further to the right, and this much power. Less than
+## nothing means that the power stays as it is.
+func decide(right: float, power: float) -> void:
+	if state != State.AIMING or menu.active or editor.active or hud.panel_open():
+		return
+	_decided = true
+	if right != 0.0:
+		_aimed = true
+		aim_yaw = wrapf(aim_yaw - right * _flipped(), -180.0, 180.0)
+	if power >= 0.0:
+		slider = clampf(power, 0.0, 1.0)
+
+
+func _flipped() -> float:
+	return -1.0 if ball.up.y < 0.0 and not ball.planet else 1.0
+
+
 func hit_ball() -> void:
 	if slider <= 0.0:
 		hud.toast("Give it some power first. %s." % ("Left stick, to the right" if _using_pad else "Hold D"), 2.0)
 		hud.power_bar.nudge()
 		return
+	_as_they_saw()
 	_before = {
 		"at": ball.global_position, "up": ball.up, "north": ball.north, "yaw": aim_yaw,
 		"loft": loft, "slider": slider, "club": club, "shots": shots}
@@ -784,6 +829,8 @@ func hit_ball() -> void:
 	_time = 0.0
 	ball.launch(aim_direction() * speed, launch_spin(speed))
 	state = State.ROLLING
+	_seen.clear()
+	_decided = false
 	slider = 0.0
 	camera.orbit = 0.0
 	sounds.play("hit", 0.3 + 0.7 * speed / full, 0.9 + 0.4 * speed / full)
@@ -960,11 +1007,12 @@ func _out_of_time() -> void:
 
 func _run_panic(delta: float) -> void:
 	var before := ceili(panic)
-	panic = maxf(0.0, panic - delta)
+	# Whoever sees it late gets that much longer.
+	panic = maxf(-behind, panic - delta)
 	if ceili(panic) != before:
 		sounds.play("tick", 1.0, 1.0 + 0.15 * (PANIC_TIME - panic))
 		_rumble(0.3, 0.08)
-	if panic == 0.0:
+	if panic <= -behind:
 		_too_slow()
 
 
@@ -1152,6 +1200,12 @@ func _physics_process(delta: float) -> void:
 		if ball.settled and _time > 0.3:
 			_finish_shot()
 	elif state == State.AIMING:
+		# Only what this player has had on the screen, in one go.
+		if _seen and (_seen[-1].ball != ball or _seen[-1].at < Engine.get_physics_frames() - 1):
+			_seen.clear()
+		_seen.append({"ball": ball, "at": Engine.get_physics_frames(), "yaw": aim_yaw, "loft": loft, "slider": slider})
+		if _seen.size() > Engine.physics_ticks_per_second / 2:
+			_seen.pop_front()
 		# The course can carry the ball off while you are still thinking.
 		if ball.held or (not ball.settled and ball.rest_speed > 2.5):
 			_from = ball.global_position
@@ -1259,10 +1313,10 @@ func _process(delta: float) -> void:
 		_slide_power(Input.get_axis("power_down", "power_up"), delta)
 		var pace := 0.15 if fine else 1.0
 		# Ease in, so small nudges of the stick make small changes.
-		var flipped := -1.0 if ball.up.y < 0.0 and not ball.planet else 1.0
-		aim_yaw = wrapf(aim_yaw - signf(aim.x) * aim.x * aim.x * 95.0 * pace * flipped * delta, -180.0, 180.0)
+		aim_yaw = wrapf(aim_yaw - signf(aim.x) * aim.x * aim.x * 95.0 * pace * _flipped() * delta, -180.0, 180.0)
 		if absf(aim.x) > 0.3:
 			_aimed = true
+			_decided = false
 		if club == Club.WEDGE:
 			loft = clampf(loft - signf(aim.y) * aim.y * aim.y * 50.0 * pace * delta, MIN_LOFT, MAX_LOFT)
 		else:

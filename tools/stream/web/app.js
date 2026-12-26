@@ -189,7 +189,7 @@ $("form").onsubmit = event => {
 function connect() {
 	const made = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
 	socket = made;
-	made.onopen = () => say({ t: "hello", code: $("code").value, id: me, title: tidy()[0].name + "\u2019s", players: tidy() });
+	made.onopen = () => say({ t: "hello", code: $("code").value, small: touchy, id: me, title: tidy()[0].name + "\u2019s", players: tidy() });
 	made.onmessage = event => { if (socket === made) hear(JSON.parse(event.data)); };
 	made.onclose = () => {
 		if (leaving || socket !== made) return;
@@ -217,6 +217,10 @@ function hear(message) {
 		break;
 	case "offer": return answer(message);
 	case "ice":
+		{
+			const words = message.candidate.candidate.split(" ");
+			if (words[7] === "host" && /^(192\.168|10)\./.test(words[4])) near ||= words[4] + ":" + words[5];
+		}
 		if (peer && peer.remoteDescription) peer.addIceCandidate(message.candidate).catch(() => { });
 		else early.push(message.candidate);
 		break;
@@ -224,10 +228,12 @@ function hear(message) {
 		if (message.on) wait("The game is minimised over there. Ask the host to bring it back.");
 		else if (seen) wait("");
 		break;
-	case "ping": trip = performance.now() - message.at; break;
+	case "ping": tripped(message.at); break;
 	case "catalogue": learn(message.list); break;
 	case "turn": turn = message; showTurn(); break;
-	case "stage": stage = message.now; pressed(stage === "aim"); place(); break;
+	case "stage":
+		if (touchy && !message.decides) note("The host\u2019s game is older than this page, so touch can\u2019t aim or set the power. It needs its update.");
+		stage = message.now; pressed(stage === "aim"); place(); break;
 	case "you": note(message.names.length < message.asked ? `There was only room for ${message.names.join(", ")}.` : ""); break;
 	// Quiet lines get cut, so answer. The host does the same.
 	case "beat": say({ t: "beat" }); break;
@@ -255,9 +261,26 @@ function goRound() {
 	if (!joined || !pass || !Film.able()) return;
 	Film.start(pass, me, () => { seen = true; clearTimeout(patience); wait(""); });
 }
+// Newer browsers only let a page talk to something on the same WiFi after asking, and some ask
+// only when a page loads something from there. The host's computer has nothing to load, but
+// that comes after the question.
+let nudge = 0, asked = false, near = "";
+async function askForLan() {
+	try {
+		const now = await navigator.permissions.query({ name: "local-network" });
+		say({ t: "lan", state: now.state });
+		if (now.state === "denied") wait("If you\u2019re on the host\u2019s WiFi, this browser has to be allowed to use the local network. It\u2019s in the settings for this page.");
+		if (now.state !== "prompt" || asked || !near) return;
+		asked = true;
+		wait("If your browser asks about the local network, say yes. That\u2019s the host\u2019s computer.");
+		await fetch("http://" + near + "/", { mode: "no-cors", targetAddressSpace: "local" }).catch(() => { });
+		if (peer && peer.connectionState !== "connected") say({ t: "again" });
+	} catch { /* It doesn't ask, or doesn't say. */ }
+}
 async function answer(message) {
 	hangUp();
 	early = [];
+	quick = [];
 	const made = peer = new RTCPeerConnection({ iceServers: message.ice });
 	made.ontrack = event => {
 		// As soon as it is here, rather than smoothly a bit later.
@@ -266,7 +289,6 @@ async function answer(message) {
 		const box = event.track.kind === "video" ? $("picture") : $("sound");
 		box.srcObject = new MediaStream([event.track]);
 		box.play().catch(() => { });
-		if (box === $("picture")) { $("bar").srcObject = box.srcObject; $("bar").play().catch(() => { }); }
 	};
 	made.onicecandidate = event => { if (event.candidate) say({ t: "ice", candidate: event.candidate.toJSON() }); };
 	made.ondatachannel = event => {
@@ -274,10 +296,12 @@ async function answer(message) {
 		pads.onmessage = reply => {
 			const said = JSON.parse(reply.data);
 			if (said.t === "ping") {
-				trip = performance.now() - said.at;
+				tripped(said.at);
 			}
 		};
 	};
+	clearTimeout(nudge);
+	nudge = setTimeout(() => { if (peer === made && made.connectionState !== "connected") askForLan(); }, 5000);
 	clearTimeout(patience);
 	const again = words => { if (Film.on()) return; wait(words); say({ t: "again" }); };
 	if (!Film.on()) detour = setTimeout(goRound, 4000);
@@ -286,6 +310,7 @@ async function answer(message) {
 		if (peer !== made) return;
 		if (made.connectionState === "connected") { clearTimeout(patience); clearTimeout(detour); Film.stop(); wait(seen ? "" : "Waiting for the picture"); }
 		if (made.connectionState === "disconnected" && !Film.on()) { wait("The line\u2019s gone quiet"); detour = setTimeout(goRound, 2000); }
+		if (made.connectionState === "failed" || made.connectionState === "closed") clearTimeout(nudge);
 		if (made.connectionState === "failed") setTimeout(() => { if (peer === made) again(seen ? "Ringing the host again" : HARD); }, 1000);
 	};
 	await made.setRemoteDescription({ type: "offer", sdp: message.sdp });
@@ -296,10 +321,10 @@ async function answer(message) {
 const HARD = "This network is being difficult about the picture. Still trying. If it never comes, try another network, such as your phone\u2019s.";
 $("picture").onplaying = () => { seen = true; wait(""); place(); };
 
-// A phone is wider than the host's screen. While playing, the picture fills it: the top stays,
-// with the scores, and the bottom goes, with the power bar put back over it from a second copy.
-// Menus and results are shown whole.
-let full = keep.get("fill", true), bars = 0;
+// A phone is wider than the host's screen. The whole picture shows, with the controls in the
+// empty strips beside it. Or it fills the screen while playing, if they like: the top stays,
+// with the scores, and the bottom goes.
+let full = keep.get("filling", false), bars = 0;
 const mostTrim = 0.27;
 
 // The host's window has another shape than the film, so there are black bars in it. Finds them.
@@ -326,29 +351,60 @@ function put(box, left, top, wide, high) {
 }
 
 function place() {
-	const film = $("picture"), bar = $("bar"), W = innerWidth, H = innerHeight;
+	const film = $("picture"), W = innerWidth, H = innerHeight;
 	const shape = film.videoWidth * (1 - 2 * bars) / film.videoHeight;
 	const could = touchy && shape > 0 && W / H > shape * 1.02;
 	$("view").hidden = !could;
 	$("view").textContent = full ? "Show all" : "Fill";
 	const doing = could && full && stage && stage !== "wait";
 	film.classList.toggle("placed", !!doing);
-	bar.hidden = !(doing && stage === "aim");
+	const beside = shape > 0 ? (W - Math.min(W, H * shape)) / 2 : 0;
+	$("touch").style.setProperty("--strip", Math.max(84, Math.min(150, beside)) + "px");
 	if (!doing) { film.removeAttribute("style"); return; }
 	const high = Math.min(W / shape, H / (1 - mostTrim)), wide = high * shape;
 	const all = wide / (1 - 2 * bars);
 	put(film, (W - all) / 2, 0, all, high);
-	const small = H * shape / (1 - 2 * bars);
-	put(bar, (W - small) / 2, 0, small, H);
-	// Where hud.gd draws it, on a screen that counts as 1600 by at least 900.
-	const unit = shape < 16 / 9 ? H * shape / 1600 : H / 900;
-	bar.style.clipPath = `inset(${H - 120 * unit}px ${small / 2 - 540 * unit}px ${28 * unit}px ${small / 2 - 540 * unit}px round ${22 * unit}px)`;
 }
 addEventListener("resize", place);
 $("picture").addEventListener("resize", place);
-$("view").onclick = () => { full = !full; keep.set("fill", full); place(); };
+$("view").onclick = () => { full = !full; keep.set("filling", full); place(); };
+
+// How much longer pictures take to get here than they need to. A line that gets more than it
+// can take doesn't always lose something: often it just gets later and later. The host's clock
+// isn't ours, so this counts from the quickest picture lately.
+let quick = [], queued = Infinity, toldLate = 0;
+function watchFrames(now, about) {
+	$("picture").requestVideoFrameCallback(watchFrames);
+	if (about.rtpTimestamp === undefined) return;
+	const took = (about.receiveTime ?? now) - about.rtpTimestamp / 90;
+	// The numbers start again after four billion, or with a new call.
+	if (quick.length && Math.abs(took - quick[0].took) > 60000) quick = [];
+	// The quickest of every second, for half a minute.
+	const second = Math.floor(now / 1000);
+	if (!quick.length || quick.at(-1).second !== second) quick.push({ second, took });
+	else quick.at(-1).took = Math.min(quick.at(-1).took, took);
+	if (quick.length > 30) quick.shift();
+	// One picture may wait for a lost piece. When even the quickest one is late, there is a queue.
+	queued = Math.min(queued, took - Math.min(...quick.map(each => each.took)));
+	if (now - toldLate > 250 && pads && pads.readyState === "open") {
+		toldLate = now;
+		pads.send(JSON.stringify({ t: "late", q: Math.round(queued), trip: Math.round(trip) }));
+		queued = Infinity;
+	}
+}
+if ("requestVideoFrameCallback" in HTMLVideoElement.prototype) $("picture").requestVideoFrameCallback(watchFrames);
 
 // How it is going over here, for the host's log.
+// How long a picture lies here before it is shown, and how long a message takes there and back.
+let lies = 60;
+const trips = [];
+function tripped(at) {
+	trip = performance.now() - at;
+	trips.push(trip);
+	if (trips.length > 5) trips.shift();
+}
+// One slow message says nothing, so the middle one of the last few.
+const behind = () => trips.length ? Math.round([...trips].sort((a, b) => a - b)[trips.length >> 1] + lies) : null;
 let was = null;
 setInterval(async () => {
 	if (!peer || peer.connectionState !== "connected") return;
@@ -356,6 +412,8 @@ setInterval(async () => {
 	(await peer.getStats()).forEach(each => { if (each.type === "inbound-rtp" && each.kind === "video") now = each; });
 	if (now && was && now.framesDecoded > was.framesDecoded) {
 		const per = key => (now[key] - was[key]) * 1000 / (now.framesDecoded - was.framesDecoded) || 0;
+		// And half a frame or so for the screen itself.
+		lies = Math.min(500, per("jitterBufferDelay") + per("totalDecodeTime") + 12);
 		say({ t: "report", fps: (now.framesDecoded - was.framesDecoded) / 5, width: now.frameWidth || 0, late: per("jitterBufferDelay"), decode: per("totalDecodeTime"),
 			lost: now.packetsLost - was.packetsLost, freezes: (now.freezeCount - was.freezeCount) || 0, trip });
 	}
@@ -377,6 +435,7 @@ function pressed(yes) {
 	isReady = yes;
 	$("hit").textContent = yes ? "Hit" : "Ready";
 	$("hit").className = yes ? "" : "ready";
+	if (yes) Pads.fresh();
 	showHelp();
 }
 const mine = () => turn.device === me;
@@ -397,7 +456,7 @@ function showHelp() {
 	$("touch").hidden = !(mine() && touchy && kind !== "pad") || stage === "wait" || stage === "roll";
 	// Twice is enough.
 	$("help").textContent = !mine() || goes > 2 ? "" : touchy && kind !== "pad"
-		? (isReady ? "Slide Power and Aim, then tap Hit. Swipe the picture to look about." : "")
+		? (isReady ? "Drag the picture to aim. Slide Power up, then tap Hit. Two fingers look about." : "")
 		: kind === "pad"
 		? "Left stick  power     Right stick  aim     A  hit     LB  slow, careful aim"
 		: "A / D  power     Arrows  aim     Space  hit     Shift  slow, careful aim";
@@ -417,7 +476,7 @@ function tick(now) {
 	if (words !== last || (busy && now - sent > 200)) {
 		last = words;
 		sent = now;
-		const message = JSON.stringify({ t: "pad", ...state });
+		const message = JSON.stringify({ t: "pad", l: behind(), ...state });
 		if (pads && pads.readyState === "open") pads.send(message);
 		else if (socket && socket.readyState === 1) socket.send(message);
 	}
@@ -430,8 +489,20 @@ function tick(now) {
 	}
 }
 
-Pads.slide($("power"), 0);
-Pads.slide($("aim"), 2);
+Pads.slide($("power"));
+let dialled = 0;
+Pads.onchange(() => {
+	const now = Pads.aim();
+	[...$("levels").children].forEach((each, i) => each.style.setProperty("--full", Math.max(0, Math.min(1, now.power * 4 - i))));
+	$("hit").classList.toggle("empty", isReady && !now.power);
+	if (now.turned !== dialled) {
+		dialled = now.turned;
+		$("dial").style.backgroundPositionX = `calc(50% - ${now.turned * 6}px)`;
+		$("dial").classList.add("on");
+		clearTimeout($("dial").rest);
+		$("dial").rest = setTimeout(() => $("dial").classList.remove("on"), 900);
+	}
+});
 Pads.button($("hit"));
 $("hit").addEventListener("pointerup", () => { if (!stage) pressed(true); });
 Pads.look($("picture"));

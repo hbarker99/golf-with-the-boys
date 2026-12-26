@@ -69,9 +69,9 @@ func _physics_process(delta: float) -> void:
 			_full[i].global_position = _body.global_position + Vector3.UP * _high * 0.5
 	_lamp.material_override = Build.material(Color("5bff8a") if _full.is_empty() else Color("ff5a3c"), 1.2)
 	var lap := floori(gone / _length)
-	if lap != _lap and not _full.is_empty():
+	if lap > _lap and not _full.is_empty():
 		_empty()
-	_lap = lap
+	_lap = maxi(_lap, lap)
 	for node in get_tree().get_nodes_in_group("balls"):
 		var ball := node as Ball
 		if ball.held or ball.global_position.y - global_position.y > _high:

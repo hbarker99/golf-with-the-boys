@@ -18,6 +18,10 @@ const PAD := 90
 ## The page repeats what is held five times a second. After this long without a word,
 ## the line has gone and everything is let go.
 const SILENCE := 1.0
+## From the game drawing a picture to that picture leaving, in seconds. The device adds the rest.
+const FILMING := 0.05
+## However bad somebody's line is, a shot goes back no further than this.
+const MOST_BEHIND := 0.35
 ## No letters or numbers that look like each other.
 const LETTERS := "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 const PROBLEMS := {
@@ -59,6 +63,10 @@ var _quiet := 0.0
 var _stale := 0
 ## What each device has down, also while it is somebody else's go.
 var _down := {}
+## How late every device gets to see things and to say so, in seconds.
+var _late := {}
+## How far every touch screen has turned the aim in all, and its power. Only what changes counts.
+var _wanted := {}
 
 
 func _ready() -> void:
@@ -141,6 +149,9 @@ func stop() -> void:
 	_told.clear()
 	_stage = ""
 	_down.clear()
+	_late.clear()
+	_wanted.clear()
+	game.behind = 0.0
 	_listen(false)
 	guests.closed()
 
@@ -164,6 +175,7 @@ func _process(delta: float) -> void:
 		return
 	_send_sound()
 	_tell_stage()
+	game.behind = minf(MOST_BEHIND, _late[game.turn_device()] + FILMING) if _late.has(game.turn_device()) else 0.0
 	if not (_held.is_empty() and _pushed.is_empty()):
 		_quiet += delta
 		if _quiet > SILENCE:
@@ -251,6 +263,8 @@ func _hear(said: Dictionary) -> void:
 		"leave":
 			guests.leave(device)
 			_down.erase(device)
+			_late.erase(device)
+			_wanted.erase(device)
 			if device == game.turn_device():
 				_let_go()
 		"pad":
@@ -281,7 +295,7 @@ func _tell_stage() -> void:
 				now = "roll"
 	if now != _stage:
 		_stage = now
-		_say({"t": "stage", "now": now})
+		_say({"t": "stage", "now": now, "decides": true})
 
 
 func _tell_stock() -> void:
@@ -297,9 +311,18 @@ func _press(device: String, pad: Dictionary) -> void:
 	var given: Variant = pad.get("b")
 	var bits := int(given) if given is float else 0
 	_down[device] = bits
+	var late: Variant = pad.get("l")
+	if not device.is_empty() and late is float and is_finite(late):
+		_late[device] = clampf(late / 1000.0, 0.0, 1.0)
+	var before: Vector2 = _wanted.get(device, Vector2.ZERO)
+	var now := Vector2(_number(pad.get("y"), before.x), _number(pad.get("p"), before.y))
+	_wanted[device] = now
 	if device.is_empty() or device != game.turn_device():
 		return
 	_quiet = 0.0
+	if now != before:
+		# Before the buttons, so that a hit has them.
+		game.decide(now.x - before.x, now.y if now.y != before.y else -1.0)
 	# Whatever was down when their go began has to come up first.
 	_stale &= bits
 	bits &= ~_stale
@@ -313,6 +336,10 @@ func _press(device: String, pad: Dictionary) -> void:
 			var value: float = clampf(sticks[i], -1.0, 1.0) if sticks[i] is float and is_finite(sticks[i]) else 0.0
 			if value != _pushed.get(AXES[i], 0.0):
 				_push(AXES[i], value)
+
+
+func _number(given: Variant, or_else: float) -> float:
+	return clampf(given, -1e6, 1e6) if given is float and is_finite(given) else or_else
 
 
 func _button(button: JoyButton, down: bool) -> void:

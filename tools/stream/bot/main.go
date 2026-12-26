@@ -145,7 +145,7 @@ func play(url, code, id string, count int, end time.Time, lazy bool) {
 		log.Print("the line never opened")
 	}
 	pad := func(bits int, power, aim float64) {
-		body, _ := json.Marshal(map[string]any{"t": "pad", "b": bits, "a": []float64{power, 0, aim, 0, 0, 0}})
+		body, _ := json.Marshal(map[string]any{"t": "pad", "l": 90, "b": bits, "a": []float64{power, 0, aim, 0, 0, 0}})
 		if pads != nil {
 			_ = pads.SendText(string(body))
 		}

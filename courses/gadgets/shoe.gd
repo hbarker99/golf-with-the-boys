@@ -25,10 +25,12 @@ var _aim := Vector3.ZERO
 var _foot := AnimatableBody3D.new()
 var _under: Area3D
 var _was := 0.0
+var _squashed := -1.0
 
 
 func setup(piece: Piece) -> void:
 	_course = piece.course
+	_course.rewound.connect(func() -> void: _was = 0.0)
 	_size = piece.size(_size)
 	_does = str(piece.data.get("does", "still"))
 	_period = piece.number("period", _period)
@@ -73,7 +75,9 @@ func _tap() -> void:
 	elif now < LIFTED + TAPS:
 		high = 0.42 * absf(cos((now - LIFTED) / TAPS * PI * 1.5)) if now > LIFTED + 0.02 else 1.0 - (now - LIFTED) / 0.02 * 0.6
 	_foot.rotation.x = UP * high
-	if high < 0.4 and _was >= 0.4:
+	# Not twice for the same tap, when the clock has gone back a moment.
+	if high < 0.4 and _was >= 0.4 and _course.clock > _squashed + 0.1:
+		_squashed = _course.clock
 		_squash()
 	_was = high
 

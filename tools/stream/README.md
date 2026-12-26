@@ -16,7 +16,7 @@ Next to the game, in `stream/`:
 How it goes together:
 
 - The web page (`web/`) and the first hello go through the tunnel. The picture goes straight
-  from house to house (WebRTC). Each device costs 1 to 9 Mbps of upload, and nothing else.
+  from house to house (WebRTC). Each device costs up to 9 Mbps of upload, and nothing else.
 - Phone networks often block the straight way, so while hosting the helper asks the router to let
   one UDP port through (`door.go`, UPnP; `-router=false` turns it off). It is closed when hosting
   stops. The router is only ever asked for 3 minutes at a time, renewed every minute, so after a
@@ -26,13 +26,24 @@ How it goes together:
   `web/film.js`). Leave it off with a Cloudflare quick tunnel: their rules don't allow video there.
 - The link is only shown once Cloudflare's name servers know it and the page loads through it
   (`reach.go`), since a phone that asks too early remembers that it doesn't exist.
-- The picture is made at up to four sizes, 960x540 to 1920x1080 (`ladder.go`). Every device starts
-  at 1280x720, goes up while nothing gets lost and down when it does. Sizes nobody watches aren't
-  made. A device changes size where the new picture stands on its own, so there is no gap.
+- The picture is made at up to six sizes, 640x360 to 1920x1080 (`ladder.go`). Every device starts
+  at 960x540, goes up while all is well and down as soon as pictures pile up on the way or get
+  lost. Phones stop at 1600x900. Sizes nobody watches aren't made. A device changes size where
+  the new picture stands on its own. On the way down it gets nothing until then, so that the line
+  clears.
+- Packets go out spread over time, and a lost one at most twice more, however often the browser
+  asks. Answering everything choked slow lines for half a minute.
+- `relay.txt` next to the helper, with the ID and the secret of a Cloudflare TURN key on a line
+  each, gives devices that can't get here a way through (`relay.go`). Players only get logins that
+  end after 6 hours. `-try-relay` says whether the key works. To change the key, change the file.
 - If filming the window doesn't work, the game sends small pictures of itself, 30 a second. That
   costs it some speed.
-- On a phone the picture fills the screen (`place()` in `web/app.js`): the bottom goes, and the
-  power bar is put back from a second copy. It knows where `scripts/hud.gd` draws the bar.
+- On a phone the whole picture shows, with the controls beside it, or it fills the screen
+  (`place()` in `web/app.js`). The phone decides the aim and the power and sends those
+  (`Sandbox.decide`), so nothing springs back. Controllers and keys send what they do.
+- Devices say how late they see things. A shot counts as made when they saw it, up to 0.35 s
+  earlier (`Course.rewind`).
+- `-near -bad "2200,60,3000,0.3"` pretends a bad line, to try all this: see `bad.go`.
 - Only the buttons in `BUTTONS` and `AXES` in broadcast.gd ever reach the game, and only from
   the device whose go it is. They never touch the computer's own mouse, keyboard or controllers.
 - What went wrong is in `user://stream.txt`.
