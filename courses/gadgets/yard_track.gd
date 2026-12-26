@@ -16,18 +16,18 @@ void fragment() {
 	float blur = length(fwidth(p));
 	float clear = 1.0 - smoothstep(0.03, 0.14, blur);
 	float lumps = smoothly(p * 1.7) * 0.5 + smoothly(p * 5.3) * 0.3 + mix(0.5, smoothly(p * 19.0), clear) * 0.2;
-	vec3 earth = mix(vec3(dot(COLOR.rgb, vec3(0.33))), COLOR.rgb, 0.62) * (0.55 + 0.9 * lumps);
+	vec3 earth = mix(vec3(dot(COLOR.rgb, vec3(0.33))), COLOR.rgb, 0.62) * (0.95 + 0.6 * lumps);
 	// Hoof prints: a horseshoe in about every other square.
 	vec2 cell = p / vec2(0.75, 0.95);
 	float own = some(cell);
 	vec2 at = (fract(cell) - 0.5 - 0.22 * (vec2(some(cell + 5.0), some(cell + 9.0)) - 0.5)) * vec2(0.75, 0.95);
 	float ring = abs(length(at * vec2(1.0, 0.85)) - 0.13);
 	float shoe = (1.0 - smoothstep(0.025, 0.06, ring)) * step(-0.07, at.y * (own > 0.5 ? 1.0 : -1.0)) * step(0.4, some(cell + 21.0)) * clear;
-	earth *= 1.0 - 0.5 * shoe;
+	earth *= 1.0 - 0.35 * shoe;
 	// Straw and trodden-in grass.
 	float bits = smoothstep(0.80, 0.9, smoothly(vec2(p.x * 38.0 + p.y * 17.0, p.y * 9.0 - p.x * 5.0))) * clear;
 	earth = mix(earth, vec3(0.42, 0.32, 0.14), bits * 0.25);
-	earth = mix(earth, vec3(0.13, 0.17, 0.05), smoothstep(0.62, 0.8, smoothly(p * 0.45 + 7.0)) * 0.4);
+	earth = mix(earth, vec3(0.21, 0.25, 0.08), smoothstep(0.62, 0.8, smoothly(p * 0.45 + 7.0)) * 0.4);
 	ALBEDO = earth;
 	vec2 tip = vec2(smoothly(p * 4.0) - smoothly(p * 4.0 + vec2(0.4, 0.0)), smoothly(p * 4.0) - smoothly(p * 4.0 + vec2(0.0, 0.4))) * 0.8;
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * MODEL_MATRIX * vec4(tip.x, 0.0, tip.y, 0.0)).xyz * mix(0.3, 1.0, clear));

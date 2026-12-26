@@ -23,11 +23,11 @@ void fragment() {
 	float patches = smoothly(p * 0.7 + 9.0) * 0.6 + smoothly(p * 1.9) * 0.4;
 	float stripe = p.x * 0.27;
 	float mown = smoothstep(0.44, 0.56, abs(fract(stripe) - 0.5) * 2.0);
-	vec3 grass = mix(vec3(0.125, 0.170, 0.050), vec3(0.175, 0.225, 0.075), mown * 0.75);
-	grass *= 0.72 + 0.56 * patches;
+	vec3 grass = mix(vec3(0.165, 0.225, 0.062), vec3(0.215, 0.285, 0.088), mown * 0.75);
+	grass *= 0.84 + 0.32 * patches;
 	// Dry in places, as it is by the end of summer.
-	grass = mix(grass, vec3(0.215, 0.20, 0.085), smoothstep(0.52, 0.78, broad) * 0.55);
-	grass *= mix(1.0, 0.55 + 0.9 * smoothly(p * vec2(23.0, 15.0)), clear * 0.8);
+	grass = mix(grass, vec3(0.31, 0.29, 0.13), smoothstep(0.52, 0.78, broad) * 0.55);
+	grass *= mix(1.0, 0.78 + 0.44 * smoothly(p * vec2(23.0, 15.0)), clear * 0.8);
 	// Daisies.
 	vec2 cell = floor(p * 3.0);
 	float pick = fract(sin(dot(cell, vec2(12.99, 78.23))) * 43758.5);
@@ -45,12 +45,12 @@ void fragment() {
 	}
 	float ragged = far + 0.5 * (patches - 0.5);
 	float stones = smoothly(p * 26.0);
-	vec3 gravel = mix(vec3(0.30, 0.26, 0.20), vec3(0.42, 0.375, 0.30), broad) * (0.82 + 0.3 * patches);
-	gravel *= mix(1.0, 0.72 + 0.56 * stones, clear);
+	vec3 gravel = mix(vec3(0.36, 0.32, 0.26), vec3(0.45, 0.405, 0.335), broad) * (0.82 + 0.3 * patches);
+	gravel *= mix(1.0, 0.92 + 0.16 * stones, clear);
 	// Two paler lines where the wheels go.
 	gravel *= 1.0 + 0.1 * smoothstep(0.7, 0.2, abs(-far - 2.4));
 	float path = smoothstep(0.10, -0.06, ragged);
-	grass = mix(grass, vec3(0.19, 0.155, 0.095), smoothstep(1.3, 0.0, ragged) * 0.6 * patches);
+	grass = mix(grass, vec3(0.27, 0.225, 0.13), smoothstep(1.3, 0.0, ragged) * 0.6 * patches);
 	ALBEDO = mix(grass, gravel, path);
 	vec2 tip = vec2(smoothly(p * 9.0) - smoothly(p * 9.0 + vec2(1.5, 0.0)), smoothly(p * 9.0) - smoothly(p * 9.0 + vec2(0.0, 1.5)));
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * MODEL_MATRIX * vec4(tip.x, 0.0, tip.y, 0.0)).xyz * 0.55 * clear);
