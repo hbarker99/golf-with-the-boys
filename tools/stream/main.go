@@ -241,7 +241,7 @@ func openTunnel(bin, local string, found func(string), problem func(string)) *ex
 			ready = ready || strings.Contains(line, "Registered tunnel connection")
 			if address != "" && ready {
 				log.Printf("open at %s", address)
-				found(address)
+				go showWhenThere(address, found)
 				ready = false
 				address = "-"
 			}

@@ -24,6 +24,8 @@ How it goes together:
   is turned down, and the next start closes anything of ours still open.
 - `-round` sends the picture through the tunnel when the straight way fails (`film.go`,
   `web/film.js`). Leave it off with a Cloudflare quick tunnel: their rules don't allow video there.
+- The link is only shown once Cloudflare's name servers know it and the page loads through it
+  (`reach.go`), since a phone that asks too early remembers that it doesn't exist.
 - The picture is encoded once for everybody, at 1920x1080 and 60 a second. If filming the window
   doesn't work, the game sends small pictures of itself, 30 a second. That costs it some speed.
 - Only the buttons in `BUTTONS` and `AXES` in broadcast.gd ever reach the game, and only from
