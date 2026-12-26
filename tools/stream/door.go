@@ -18,7 +18,10 @@ import (
 // matters: the phone calls and the laptop answers. Consoles ask routers for the same thing.
 
 const (
-	lease   = 2 * time.Hour // in case nobody closes the door
+	// Short, and asked for again all the time. If this program crashes or the laptop goes to
+	// sleep, nobody asks and the router closes the door by itself.
+	lease   = 3 * time.Minute
+	renew   = time.Minute
 	doorway = "Golf with the boys"
 )
 
@@ -27,6 +30,11 @@ type router interface {
 	DeletePortMapping(host string, outside uint16, protocol string) error
 	GetExternalIPAddress() (string, error)
 	LocalAddr() net.IP
+}
+
+func ask(r router, port uint16) error {
+	// Never without an end: a router that only does "for good" says no here.
+	return r.AddPortMapping("", port, "UDP", port, r.LocalAddr().String(), true, doorway, uint32(lease.Seconds()))
 }
 
 type door struct {
@@ -101,7 +109,7 @@ func openDoor(at *url.URL) (*door, error) {
 			err = fmt.Errorf("the provider shares one address between homes, so an open port doesn't help")
 			continue
 		}
-		if err = each.AddPortMapping("", port, "UDP", port, each.LocalAddr().String(), true, doorway, uint32(lease.Seconds())); err != nil {
+		if err = ask(each, port); err != nil {
 			continue
 		}
 		made := &door{router: each, port: port, address: address, done: make(chan struct{})}
@@ -109,19 +117,19 @@ func openDoor(at *url.URL) (*door, error) {
 			made.shut()
 			return nil, err
 		}
-		go made.hold()
+		go made.hold(renew)
 		return made, nil
 	}
 	return nil, err
 }
 
-func (d *door) hold() {
-	again := time.NewTicker(lease / 2)
+func (d *door) hold(every time.Duration) {
+	again := time.NewTicker(every)
 	defer again.Stop()
 	for {
 		select {
 		case <-again.C:
-			if err := d.router.AddPortMapping("", d.port, "UDP", d.port, d.router.LocalAddr().String(), true, doorway, uint32(lease.Seconds())); err != nil {
+			if err := ask(d.router, d.port); err != nil {
 				log.Printf("router: %v", err)
 			}
 		case <-d.done:

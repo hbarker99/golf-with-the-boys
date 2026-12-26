@@ -175,11 +175,11 @@ func main() {
 	}()
 
 	stop := func() {
-		eyes.stop()
-		ears.stop()
 		if way != nil {
 			way.shut()
 		}
+		eyes.stop()
+		ears.stop()
 		if open != nil && open.Process != nil {
 			_ = open.Process.Kill()
 		}
