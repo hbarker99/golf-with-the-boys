@@ -123,6 +123,8 @@ var _way_in := Vector3.ZERO
 var _bell := Vector3.ZERO
 var _glass: Array[MeshInstance3D] = []
 var _next: Course
+## Goes with them inside the tower, where nothing else lights the balls.
+var _glow: OmniLight3D
 
 var _basket: Node3D
 var _rope: MeshInstance3D
@@ -880,6 +882,15 @@ func _swap() -> void:
 		game.course = _course
 
 
+func _light_up() -> void:
+	_glow = OmniLight3D.new()
+	_glow.light_color = Color("ffd09a")
+	_glow.light_energy = 1.6
+	_glow.omni_range = 9.0
+	_glow.visible = false
+	add_child(_glow)
+
+
 # --- The trebuchet -------------------------------------------------------
 
 ## When the arm goes, when it lets them loose, and when they're at the window.
@@ -920,6 +931,7 @@ func _begin_catapult() -> void:
 			guard.words.visible = false
 			if guard.has("beam"):
 				guard.beam.visible = false
+	_light_up()
 	for i in 16:
 		var pane := Build.mesh(self, Build.box_mesh(Vector3(0.5 + 0.06 * (i % 5), 0.7 - 0.07 * (i % 4), 0.04)), Vector3.ZERO, Build.material(Color("9db7e6"), 0.8))
 		pane.visible = false
@@ -1028,6 +1040,8 @@ func _into_the_tower(now: float) -> void:
 		var part := clampf((late - TO_BELL) / 0.8, 0.0, 1.0)
 		var again := clampf((late - TO_BELL - 0.8) / 0.4, 0.0, 1.0)
 		ball.global_position = struck.lerp(home, part) + Vector3.UP * (2.6 * 4.0 * part * (1.0 - part) + 0.5 * 4.0 * again * (1.0 - again))
+	_glow.visible = true
+	_glow.global_position = _balls[0].global_position + Vector3(-0.8, 2.4, 0)
 	for i in _glass.size():
 		var pane := _glass[i]
 		pane.visible = now < 1.5
@@ -1090,6 +1104,7 @@ func _begin_basket() -> void:
 	black.albedo_color = Color("060504")
 	_trap = Build.mesh(self, Build.box_mesh(Vector3(4.2, 0.04, 3.6)), _cup + Vector3.UP * 0.03, black)
 	_trap.visible = false
+	_light_up()
 	_over = DOWN_THERE + 2.0
 	_cues = [[SWING_OUT - 0.2, _sound.bind("lincoln-bolt.ogg", -4.0)], [THROUGH, _swap]]
 
@@ -1127,6 +1142,8 @@ func _through_the_floor() -> void:
 	var at := beside.lerp(_cup, out) + Vector3.UP * (11.0 * (1.0 - come) + 1.0 * sin(out * PI) + 0.35 * out - 5.5 * sink)
 	_basket.visible = _time > 0.5
 	_hang(at, _cup.y + 40.0, 0.03 * come)
+	_glow.visible = true
+	_glow.global_position = _cup + Vector3(1.4 * (1.0 - out), 3.2, 3.2)
 	_trap.visible = _time > SWING_OUT
 	_trap.scale = Vector3(1, 1, smoothstep(SWING_OUT, SWING_OUT + 0.35, _time) + 0.01)
 	for i in _balls.size():
@@ -1141,6 +1158,7 @@ func _through_the_floor() -> void:
 
 func _down_the_nave(now: float) -> void:
 	_trap.visible = false
+	_glow.visible = false
 	var long := _route.get_baked_length()
 	var part := clampf(now / (DOWN_THERE - THROUGH), 0.0, 1.0)
 	var at := _route.sample_baked(long * lerpf(part, smoothstep(0.0, 1.0, part), 0.8), true)
