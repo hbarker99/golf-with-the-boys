@@ -4,3 +4,4 @@ build/
 notes/
 __pycache__/
 courses/models/private-*
+courses/sounds/private-*

@@ -68,9 +68,44 @@ func _ready() -> void:
 	bare.cup(1)
 	bare.roll(10.0, 0.1)
 	_check("without the files it falls back on the old sounds", _last_clip(bare) == bare._clips["holed"] and not bare.crowd("crowd-wild"))
+	await _music()
 	print("FAILED: %d" % failed if failed else "ALL PASSED")
 	get_tree().quit(1 if failed else 0)
 
 
 func _last_clip(sounds: Sounds) -> AudioStream:
 	return sounds._players[(sounds._next - 1 + sounds._players.size()) % sounds._players.size()].stream
+
+
+## The real songs aren't in the repo, so two other sounds stand in for them.
+func _music() -> void:
+	var line := {"id": "music", "type": "script", "songs": ["lincoln-bells.ogg", "private-nothing-here.ogg", "lincoln-moon.ogg"]}
+	var starts := []
+	for i in 3:
+		var music := _gadget(line)
+		starts.append(music._player.stream)
+		_check("music plays, go %d" % (i + 1), music._player.playing and music._songs.size() == 2)
+		music.free()
+	_check("each go starts with the other song", starts[0] != starts[1] and starts[0] == starts[2])
+	await _ticks(2)
+	_check("music fades out by itself", get_tree().get_nodes_in_group("music_fading").size() > 0)
+	await _ticks(300)
+	_check("and is gone after that", get_tree().get_nodes_in_group("music_fading").is_empty())
+	var follows := _gadget(line)
+	var first: AudioStream = follows._player.stream
+	follows._player.finished.emit()
+	await _ticks(300)
+	_check("the other song follows when one ends", follows._player.stream != first and follows._player.playing)
+	follows.free()
+	var silent := _gadget({"id": "music", "type": "script", "songs": ["private-nothing-here.ogg"]})
+	_check("without its songs a hole is just quiet", not silent._player.playing)
+	silent.free()
+
+
+func _gadget(line: Dictionary) -> Node:
+	var made: Node = load(game.course.gadget_folder.path_join("music.gd")).new()
+	var piece := Piece.make(line, game.course)
+	made.setup(piece)
+	piece.free()
+	add_child(made)
+	return made
