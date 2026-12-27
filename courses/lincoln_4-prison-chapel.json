@@ -249,6 +249,31 @@
 ]
 },
 {
+"id": "ride-down",
+"locked": true,
+"type": "script",
+"file": "lincoln_ride.gd",
+"at": [
+0,
+0,
+0
+],
+"kind": "hoover",
+"ahead": true,
+"to": "lincoln_5b-castle-dungeon-moonlight",
+"cup": [
+-3.2,
+0,
+-1.5
+],
+"tee": [
+5.01,
+11.98,
+31.61,
+-25
+]
+},
+{
 "id": "ride",
 "locked": true,
 "type": "script",

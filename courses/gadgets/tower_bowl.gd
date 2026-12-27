@@ -33,6 +33,7 @@ const SKY := Color("dfeaf4")
 
 var _solid := PackedVector3Array()
 var _tool: SurfaceTool
+var _id := ""
 var _body: StaticBody3D
 
 
@@ -53,9 +54,7 @@ static func place(out: float, angle: float, up := 0.0) -> Vector3:
 
 
 func setup(piece: Piece) -> void:
-	var middle := piece.global_transform
-	Surfaces.add_zone(piece.id, "stone", middle.translated_local(Vector3(0, 12, 0)), Vector3(BACK * 2.0 + 4.0, 28, BACK * 2.0 + 4.0))
-	Surfaces.add_zone(piece.id + " below", "grass", middle.translated_local(Vector3(0, FLOOR + 6.0, 0)), Vector3(ROOM * 2.0, 14, ROOM * 2.0))
+	_id = piece.id
 	_body = StaticBody3D.new()
 	add_child(_body)
 	_tool = SurfaceTool.new()
@@ -75,6 +74,19 @@ func setup(piece: Piece) -> void:
 	_dungeon(piece.data.get("green", [6, -17, 11, 11]))
 	# Nothing leaves by the roof, which isn't drawn.
 	Build.collision(_body, Build.box_shape(Vector3(100, 6, 100)), Vector3(0, HIGH + 3.0, 0))
+
+
+func _ready() -> void:
+	_floors.call_deferred()
+
+
+## Not in setup, because the ride can have this hole put together before it's in the game, and
+## not straight away either, because a course forgets all its floors when it gets there.
+func _floors() -> void:
+	if not is_inside_tree():
+		return
+	Surfaces.add_zone(_id, "stone", global_transform.translated_local(Vector3(0, 12, 0)), Vector3(BACK * 2.0 + 4.0, 28, BACK * 2.0 + 4.0))
+	Surfaces.add_zone(_id + " below", "grass", global_transform.translated_local(Vector3(0, FLOOR + 6.0, 0)), Vector3(ROOM * 2.0, 14, ROOM * 2.0))
 
 
 func _face(color: Color, a: Vector3, b: Vector3, c: Vector3, d: Vector3, smooth := false) -> void:
