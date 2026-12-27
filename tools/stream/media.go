@@ -72,10 +72,15 @@ func (p *picture) args(z size, port int) []string {
 		args = append(args, "-hw_encoding", "1", "-scenario", "display_remoting", "-rate_control", "cbr")
 	}
 	rate := fmt.Sprintf("%dk", z.kbit)
+	apart := 2
+	if z.kbit == sizes[first].kbit {
+		// Everybody starts with this one, and sees nothing until the next of these.
+		apart = 1
+	}
 	// Without localaddr ffmpeg listens on the whole network, and Windows asks about that.
 	return append(args, "-bf", "0", "-b:v", rate, "-maxrate", rate, "-bufsize", fmt.Sprintf("%dk", z.kbit/8),
 		// Somebody who joins, or whose picture broke, waits for one of these.
-		"-g", fmt.Sprint(z.fps*2),
+		"-g", fmt.Sprint(z.fps*apart),
 		"-bsf:v", "dump_extra=freq=keyframe",
 		"-f", "rtp", fmt.Sprintf("rtp://127.0.0.1:%d?pkt_size=1200&localaddr=127.0.0.1", port))
 }

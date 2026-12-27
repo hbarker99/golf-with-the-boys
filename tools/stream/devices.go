@@ -55,6 +55,8 @@ type device struct {
 	patience [6]time.Duration
 	// Looking at something else on their phone, so no pictures get shown.
 	away bool
+	// What it last said about its sound, for the log.
+	hears string
 }
 
 type house struct {
@@ -339,6 +341,24 @@ func (h *house) listen(d *device) {
 					d.slow = true
 					h.lock.Unlock()
 				}
+			}
+		case "heard":
+			var said struct {
+				Playing, Muted bool
+				Came, Patched  float64
+			}
+			if json.Unmarshal(body, &said) == nil {
+				how := "on"
+				if said.Muted {
+					how = "turned off there"
+				} else if !said.Playing {
+					how = "NOT PLAYING, the browser wants a tap first"
+				}
+				// Only what is new or wrong, or it would fill the log.
+				if how != d.hears || said.Came == 0 || said.Patched > 5 {
+					log.Printf("%s: sound %s, %.0f packets, %.1f%% patched up", d.id, how, said.Came, said.Patched)
+				}
+				d.hears = how
 			}
 		case "away":
 			var said struct{ On bool }

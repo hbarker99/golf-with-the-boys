@@ -179,7 +179,9 @@ $("form").onsubmit = event => {
 	$("go").textContent = "Joining\u2026";
 	leaving = false;
 	tries = 0;
-	// Browsers only play sound after a press like this one.
+	// Browsers only play sound after a press like this one, and an iPhone only from something
+	// that has really played by then. So this plays silence until the game's sound is here.
+	if (!$("sound").srcObject) { $("sound").src = "quiet.wav"; $("sound").loop = true; }
 	$("sound").play().catch(() => { });
 	Film.wake();
 	if (touchy) fillScreen();
@@ -285,12 +287,15 @@ async function answer(message) {
 	quick = [];
 	const made = peer = new RTCPeerConnection({ iceServers: message.ice });
 	made.ontrack = event => {
-		// As soon as it is here, rather than smoothly a bit later.
-		if ("jitterBufferTarget" in event.receiver) event.receiver.jitterBufferTarget = 0;
-		if ("playoutDelayHint" in event.receiver) event.receiver.playoutDelayHint = 0;
+		const heard = event.track.kind === "audio";
+		// The picture as soon as it is here, rather than smoothly a bit later. Sound that is
+		// played too soon crackles, so the browser picks the time for that itself.
+		if (heard) { /* Its own choice. */ }
+		else if ("jitterBufferTarget" in event.receiver) event.receiver.jitterBufferTarget = 0;
+		if (!heard && "playoutDelayHint" in event.receiver) event.receiver.playoutDelayHint = 0;
 		const box = event.track.kind === "video" ? $("picture") : $("sound");
 		box.srcObject = new MediaStream([event.track]);
-		box.play().catch(() => { });
+		box.play().then(showSound, showSound);
 	};
 	made.onicecandidate = event => { if (event.candidate) say({ t: "ice", candidate: event.candidate.toJSON() }); };
 	made.ondatachannel = event => {
@@ -428,7 +433,9 @@ let was = null;
 setInterval(async () => {
 	if (!peer || peer.connectionState !== "connected") return;
 	let now = null;
-	(await peer.getStats()).forEach(each => { if (each.type === "inbound-rtp" && each.kind === "video") now = each; });
+	let heard = null;
+	(await peer.getStats()).forEach(each => { if (each.type === "inbound-rtp") { if (each.kind === "video") now = each; else heard = each; } });
+	hearing(heard);
 	if (now && was && now.framesDecoded > was.framesDecoded) {
 		const per = key => (now[key] - was[key]) * 1000 / (now.framesDecoded - was.framesDecoded) || 0;
 		// And half a frame or so for the screen itself.
@@ -439,12 +446,23 @@ setInterval(async () => {
 	was = now;
 }, 5000);
 
+// The same for the sound, so that a silent phone shows in the host's log.
+let heardWas = null;
+function hearing(now) {
+	const box = $("sound"), was = heardWas;
+	heardWas = now;
+	if (!now || !was || now.totalSamplesReceived < was.totalSamplesReceived) return;
+	const all = now.totalSamplesReceived - was.totalSamplesReceived;
+	say({ t: "heard", playing: !box.paused, muted: box.muted, came: now.packetsReceived - was.packetsReceived,
+		patched: all ? (now.concealedSamples - was.concealedSamples) / all * 100 : 0 });
+}
+
 async function stayAwake() {
 	try { hold = await navigator.wakeLock.request("screen"); } catch { /* Then it may dim. */ }
 }
 document.addEventListener("visibilitychange", () => {
 	if (!joined) return;
-	if (!document.hidden) stayAwake();
+	if (!document.hidden) { stayAwake(); hearAgain(); }
 	// No pictures get shown meanwhile. That isn't the line's fault.
 	say({ t: "away", on: document.hidden });
 });
@@ -536,11 +554,21 @@ addEventListener("gesturestart", event => { if (joined) event.preventDefault(); 
 
 $("mute").onclick = () => {
 	const sound = $("sound");
-	sound.muted = !sound.muted;
+	// If the browser was what kept it quiet, this press turns it on.
+	if (sound.muted || $("unhear").hidden) sound.muted = !sound.muted;
 	Film.mute(sound.muted);
-	sound.play().catch(() => { });
-	$("mute").textContent = sound.muted ? "Sound off" : "Sound on";
+	sound.play().then(showSound, showSound);
+	showSound();
 };
+// Says what is so: a browser that won't play the sound yet gets a button that can't be missed.
+function showSound() {
+	const sound = $("sound"), blocked = joined && !Film.on() && !!sound.srcObject && sound.paused && !sound.muted;
+	$("mute").textContent = sound.muted || blocked ? "Sound off" : "Sound on";
+	$("unhear").hidden = !blocked;
+}
+const hearAgain = () => { if (joined && $("sound").srcObject && $("sound").paused) $("sound").play().then(showSound, showSound); };
+// A phone call, or another app, stops it.
+for (const each of ["play", "playing", "pause"]) $("sound").addEventListener(each, showSound);
 async function fillScreen() {
 	try {
 		await document.documentElement.requestFullscreen({ navigationUI: "hide" });
@@ -548,10 +576,8 @@ async function fillScreen() {
 	} catch { /* Not every phone can. */ }
 }
 $("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : fillScreen();
-// An iPhone only starts the sound straight after a tap, and the first one came too soon.
-for (const each of ["touchend", "click", "keydown"]) addEventListener(each, () => {
-	if (joined && $("sound").srcObject && $("sound").paused) $("sound").play().catch(() => { });
-});
+// If it still wasn't allowed, any tap at all will do.
+for (const each of ["touchend", "click", "keydown"]) addEventListener(each, hearAgain);
 if (!document.documentElement.requestFullscreen) $("full").hidden = true;
 $("edit").onclick = () => dress(Math.max(0, players.findIndex(each => mine() && each.name === turn.name)));
 
