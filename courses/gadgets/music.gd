@@ -40,6 +40,8 @@ static func _load(path: String) -> AudioStream:
 		if not FileAccess.file_exists(path):
 			return null
 		_kept[path] = AudioStreamOggVorbis.load_from_file(path)
+		if _kept[path]:
+			_kept[path].set_meta("file", path.get_file())
 	return _kept[path]
 
 
@@ -111,6 +113,11 @@ class Band extends Node:
 		player.stream = songs[now]
 		player.finished.connect(func() -> void: _gap = GAP)
 		player.play()
+
+
+	## The file that's playing, for anyone who wants to move to it.
+	func song() -> String:
+		return str(player.stream.get_meta("file", "")) if player.playing else ""
 
 
 	func play_for(hole: Node, volume: float, bus: StringName) -> void:

@@ -220,8 +220,8 @@
      "speed": 1.2,
      "from": 0,
      "loop": [
-      [6, 212],
-      [22, 211.5],
+      [6, 209.4],
+      [22, 210.4],
       [38, 208.5],
       [38, 204.5],
       [22, 205.2],
@@ -329,6 +329,7 @@
     }
    ]
   },
+  {"id": "band", "type": "script", "file": "square_band.gd", "at": [0, 0, 0], "shapes": "lincoln_2-castle-square.ground", "where": [7, 213.3, -12]},
   {"id": "music", "type": "script", "file": "music.gd", "at": [0, 0, 0], "songs": ["private-music-brass-1.ogg", "private-music-brass-2.ogg"], "volume": -11},
   {"id": "ride", "type": "script", "file": "lincoln_ride.gd", "at": [0, 0, 0], "kind": "knight", "ahead": true, "to": "lincoln_3-castle-yard", "shapes": "lincoln_2-castle-square.ground", "cup": [-91.63, 10.04, -117.31], "gate": [-102.1, -123.2], "tee": [-116.749, 13.1, -131.769, 47.5]}
  ]
