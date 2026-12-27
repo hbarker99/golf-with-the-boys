@@ -216,10 +216,12 @@ func _make(i: int, torso: Mesh, hand: Mesh, ball: Mesh, bits: Array, leaf: Array
 	_put(chest, torso, plain)
 	var book := Node3D.new()
 	chest.add_child(book)
+	# Lying in the gap it has to show up in the dark, as it's the way across.
+	var lit_page: ShaderMaterial = plain.duplicate()
 	var arms: Array = []
 	for side in 2:
 		var s := side * 2.0 - 1.0
-		var arm := {"s": s, "elbow": _put(chest, ball, plain), "bits": [], "hand": _put(chest, hand, plain), "leaf": _put(book, leaf[side], plain)}
+		var arm := {"s": s, "elbow": _put(chest, ball, plain), "bits": [], "hand": _put(chest, hand, plain), "leaf": _put(book, leaf[side], lit_page)}
 		for bit: Mesh in bits:
 			arm.bits.append(_put(chest, bit, plain))
 		if s > 0.0:
@@ -249,7 +251,7 @@ func _make(i: int, torso: Mesh, hand: Mesh, ball: Mesh, bits: Array, leaf: Array
 		_put(turns, _heads[called], stare, -middle)
 		eyes.append(turns)
 	var made := {"i": i, "home": home, "face_way": (MIDDLE - home).normalized(), "size": float(CAST[i].size), "root": root, "chest": chest, "book": book, "arms": arms, "head": head,
-		"look": face, "stare": stare, "eyes": eyes, "brows": null, "tache": null,
+		"look": face, "page": lit_page, "stare": stare, "eyes": eyes, "brows": null, "tache": null,
 		"amp": 0.0, "wide": 0.0, "down": 0.0, "beside": 0.0, "yaw": 0.0, "breath": 0.0, "loom": 0.0, "reach": 0.0, "shown": 0.0, "rise": 0.0}
 	for called: String in ["brows", "tache"]:
 		if _heads.has(called):
@@ -347,6 +349,7 @@ func _pose(g: Dictionary, bridge: Transform3D) -> void:
 	for s: float in [-1.0, 1.0]:
 		wrists.append(Vector3(s * 0.72, -2.92, 1.64).lerp(Vector3(s * 2.95, -1.25 + 0.12 * sin(t * 7.0 + s) + 0.5 * show_.thump, 0.7), g.wide).lerp(Vector3(s * 1.25, 1.55, 0.5), g.reach).lerp(Vector3(s * 1.7, 1.3, -0.3), g.beside))
 	book.visible = g.reach <= 0.3
+	(g.page as ShaderMaterial).set_shader_parameter("glare", 0.5 * float(g.down))
 	var at := Vector3(0, -2.72, 1.75).lerp(wrists[1] + Vector3(0.25, 0.45, 0.25), maxf(g.wide, g.beside))
 	var turn := Quaternion(Vector3.RIGHT, 0.5)
 	var down: float = g.down

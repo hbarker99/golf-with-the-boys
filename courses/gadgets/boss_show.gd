@@ -22,7 +22,7 @@ const PLAY := 60.85
 ## Seconds after the last ball drops before anything happens.
 const CALM := 3.3
 ## The singers' round: who sings in each of its six phrases. In the last they turn the page.
-const SINGS := [[0, 2], [1, 3], [0, 2], [1, 3], [0, 1, 2, 3], []]
+const SINGS := [[0, 2], [1, 3], [2], [1, 3], [0, 1, 2, 3], []]
 const PHRASE := 67.07 / 27.0
 ## The song's first nine phrases after PLAY are a touch slower than the rest.
 const SLOW := 22.88
@@ -33,6 +33,8 @@ const END := 184.6
 const FADE := 0.08
 const VOLUME := -9.0
 const FINALE := 21.0
+## The most lines the picture has during all this. There's a lot of fog to get through for each one.
+const LINES := 1000.0
 const TEE := Vector3(0, 0.03, 26)
 
 var course: Course
@@ -97,6 +99,9 @@ var _shake := 0.0
 var _was: Dictionary = {}
 var _nave_looks: Array = []
 var _bridge: Transform3D
+var _share := -1.0
+## Where each ball last stopped on solid road.
+var _good := {}
 var _told := {}
 var _fell_at := -9.0
 var _next_storm := INF
@@ -364,7 +369,12 @@ func book_down(at: float) -> float:
 	if 0 in SINGS[phase]:
 		return 0.0
 	var q := fposmod(at, PHRASE)
-	return smoothstep(0.0, 0.32, q) * smoothstep(0.0, 0.22, PHRASE - q)
+	var down := 1.0
+	if 0 in SINGS[posmod(phase - 1, 6)]:
+		down = smoothstep(0.0, 0.32, q)
+	if 0 in SINGS[posmod(phase + 1, 6)]:
+		down *= smoothstep(0.0, 0.22, PHRASE - q)
+	return down
 
 
 func facing(i: int) -> Vector3:
@@ -529,8 +539,33 @@ func _back_in(ball: Ball, at: Vector3) -> void:
 
 ## A ball fell off, and the choir below has it.
 func caught(ball: Ball, _at: Vector3) -> void:
+	_off_the_book(ball)
 	course.announce(self, &"gasp", [ball.global_position])
 	course.lost.emit(ball, "The choir has it. One stroke.")
+
+
+## A ball can stop on the book, but it can't be put back there once he's picked it up.
+func _off_the_book(ball: Ball) -> void:
+	if not _good.has(ball):
+		return
+	var fix := func(place: Dictionary) -> void:
+		if place.has("at") and road.on_book(to_local(place.at)):
+			for each: String in _good[ball]:
+				place[each] = _good[ball][each]
+	if ball == game.ball:
+		fix.call(game._before)
+		fix.call(game._firm)
+	if game.game_round:
+		var player := game.game_round._owner(ball)
+		if player:
+			fix.call(player.rest)
+			fix.call(player.firm)
+
+
+## Out of bounds: over the kerb and onto the cathedral's own floor, or stuck on something.
+func strayed(ball: Ball) -> void:
+	_off_the_book(ball)
+	course.lost.emit(ball, "Off the road. One stroke.")
 
 
 func gasp(_at: Vector3) -> void:
@@ -546,6 +581,8 @@ func bonk(at: Vector3) -> void:
 
 ## A ball has stopped somewhere. Aims its owner at the next bit of road.
 func rested(ball: Ball, on: Dictionary) -> void:
+	if not road.on_book(to_local(ball.global_position)):
+		_good[ball] = {"at": ball.global_position, "up": ball.up, "north": ball.north}
 	var where: int = on.leg
 	if _told.get(ball, -1) == where or won > 0.0:
 		return
@@ -692,7 +729,7 @@ func _process(delta: float) -> void:
 	var down := smoothstep(6.0, 8.6, won)
 	_draw_moon(down)
 	road.draw(t, UP, CHORD, HUSH, down)
-	giants.draw(delta, _bridge, _watched())
+	giants.draw(delta, global_transform * _bridge, _watched())
 	giants.small.visible = won > 10.0 and won < 19.0
 	swept = -99.0
 	if won > 10.0:
@@ -863,7 +900,11 @@ func _levels(delta: float) -> void:
 	# The game's own daylight.
 	game._sun.visible = house > 0.02
 	# The lamps hang so high that their shadows come out in stripes without the finer kind.
-	game.get_viewport().positional_shadow_atlas_16_bits = false
+	var root := game.get_viewport()
+	root.positional_shadow_atlas_16_bits = false
+	if _share < 0.0:
+		_share = root.scaling_3d_scale
+		root.scaling_3d_scale = minf(_share, LINES / maxf(1.0, get_window().size.y))
 	game._sun.light_energy = float(course.data.get("sky", {}).get("sun_energy", 0.72)) * house
 	game._air.ambient_light_energy = maxf(0.012, float(course.data.get("sky", {}).get("ambient_energy", 0.38)) * house)
 	game._air.background_energy_multiplier = maxf(0.01, house)
@@ -1102,6 +1143,9 @@ func _exit_tree() -> void:
 	_stop_filming()
 	game._sun.visible = true
 	game.get_viewport().positional_shadow_atlas_16_bits = true
+	if _share > 0.0:
+		game.get_viewport().scaling_3d_scale = _share
+		_share = -1.0
 	game._air.background_energy_multiplier = 1.0
 	if not _was.is_empty():
 		game.camera.distance = _was.distance

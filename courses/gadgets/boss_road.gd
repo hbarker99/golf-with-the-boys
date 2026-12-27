@@ -80,6 +80,8 @@ var _flag: Node3D
 var _solid := false
 var _caught := {}
 var _thrown := {}
+## How long each ball has been off the road.
+var _out := {}
 
 
 func setup(from: Node3D) -> void:
@@ -499,6 +501,11 @@ func nearest(p: Vector3) -> Dictionary:
 	return best
 
 
+func on_book(p: Vector3) -> bool:
+	var on := legs[0].where(p)
+	return on.x > GAP[0] - 0.1 and on.x < GAP[1] + 0.1 and absf(on.y) < legs[0].wide + KERB
+
+
 func bridge_down() -> bool:
 	return _bridge.collision_layer != 0
 
@@ -525,15 +532,27 @@ func push_balls(delta: float, singing: Array[float], all_four: float, round_: fl
 		var on := nearest(p)
 		if p.z < 15.7 and p.y < float(on.high) - CAUGHT:
 			anyone = true
-			reached = 0
+			reached = mini(reached, gone)
 			if show_.course.clock - float(_caught.get(ball, -9.0)) > 0.5:
 				_caught[ball] = show_.course.clock
 				show_.caught(ball, p)
 			continue
+		anyone = true
+		var out: bool = on.in < 0.0 if ball.settled else on.in < -KERB - 0.1
+		if out:
+			# Over the edge counts for nothing, wherever it is. It has a moment to drop or bounce back first.
+			reached = mini(reached, gone)
+			_out[ball] = float(_out.get(ball, 0.0)) + delta * (3.0 if ball.settled or ball.grounded else 0.3)
+			if _out[ball] > 1.0:
+				_out.erase(ball)
+				show_.strayed(ball)
+			continue
+		_out.erase(ball)
 		if ball.settled:
 			show_.rested(ball, on)
-		anyone = true
-		reached = mini(reached, (int(on.node) if on.node >= 0 else int(on.leg)) if ball.settled else gone)
+			reached = mini(reached, int(on.node) if on.node >= 0 else int(on.leg))
+		else:
+			reached = mini(reached, gone)
 		if on.in < -0.3 or p.y > float(on.high) + 1.2:
 			continue
 		var push := Vector3.ZERO
@@ -557,6 +576,9 @@ func push_balls(delta: float, singing: Array[float], all_four: float, round_: fl
 			show_.course.announce(show_, &"bonk", [ball.global_position])
 	if anyone and mini(reached, 3) > gone:
 		show_.course.announce(self, &"crumble", [mini(reached, 3)])
+	elif reached < gone:
+		# Someone was put back further than that after all, so they need it.
+		show_.course.announce(self, &"mend", [reached])
 
 
 ## Everyone is past these legs, so they drop into the fire.
@@ -568,6 +590,14 @@ func crumble(before: int) -> void:
 		gone += 1
 	_switch(_bridge, false)
 	show_.crumbled(before)
+
+
+func mend(to: int) -> void:
+	while gone > to:
+		gone -= 1
+		_gone_at[gone] = 0.0
+		_switch(_bodies[gone], true)
+		_switch(_gate_bodies[gone], false)
 
 
 ## Puts every stone where it is `t` seconds into the show. `down` is how much of it has sunk at the end.

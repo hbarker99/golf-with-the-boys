@@ -37,33 +37,29 @@ vec3 boss_glow(vec3 glow_at, vec3 n) {
 	sum += vec3(0.10, 0.20, 1.0) * boss_lights.z * max(dot(n, normalize(d)), 0.0);
 	d = vec3(27.0, 13.0, -14.0) - glow_w;
 	sum += vec3(0.85, 0.08, 0.24) * boss_lights.z * max(dot(n, normalize(d)), 0.0);
-	// Lightning comes in at the round windows and the great east one.
-	vec3 white = vec3(0.70, 0.80, 1.0) * boss_lights.w;
-	d = vec3(0.0, 30.0, -30.0) - glow_w;
-	sum += white * max(dot(n, normalize(d)), 0.0) * 0.9;
-	d = vec3(sign(glow_w.x + 0.01) * -19.0, 24.0, -6.3) - glow_w;
-	sum += white * max(dot(n, normalize(d)), 0.0) * 0.55;
+	if (boss_lights.w > 0.004) {
+		// Lightning comes in at the round windows and the great east one.
+		vec3 white = vec3(0.70, 0.80, 1.0) * boss_lights.w;
+		d = vec3(0.0, 30.0, -30.0) - glow_w;
+		sum += white * max(dot(n, normalize(d)), 0.0) * 0.9;
+		d = vec3(sign(glow_w.x + 0.01) * -19.0, 24.0, -6.3) - glow_w;
+		sum += white * max(dot(n, normalize(d)), 0.0) * 0.55;
+	}
 	return sum;
 }
 """
+## Worked out beforehand (make_boss_mist.py), since nearly every point on the screen asks for it many
+## times over: smooth lumps, the same three deep, and how far it is to the nearest crack.
 const NOISE := """
-float dice(vec2 p) {
-	p = fract(p * vec2(123.34, 456.21));
-	p += dot(p, p + 45.32);
-	return fract(p.x * p.y);
-}
-vec2 dice2(vec2 p) {
-	p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
-	return fract(sin(p) * 43758.5453);
-}
+uniform sampler2D mist_made : filter_linear, repeat_enable, hint_default_black;
 float lumps(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(dice(i), dice(i + vec2(1.0, 0.0)), f.x), mix(dice(i + vec2(0.0, 1.0)), dice(i + vec2(1.0, 1.0)), f.x), f.y);
+	return textureLod(mist_made, p / 64.0, 0.0).r;
 }
 float cloud(vec2 p) {
-	return 0.55 * lumps(p) + 0.28 * lumps(p * 2.1 + 7.0) + 0.17 * lumps(p * 4.3 + 3.0);
+	return textureLod(mist_made, p / 32.0, 0.0).g;
+}
+float to_crack(vec2 p) {
+	return textureLod(mist_made, p / 32.0, 0.0).b * 0.5;
 }
 """
 const WALLS := """
@@ -259,24 +255,7 @@ void fragment() {
 		o = mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.93, 0.62), smoothstep(0.75, 0.1, d / 6.5 + s * 0.45 - 0.2)) * (0.9 + 0.5 * beat);
 	} else {
 		vec2 q = up > 0.5 ? c * 0.42 : vec2(a * max(d, 3.0) * 0.42, w.y * 0.42);
-		vec2 i = floor(q);
-		vec2 f = fract(q);
-		float one = 9.0;
-		float two = 9.0;
-		for (int y = -1; y < 2; y++) {
-			for (int x = -1; x < 2; x++) {
-				vec2 g = vec2(float(x), float(y));
-				vec2 e = g + dice2(i + g) - f;
-				float k = dot(e, e);
-				if (k < one) {
-					two = one;
-					one = k;
-				} else if (k < two) {
-					two = k;
-				}
-			}
-		}
-		float crack = smoothstep(0.13, 0.0, sqrt(two) - sqrt(one));
+		float crack = smoothstep(0.13, 0.0, to_crack(q));
 		float pulse = 0.55 + 0.45 * sin(t * 1.7 + lumps(q * 0.6) * 9.0);
 		float fall = up > 0.5 ? 0.0 : smoothstep(0.80, 0.93, lumps(vec2(a * 11.0, 3.0))) * smoothstep(0.25, 0.8, lumps(vec2(a * 34.0, w.y * 0.8 + t * 3.5)));
 		o = vec3(0.030, 0.008, 0.007) * (0.5 + lumps(q * 5.0)) * (1.0 + 3.0 * deep) + vec3(1.0, 0.13, 0.01) * deep * deep * 0.5 * (1.0 + beat);
@@ -323,25 +302,8 @@ void vertex() {
 void fragment() {
 	vec2 c = w - vec2(0.0, -3.0);
 	vec2 q = vec2(atan(c.y, c.x) * 3.2, log(length(c) + 1.0) * 2.6);
-	vec2 i = floor(q);
-	vec2 f = fract(q);
-	float one = 9.0;
-	float two = 9.0;
-	for (int y = -1; y < 2; y++) {
-		for (int x = -1; x < 2; x++) {
-			vec2 g = vec2(float(x), float(y));
-			vec2 o = g + dice2(i + g) - f;
-			float d = dot(o, o);
-			if (d < one) {
-				two = one;
-				one = d;
-			} else if (d < two) {
-				two = d;
-			}
-		}
-	}
 	float d = length(c);
-	float e = smoothstep(0.09, 0.0, sqrt(two) - sqrt(one)) * smoothstep(reach, reach * 0.75, d) * smoothstep(1.7, 2.4, d);
+	float e = smoothstep(0.09, 0.0, to_crack(q)) * smoothstep(reach, reach * 0.75, d) * smoothstep(1.7, 2.4, d);
 	float g = w.x > 0.0 ? (w.y > -3.0 ? gone.x : gone.y) : (w.y > -3.0 ? gone.w : gone.z);
 	ALBEDO = vec3(1.0, 0.36, 0.07) * glow * 1.5;
 	ALPHA = e * (1.0 - g);
@@ -395,6 +357,7 @@ uniform vec4 gone = vec4(0.0);
 // Up to four balls, and where each was a moment ago: it leaves a lane through the fog.
 uniform vec3 balls[4];
 uniform vec3 wakes[4];
+uniform int many = 0;
 varying vec3 at;
 varying vec4 sheet;
 GLOWS
@@ -424,7 +387,7 @@ void fragment() {
 		c += vec3(1.0, 0.22, 0.04) * boss_lights.x * (kind == 1 ? 0.12 + 0.55 * (1.0 - sheet.g) : 0.05);
 		a = dense * smoothstep(0.20 + layer * 0.40, 0.66 + layer * 0.30, f) * (kind == 1 ? 0.31 : 0.30) * sheet.b * smoothstep(0.0, 0.75, sheet.g);
 		float clear = 0.0;
-		for (int i = 0; i < 4; i++) {
+		for (int i = 0; i < many; i++) {
 			vec3 to = wakes[i] - balls[i];
 			vec3 p = at - balls[i];
 			p.y *= 0.4;
@@ -439,7 +402,8 @@ void fragment() {
 		a *= smoothstep(swept - 1.4, swept + 1.4, w.x);
 	}
 	ALBEDO = 1.0 - exp(-c * 1.25);
-	ALPHA = clamp(a, 0.0, 1.0);
+	// Four sheets do the work of seven.
+	ALPHA = 1.0 - pow(1.0 - clamp(a, 0.0, 1.0), 1.75);
 }
 """
 ## INSTANCE_CUSTOM is how high it burns just now, its own number, and its size.
@@ -662,6 +626,8 @@ func paint(code: String, settings := {}) -> ShaderMaterial:
 		_shaders[code].code = code.replace("GLOWS", GLOWS).replace("NOISE", NOISE)
 	var made := ShaderMaterial.new()
 	made.shader = _shaders[code]
+	if "NOISE" in code:
+		made.set_shader_parameter("mist_made", picture("mist"))
 	for each: String in settings:
 		made.set_shader_parameter(each, settings[each])
 	return made
@@ -681,7 +647,7 @@ func moon_paint() -> ShaderMaterial:
 
 func picture(called: String) -> Texture2D:
 	if not _pictures.has(called):
-		var file: String = show_.course.gadget_folder.path_join("../models/lincoln-nave_%s.jpg" % called).simplify_path()
+		var file: String = show_.course.gadget_folder.path_join("../models/lincoln-boss-mist.png" if called == "mist" else "../models/lincoln-nave_%s.jpg" % called).simplify_path()
 		var image := Image.new()
 		if FileAccess.file_exists(file) and image.load(file) == OK:
 			image.generate_mipmaps()
@@ -838,7 +804,7 @@ func _make_floor() -> void:
 
 ## A sheet of fog over a leg or round a corner, in layers. It pours down past the edges.
 func _make_ice() -> void:
-	const LAYERS := 7
+	const LAYERS := 4
 	var road: Node3D = show_.road
 	var strips := func(tool: SurfaceTool, rows: int, across: Array, where: Callable) -> void:
 		for layer in LAYERS:
@@ -1121,6 +1087,8 @@ func draw(delta: float) -> void:
 			g.shown = s.fin.on * 0.8
 		spots[i].visible = g.shown > 0.01
 		if spots[i].visible:
+			# Five lots of shadows are too much for a laptop while there's a ball to follow as well.
+			spots[i].shadow_enabled = not s.playing or s.won > 0.0
 			spots[i].light_energy = 1.45 * g.shown
 			spots[i].look_at_from_position(to_global(spots[i].position), to_global(aim), Vector3.RIGHT)
 		point(beams[i], spots[i].position, aim, g.shown)
@@ -1190,6 +1158,7 @@ func _draw_ice(delta: float, t: float, up: Array, gone: Vector4, ball: Vector3) 
 	for each: Variant in _wakes.keys():
 		if not is_instance_valid(each):
 			_wakes.erase(each)
+	var many := at.size()
 	while at.size() < 4:
 		at.append(Vector3(0, -999, 0))
 		was.append(Vector3(0, -999, 0))
@@ -1203,6 +1172,7 @@ func _draw_ice(delta: float, t: float, up: Array, gone: Vector4, ball: Vector3) 
 	for look: ShaderMaterial in [floor_look] + road_ice.map(func(each: MeshInstance3D) -> Material: return each.material_override):
 		look.set_shader_parameter("balls", at)
 		look.set_shader_parameter("wakes", was)
+		look.set_shader_parameter("many", many)
 		look.set_shader_parameter("lit", lit)
 		look.set_shader_parameter("swept", s.swept)
 	for k in 5:
