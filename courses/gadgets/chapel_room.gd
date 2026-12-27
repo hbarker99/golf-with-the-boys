@@ -273,6 +273,15 @@ func _ground() -> void:
 ## Boards that run across the room, matched from one piece of floor to the next.
 func _ground_face(spot: Callable, x0: float, x1: float, z0: float, z1: float) -> void:
 	_face(FLOOR.darkened(0.12), spot.call(x0, z0), spot.call(x1, z0), spot.call(x1, z1), spot.call(x0, z1), true, BOARDS, 0.0, x0 + 40.0)
+	# Solid underneath, or a ball that's knocked down hard goes through. Just below the boards,
+	# so that a rolling ball only ever feels those.
+	var lump := ConvexPolygonShape3D.new()
+	var points := PackedVector3Array()
+	for corner: Vector3 in [spot.call(x0, z0), spot.call(x1, z0), spot.call(x1, z1), spot.call(x0, z1)]:
+		points.append(corner + Vector3.DOWN * 0.04)
+		points.append(Vector3(corner.x, -3.0, corner.z))
+	lump.points = points
+	Build.collision(_body, lump)
 
 
 ## A box, standing at a turn. `panels` is for its long sides.
