@@ -3723,31 +3723,6 @@
 "locked": true,
 "guests": [
 {
-"who": "tube_tall",
-"at": [
--144.992,
-13.103,
--144.9
-],
-"turn": 59.5,
-"does": "tube",
-"near": 2.0,
-"seen": 260,
-"size": 1.45
-},
-{
-"who": "tube_small",
-"at": [
--127.144,
-12.809,
--153.546
-],
-"turn": 59.5,
-"does": "tube",
-"near": 1.8,
-"seen": 200
-},
-{
 "who": "judge",
 "at": [
 -297.008,

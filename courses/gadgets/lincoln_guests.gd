@@ -155,7 +155,7 @@ func _add(guest: Dictionary, shape: Mesh) -> void:
 	_all.append({"who": str(guest.who), "does": does, "body": body, "shown": shown, "look": look, "home": body.position, "turn": body.rotation.y,
 		"tall": size.end.y * big, "near": float(guest.get("near", maxf(size.size.x, 1.0) * big * 0.5 + 0.7)), "reach": float(guest.get("reach", 0.8)),
 		"loop": guest.get("loop", []), "back": bool(guest.get("back", false)), "speed": float(guest.get("speed", 3.6)),
-		"path": null, "hit": -9.0, "said": -99.0, "kicked": -9.0, "over": -9.0, "heard": 0})
+		"path": null, "big": float(guest.get("size", 1.0)), "hit": -9.0, "said": -99.0, "kicked": -9.0, "over": -9.0, "heard": 0})
 
 
 static func _cloth() -> StandardMaterial3D:
@@ -305,7 +305,7 @@ func _physics_process(_delta: float) -> void:
 			var apart: Vector3 = ball.global_position - each.body.global_position
 			var high := apart.y
 			apart.y = 0.0
-			var close: float = CLOSE if each.does == "walk" else float(each.near)
+			var close: float = CLOSE * float(each.big) if each.does == "walk" else float(each.near)
 			if apart.length() > close or high < -0.8 or high > float(each.tall):
 				continue
 			var speed := ball.linear_velocity.length()
@@ -328,7 +328,7 @@ func _physics_process(_delta: float) -> void:
 func _kick(each: Dictionary, ball: Ball, apart: Vector3, speed: float) -> void:
 	if speed > FAST:
 		var out := apart.normalized() if apart.length() > 0.05 else Vector3.RIGHT
-		if ball.linear_velocity.dot(out) < 0.0 and apart.length() < 0.95 + speed / 60.0:
+		if ball.linear_velocity.dot(out) < 0.0 and apart.length() < 0.95 * float(each.big) + speed / 60.0:
 			ball.linear_velocity = ball.linear_velocity.bounce(out)
 			each.kicked = _course.clock
 		return
