@@ -192,6 +192,9 @@
 0
 ],
 "locked": true,
+"lends": [
+"officer"
+],
 "guests": [
 {
 "who": "power_walker",

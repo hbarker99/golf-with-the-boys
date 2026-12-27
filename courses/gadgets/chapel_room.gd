@@ -315,8 +315,11 @@ func _wing(at: Vector3, angle: float, high: float, deep: float, thick: float) ->
 	for i in range(1, side.size() - 1):
 		var from := side[i]
 		var to := side[i + 1]
-		_face(PALE.lightened(0.18), at + stand * Vector3(thick / 2.0, from.y, from.x), at + stand * Vector3(-thick / 2.0, from.y, from.x),
-			at + stand * Vector3(-thick / 2.0, to.y, to.x), at + stand * Vector3(thick / 2.0, to.y, to.x))
+		_face(PALE.lightened(0.18), at + stand * Vector3(-thick / 2.0, from.y, from.x), at + stand * Vector3(thick / 2.0, from.y, from.x),
+			at + stand * Vector3(thick / 2.0, to.y, to.x), at + stand * Vector3(-thick / 2.0, to.y, to.x))
+	# The back edge, seen from the tee.
+	_face(PALE.lightened(0.10), at + stand * Vector3(thick / 2.0, 0, deep), at + stand * Vector3(-thick / 2.0, 0, deep),
+		at + stand * Vector3(-thick / 2.0, high, deep), at + stand * Vector3(thick / 2.0, high, deep))
 
 
 ## Partitions between the seats, and the rail along the front, which a ball rolls under.
@@ -357,6 +360,11 @@ func _rail(out: float, from: float, to: float, up: float) -> void:
 			_face(part[3], place(far, b, low), place(far, a, low), place(far, a, high), place(far, b, high))
 			_face(part[3], place(near, a, high), place(near, b, high), place(far, b, high), place(far, a, high))
 			_face(part[3].darkened(0.3), place(far, a, low), place(far, b, low), place(near, b, low), place(near, a, low))
+			# The rail is hollow, so both its ends need closing.
+			if i == 0:
+				_face(part[3], place(far, a, low), place(near, a, low), place(near, a, high), place(far, a, high))
+			if i == count - 1:
+				_face(part[3], place(near, b, low), place(far, b, low), place(far, b, high), place(near, b, high))
 
 
 ## One wall all the way round, thick enough that nothing gets through it at full speed, with

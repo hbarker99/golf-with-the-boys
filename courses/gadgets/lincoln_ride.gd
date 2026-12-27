@@ -504,7 +504,10 @@ func _begin_sentence() -> void:
 				Build.mesh(_judge, (each.shown as MeshInstance3D).mesh, Vector3.ZERO, each.look).scale = Vector3.ONE * 1.7
 	_warder = Node3D.new()
 	add_child(_warder)
-	if _shapes.has("warder"):
+	var lent: Dictionary = guests.get_child(0).get("lent") if guests and guests.get_child_count() else {}
+	if lent.has("officer"):
+		Build.mesh(_warder, lent.officer, Vector3.ZERO, _course.gadget("lincoln_guests.gd")._cloth()).scale = Vector3.ONE * 1.8
+	elif _shapes.has("warder"):
 		_models.add(_warder, _shapes, "warder").scale = Vector3.ONE * 1.8
 	var speaker := _judge if _judge else _warder
 	var last := 5.0 + 0.16 * _balls.size()

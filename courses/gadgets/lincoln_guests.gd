@@ -12,6 +12,7 @@ extends Node3D
 ##            "back": true, at `speed` metres a second. `at` gives the height to look for ground from
 ##   "van"    stands, and smokes from the back
 ## `size` makes somebody bigger or smaller than life. `near` is how close a ball has to come to be talked to.
+## `lends` is a list of names whose models other gadgets on this hole use, through `lent`.
 ## Everyone finds the ground within 3 m of where they're put. Moving people go by the course's clock.
 
 const SCALE := 1.6
@@ -80,6 +81,9 @@ void fragment() {
 
 static var _shaders := {}
 
+## The meshes for other gadgets, by name.
+var lent := {}
+
 var _course: Course
 var _all: Array[Dictionary] = []
 var _lines := {}
@@ -103,6 +107,10 @@ func setup(piece: Piece) -> void:
 		var model := made.find_child(str(guest.who), true, false) as MeshInstance3D
 		if model:
 			_add(guest, model.mesh)
+	for who: String in piece.data.get("lends", []):
+		var model := made.find_child(who, true, false) as MeshInstance3D
+		if model:
+			lent[who] = model.mesh
 	made.queue_free()
 
 

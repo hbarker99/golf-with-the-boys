@@ -1,10 +1,12 @@
 extends Node3D
 ## The chaplain and the congregation. Prisoners weren't allowed to speak to each other, and
 ## a ball that reaches one gets passed on down the rows in a hurry. The chaplain reads for
-## `reads` seconds and then looks up for `looks`. While they look up, nothing flies past the
-## pulpit: a ball in the air there comes straight back, with the hymn book. A warder paces
+## `reads` seconds and then looks up for `looks`. While they look up, a ball that flies within
+## reach of the hymn book gets hit straight back with it, even if that takes a lunge over the edge of the pulpit.
+## Anything further off flies on. A warder paces
 ## up and down in front of the flag, along `beat`, [x from, x to, z], in `round` seconds.
-## The figures are in models/lincoln-chapel.glb, in life-size metres.
+## The figures are in models/lincoln-chapel.glb, in life-size metres. If the `guests` piece
+## lends an "officer", he does the warder's job instead.
 
 const LINES := ["Pass it on.", "Not mine.", "Quick, take it.", "I never saw a thing.", "Shh.", "Is it raining golf?", "Amen."]
 const CAUGHT := ["No ball games.", "I saw that.", "Silence.", "Who threw that?"]
@@ -16,6 +18,10 @@ const WARDER := 2.7
 ## Where the chaplain's head and right arm turn, in life-size metres.
 const NECK := Vector3(0, 1.557, 0)
 const SHOULDER := Vector3(0.19, 1.454, 0)
+## How far from the shoulder the hymn book gets, in the game's metres, and how far over the
+## edge the chaplain leans for it.
+const REACH := 5.2
+const LUNGE := 0.95
 
 var _course: Course
 var _room: GDScript
@@ -28,6 +34,10 @@ var _met := {}
 var _head: Node3D
 var _arm: Node3D
 var _swung := -9.0
+## How the chaplain leans to hit something, and which way the book goes.
+var _stand: Node3D
+var _lean := Quaternion.IDENTITY
+var _aim := Vector3.UP
 var _speech: Label3D
 var _warder: AnimatableBody3D
 var _beat := [-6.5, 1.5, 1.2]
@@ -59,9 +69,24 @@ func setup(piece: Piece) -> void:
 	Build.collision(_warder, Build.cone_shape(0.85, 4.0, 0.7), Vector3.UP * 2.0)
 	_figure(_warder, "warder", WARDER).rotation.y = PI
 	_walk()
+	# The guests may be put up after this piece.
+	_relieve.call_deferred()
 	_speech = Build.label(self, Vector3.ZERO, "", 88)
 	_speech.visible = false
 	_speech.no_depth_test = true
+
+
+## The officer takes over from the warder, if there is one.
+func _relieve() -> void:
+	var guests := _course.pieces.get("guests") as Piece
+	if guests == null or guests.get_child_count() == 0:
+		return
+	var lent: Variant = guests.get_child(0).get("lent")
+	if not lent is Dictionary or not lent.has("officer"):
+		return
+	var shown := _warder.get_child(_warder.get_child_count() - 1) as MeshInstance3D
+	shown.mesh = lent.officer
+	shown.material_override = _course.gadget("lincoln_guests.gd")._cloth()
 
 
 func _prisoner(row: int, angle: float, some: RandomNumberGenerator) -> void:
@@ -84,6 +109,7 @@ func _chaplain() -> void:
 	var stand := Node3D.new()
 	stand.position = Vector3(0, 13.2, _room.BACK - 1.4)
 	add_child(stand)
+	_stand = stand
 	_figure(stand, "chaplain", CHAPLAIN)
 	_head = Node3D.new()
 	_head.position = NECK * CHAPLAIN
@@ -122,7 +148,7 @@ func _physics_process(_delta: float) -> void:
 			continue
 		var at := to_local(ball.global_position)
 		var going := global_basis.inverse() * ball.linear_velocity
-		if watching() > 0.95 and at.y > 3.0 and Vector2(at.x, at.z).length() < 12.0 and going.z < -6.0:
+		if watching() > 0.95 and going.z < -6.0 and at.y > 7.0 and _within_reach(at, LUNGE):
 			_met[ball] = _course.clock
 			# Back up into the rows, a different one each time.
 			var out: float = _room.FIRST + _room.DEEP * _course.dice.randf_range(1.2, 4.6)
@@ -132,7 +158,7 @@ func _physics_process(_delta: float) -> void:
 			var way := (to - at) / time
 			way.y = (to.y - at.y) / time + 6.0 * time
 			ball.launch(global_basis * way)
-			_course.announce(self, &"swat", [_course.dice.randi() % CAUGHT.size()])
+			_course.announce(self, &"swat", [_course.dice.randi() % CAUGHT.size(), at])
 			continue
 		for i in _seats.size():
 			var seat := _seats[i]
@@ -155,8 +181,24 @@ func pass_on(which: int, line: int) -> void:
 		_say(_seats[which].at + Vector3.UP * 4.6, LINES[line])
 
 
-func swat(line: int) -> void:
-	_swung = _course.clock
+## Whether the book gets to a place when the chaplain leans that far towards it.
+func _within_reach(at: Vector3, lean: float) -> bool:
+	return at.distance_to(_stand.position + _leaning(at, lean) * _arm.position) < REACH
+
+
+func _leaning(at: Vector3, lean: float) -> Quaternion:
+	var way := (at - _stand.position) * Vector3(1, 0, 1)
+	return Quaternion(Vector3.UP.cross(way).normalized(), lean) if way.length() > 0.1 else Quaternion.IDENTITY
+
+
+func swat(line: int, at: Vector3) -> void:
+	# The book is nearly there when it hits.
+	_swung = _course.clock - 0.2
+	var lean := 0.0
+	while lean < LUNGE and not _within_reach(at, lean):
+		lean += 0.05
+	_lean = _leaning(at, lean)
+	_aim = (_lean.inverse() * (at - _stand.position) - _arm.position).normalized()
 	_say(Vector3(0, 21.0, _room.BACK), CAUGHT[line])
 	_course.whoosh.emit(to_global(Vector3(0, 15.0, _room.BACK)))
 
@@ -173,7 +215,9 @@ func _process(_delta: float) -> void:
 	_head.rotation = Vector3(lerpf(0.55, 0.12, up), up * 0.6 * sin(_course.clock * 1.6), 0)
 	var since: float = _course.clock - _swung
 	var swing := sin(clampf(since / 0.5, 0.0, 1.0) * PI) if since < 0.5 else 0.0
-	_arm.rotation = Vector3(lerpf(1.5, -0.1, up) + 1.4 * swing, 0, lerpf(0.5, -0.35, up))
+	var rest := Quaternion.from_euler(Vector3(lerpf(1.5, -0.1, up), 0, lerpf(0.5, -0.35, up)))
+	_arm.quaternion = rest.slerp(Quaternion(Vector3.UP, _aim), swing)
+	_stand.quaternion = Quaternion.IDENTITY.slerp(_lean, swing)
 	for seat in _seats:
 		var part: float = clampf((_course.clock - seat.hit) / 0.6, 0.0, 1.0)
 		var body: Node3D = seat.body

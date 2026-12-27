@@ -3721,6 +3721,9 @@
 0
 ],
 "locked": true,
+"lends": [
+"officer"
+],
 "guests": [
 {
 "who": "judge",
