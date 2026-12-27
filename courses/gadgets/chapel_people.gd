@@ -4,12 +4,15 @@ extends Node3D
 ## `reads` seconds and then looks up for `looks`. While they look up, a ball that flies within
 ## reach of the hymn book gets hit straight back with it, even if that takes a lunge over the edge of the pulpit.
 ## Anything further off flies on. A warder paces
-## up and down in front of the flag, along `beat`, [x from, x to, z], in `round` seconds.
+## up and down in front of the flag, along `beat`, [x from, x to, z], in `round` seconds, and
+## boots away any ball that gets too close, rolling or not. After `BOOTS` in a row he gives up
+## and steps over it, so nobody is stuck with him for ever.
 ## The figures are in models/lincoln-chapel.glb, in life-size metres. If the `guests` piece
 ## lends an "officer", he does the warder's job instead.
 
 const LINES := ["Pass it on.", "Not mine.", "Quick, take it.", "I never saw a thing.", "Shh.", "Is it raining golf?", "Amen."]
 const CAUGHT := ["No ball games.", "I saw that.", "Silence.", "Who threw that?"]
+const BOOTED := ["Move along.", "Nothing to see here.", "No loitering.", "Not on my watch.", "Mind how you go."]
 const KINDS := 6
 ## How much bigger than life they are. The room itself is about 3.2 times.
 const PRISONER := 1.68
@@ -22,6 +25,30 @@ const SHOULDER := Vector3(0.19, 1.454, 0)
 ## edge the chaplain leans for it.
 const REACH := 5.2
 const LUNGE := 0.95
+## How near the warder a ball can come, how many times it gets booted, and in how many seconds.
+const NEAR := 1.6
+const BOOTS := 3
+const PATIENCE := 25.0
+## Legs for the officer, who has none of his own to move. The boot is on the +x side.
+const LEGS := """
+shader_type spatial;
+uniform float stride = 0.0;
+uniform float boot = 0.0;
+varying vec3 paint;
+void vertex() {
+	paint = COLOR.rgb;
+	float leg = smoothstep(0.90, 0.74, VERTEX.y) * step(abs(VERTEX.x), 0.232);
+	float side = smoothstep(-0.02, 0.02, VERTEX.x);
+	float by = leg * (mix(-stride, stride, side) * (1.0 - abs(boot)) + side * boot);
+	vec2 at = VERTEX.yz - vec2(0.86, 0.0);
+	VERTEX.yz = vec2(at.x * cos(by) + at.y * sin(by), at.y * cos(by) - at.x * sin(by)) + vec2(0.86, 0.0);
+	NORMAL.yz = vec2(NORMAL.y * cos(by) + NORMAL.z * sin(by), NORMAL.z * cos(by) - NORMAL.y * sin(by));
+}
+void fragment() {
+	ALBEDO = paint;
+	ROUGHNESS = 0.85;
+}
+"""
 
 var _course: Course
 var _room: GDScript
@@ -43,6 +70,11 @@ var _warder: AnimatableBody3D
 var _beat := [-6.5, 1.5, 1.2]
 var _round := 9.0
 var _spoken := -9.0
+var _legs: ShaderMaterial
+var _booted := -9.0
+var _boot_way := 0.0
+## For each ball: [how many times it was booted, when last].
+var _boots := {}
 
 
 func setup(piece: Piece) -> void:
@@ -86,7 +118,8 @@ func _relieve() -> void:
 		return
 	var shown := _warder.get_child(_warder.get_child_count() - 1) as MeshInstance3D
 	shown.mesh = lent.officer
-	shown.material_override = _course.gadget("lincoln_guests.gd")._cloth()
+	_legs = _course.gadget("lincoln_guests.gd")._paint("officer", LEGS)
+	shown.material_override = _legs
 
 
 func _prisoner(row: int, angle: float, some: RandomNumberGenerator) -> void:
@@ -138,12 +171,60 @@ func _walk() -> void:
 	var part := smoothstep(0.04, 0.46, t) - smoothstep(0.54, 0.96, t)
 	_warder.position = Vector3(lerpf(_beat[0], _beat[1], part), 0.08 * absf(sin(_course.clock * 5.0)), _beat[2])
 	# About turn at each end.
-	_warder.rotation.y = -PI / 2.0 + PI * (smoothstep(0.46, 0.54, t) + smoothstep(0.96, 1.0, t))
+	var facing := -PI / 2.0 + PI * (smoothstep(0.46, 0.54, t) + smoothstep(0.96, 1.0, t))
+	# Turns to the ball for a boot, and back to the beat.
+	var since := _course.clock - _booted
+	var turned := smoothstep(0.85, 0.5, since) if since >= 0.0 else 0.0
+	_warder.rotation.y = lerp_angle(facing, _boot_way, turned)
+	if _legs:
+		var going := clampf(3.0 * sin(clampf((fposmod(t, 0.5) - 0.04) / 0.42, 0.0, 1.0) * PI), 0.0, 1.0)
+		_legs.set_shader_parameter("stride", 0.42 * going * sin(_warder.position.x * 2.6))
+		_legs.set_shader_parameter("boot", 1.25 * sin(clampf((since + 0.12) / 0.55, 0.0, 1.0) * PI) if since >= 0.0 else 0.0)
+
+
+## Any ball that's too close gets the boot.
+func _patrol(balls: Array[Node]) -> void:
+	var stepping := false
+	for ball: Ball in balls:
+		if ball.held or not ball.visible:
+			continue
+		var by := to_local(ball.global_position) - _warder.position
+		var high := by.y
+		by.y = 0.0
+		if by.length() > NEAR or high < -0.15 or high > 1.6:
+			continue
+		# Never solid while a ball is right under him, or he'd tread it through the green.
+		if by.length() < 0.98:
+			stepping = true
+		var had: Array = _boots.get(ball, [0, -99.0])
+		var ago: float = _course.clock - float(had[1])
+		if ago > PATIENCE or ago < 0.0:
+			had = [0, -99.0]
+		elif ago < 0.7:
+			continue
+		if int(had[0]) >= BOOTS:
+			stepping = true
+			continue
+		_boots[ball] = [int(had[0]) + 1, _course.clock]
+		var way := (by if by.length() > 0.1 else Vector3.BACK).normalized()
+		_course.announce(self, &"boot", [atan2(way.x, way.z) - PI, _course.dice.randi() % BOOTED.size()])
+		way = way.rotated(Vector3.UP, deg_to_rad(_course.dice.randf_range(-20.0, 20.0)))
+		ball.launch(global_basis * (way * _course.dice.randf_range(7.0, 10.0) + Vector3.UP * 2.5))
+	_warder.collision_layer = 0 if stepping else Build.SOLID
+
+
+func boot(way: float, line: int) -> void:
+	_booted = _course.clock
+	_boot_way = way
+	_course.whoosh.emit(to_global(_warder.position))
+	_say(_warder.position + Vector3.UP * 6.4, BOOTED[line])
 
 
 func _physics_process(_delta: float) -> void:
 	_walk()
-	for ball: Ball in get_tree().get_nodes_in_group("balls"):
+	var balls := get_tree().get_nodes_in_group("balls")
+	_patrol(balls)
+	for ball: Ball in balls:
 		if ball.held or _course.clock - float(_met.get(ball, -9.0)) < 0.5:
 			continue
 		var at := to_local(ball.global_position)
