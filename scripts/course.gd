@@ -18,6 +18,10 @@ signal shifted
 signal rewound
 
 var data := {}
+## Each takes a place and says whether that is inside a building, where the camera stays out.
+var buildings: Array[Callable] = []
+var _rooms: Array[AABB] = []
+var _rooms_from := []
 var pieces := {}
 ## The folder that gadget code is read from.
 var gadget_folder := ""
@@ -107,6 +111,25 @@ func apply(new_data: Dictionary) -> PackedStringArray:
 		add_piece(wanted[id])
 		changed.append(id)
 	return changed
+
+
+## The rooms of a course under the ground, with nothing but earth behind their walls. In the
+## file each is [x, y, z, how wide, high and deep], from its lowest corner.
+func rooms() -> Array[AABB]:
+	if _rooms_from != data.get("rooms", []):
+		_rooms_from = data.get("rooms", [])
+		_rooms.clear()
+		for each: Array in _rooms_from:
+			_rooms.append(AABB(Vector3(each[0], each[1], each[2]), Vector3(each[3], each[4], each[5])))
+	return _rooms
+
+
+## Whether a place is inside a building. Gadgets that make some add to `buildings`.
+func in_building(at: Vector3) -> bool:
+	for each in buildings:
+		if each.is_valid() and each.call(at):
+			return true
+	return false
 
 
 func add_piece(from: Dictionary) -> Piece:

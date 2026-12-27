@@ -52,7 +52,7 @@ static func build(parent: Node3D, file: Dictionary) -> bool:
 	arrays[Mesh.ARRAY_COLOR] = colors
 	var shape_mesh := ArrayMesh.new()
 	shape_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	Build.mesh(parent, shape_mesh, Vector3.ZERO, Build.grid_material(Color.WHITE))
+	Build.mesh(parent, shape_mesh, Vector3.ZERO, Build.grid_material(Color.WHITE)).set_meta("ground", true)
 	var body := StaticBody3D.new()
 	parent.add_child(body)
 	var shape := ConcavePolygonShape3D.new()

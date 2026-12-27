@@ -271,7 +271,7 @@ func _warm_up() -> void:
 		var clear := Peek._see_through(look)
 		if clear == null:
 			continue
-		clear.set_shader_parameter("peek_amount", 1.0)
+		Peek.tell(clear, "peek_amount", 0.5)
 		var speck := Build.mesh(self, Build.box_mesh(Vector3.ONE * 0.01), Vector3.DOWN * 0.5, clear)
 		# Drawn wherever the camera looks.
 		speck.extra_cull_margin = 16384.0

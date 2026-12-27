@@ -16,6 +16,8 @@ One `.json` file per course. The game reads it again within half a second of it 
 | `tour` | What the camera shows before you play: a list of shots, each with a `path` it flies through and where to `look` on the way, both lists of `[x, y, z]`, and `seconds`. They cut from one to the next and always end with a swoop down to the ball. Left out, the game makes some up from the spots and the flag |
 | `testing` | `true` leaves the course out of rounds |
 | `lost_above` | The same for balls that fall up. 300 if left out |
+| `rooms` | Rooms under the ground, each `[x, y, z, width, height, depth]` from its lowest corner. When the camera is behind one of their walls, you see earth out there instead of the other side. Leave it out for anywhere else |
+| `earth` | The colour of that earth, such as `2a1c13`. `earth_dots` is how many dots it has to a metre, for a place that looks like an old console, `"earth_stones": 0` leaves the stones out, and `"earth_beyond": true` also fills any gaps in the far walls |
 | `sky` | Leave out for plain daylight. Colors `top`, `horizon`, `bottom`, `sun`, `ambient`, and `sun_energy`, `ambient_energy`, `sun_turn`, `shadows` (how far they reach) |
 | `spots` | Places to start from: `[name, [x, y, z], direction in degrees]`. The first one is the tee |
 
@@ -181,6 +183,10 @@ With `var ahead := true`, the game puts the next hole together out of sight, fro
 With `var changes_over := true` as well, and a `signal halfway`, the next hole takes the place of this one when the ride emits that, at a moment when nobody is looking down. The pigeons do it as the jets go over. The ride itself stays until it has arrived. The next hole waits in the game but switched off, so anything in it that sets the light, or something else there is only one of, does that in `func lit()` rather than in `_ready`: see `lincoln_view.gd`.
 
 A ride that comes down to the tee from behind a wall can also have `var in_sight: Variant = null`. Set it to the tee's place for the last second or so, and whatever hides the tee goes see-through, as it does when you play. The game does this by itself when a tour comes down to the ball.
+
+## Buildings the camera stays out of
+
+The camera goes through most walls, and they fade so that you see the ball. A gadget that builds houses along a street can keep it out of them instead: add a function to `course.buildings` that takes a place and says whether it's indoors. The camera then comes closer to the ball, unless that would put it on top of it. Two marks help with the fading: `set_meta("house", true)` on a mesh means none of it is ground, not even a window sill, and `set_meta("ground", true)` means it's a stretch of ground that can climb.
 
 ## Notes from the game
 

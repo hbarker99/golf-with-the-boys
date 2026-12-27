@@ -73,4 +73,25 @@ func _see_through() -> void:
 	_check("until it says what has to be in sight", game.peek._faded.has(shown))
 	game.ride.stop(game.camera)
 	bus.free()
+	game.aim_yaw = 0.0
+	await _ticks(60)
+	_check("no earth where there are no rooms", game.peek._earthed == 0.0)
+	game.course.data["rooms"] = [[70, -1, 30, 20, 8, 13.8]]
+	await _ticks(60)
+	_check("there is earth behind the wall of a room", game.peek._earthed == 1.0 and game.peek._earth.visible)
+	game.aim_yaw = 180.0
+	await _ticks(90)
+	_check("and none when the camera is in the room", game.peek._earthed == 0.0 and not game.peek._earth.visible)
+	game.aim_yaw = 0.0
+	game.course.data.erase("rooms")
 	game.course.remove_piece("screen")
+	var line_of_houses := func(at: Vector3) -> bool: return at.z > 44.5 and at.y < 9.0
+	game.course.buildings.append(line_of_houses)
+	await _ticks(120)
+	var eye := game.camera.global_position
+	_check("the camera comes closer rather than go into a house", not line_of_houses.call(eye) and eye.distance_to(game.ball.global_position) > 2.5, eye)
+	game.course.buildings.clear()
+	game.course.buildings.append(func(at: Vector3) -> bool: return at.z > 41.5 and at.y < 9.0)
+	await _ticks(120)
+	_check("but not on top of the ball", absf(game.camera.global_position.distance_to(game.ball.global_position) - away) < 0.3, game.camera.global_position)
+	game.course.buildings.clear()

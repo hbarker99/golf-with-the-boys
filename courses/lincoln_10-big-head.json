@@ -3,6 +3,9 @@
  "clubs": [
   "putter"
  ],
+ "rooms": [[-4.5, 3.5, -73.7, 9, 9, 13.7]],
+ "earth": "3a1614",
+ "earth_stones": 0, "earth_beyond": true,
  "area": [
   -42,
   -88,

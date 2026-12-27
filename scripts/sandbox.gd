@@ -169,6 +169,7 @@ func _ready() -> void:
 	_marker.visible = false
 	camera = ChaseCamera.new()
 	add_child(camera)
+	camera.indoors = func(at: Vector3) -> bool: return course.in_building(at)
 	camera.make_current()
 	tour = Tour.new()
 	add_child(tour)

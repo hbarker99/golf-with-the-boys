@@ -826,8 +826,8 @@ func _fade_panes(i: int) -> void:
 			_clear[i].append(Peek._see_through(mesh.surface_get_material(s)))
 			RenderingServer.instance_set_surface_override_material(id, s, _clear[i][s].get_rid())
 	for look: ShaderMaterial in _clear[i]:
-		for key: String in ["peek_ball", "peek_up", "peek_amount"]:
-			look.set_shader_parameter(key, tower.get_shader_parameter(key))
+		for key in Peek.KEYS:
+			Peek.tell(look, key, tower.get_shader_parameter(key))
 
 
 func _live() -> void:

@@ -490,6 +490,13 @@ func setup(piece: Piece) -> void:
 			_course.problem.emit("The model %s doesn't work" % model)
 	_show_gathered()
 	_hide_behind(file.get("hide", []))
+	if "buildings" in _course:
+		_course.buildings.append(_indoors)
+
+
+## Whether a place is inside a house, for the camera.
+func _indoors(at: Vector3) -> bool:
+	return at.y <= float(_houses.get(Vector2i(floori(at.x / _scale), floori(at.z / _scale)), -INF))
 
 
 ## Boxes that fit inside the houses, made by hole-ideas/lincoln/game/make_hiders.py. Whatever
@@ -551,12 +558,12 @@ func _process(delta: float) -> void:
 	var from := eye.global_position
 	var to := from
 	var wide := -1.0
-	if from.y <= float(_houses.get(Vector2i(floori(from.x / _scale), floori(from.z / _scale)), -INF)):
+	if _indoors(from):
 		wide = INSIDE
 	elif game and is_instance_valid(game.ball) and not game.peek._faded.is_empty():
 		to = game.ball.global_position
 		# As wide as the window that scripts/peek.gd makes, and a bit.
-		wide = maxf(4.0, 0.33 * from.distance_to(to)) * 1.7 + 1.5
+		wide = from.distance_to(to) + 1.5
 	for each in _hiders:
 		var hides: bool = wide < 0.0 or (each.around as AABB).grow(wide).intersects_segment(from, to) == null
 		if each.hider.visible != hides:
@@ -631,6 +638,7 @@ func _show_gathered() -> void:
 	for key: Array in _gathered:
 		var shown := MeshInstance3D.new()
 		shown.mesh = _gathered[key].commit()
+		shown.set_meta("house", true)
 		shown.material_override = key[0]
 		add_child(shown)
 	_gathered.clear()
@@ -690,7 +698,7 @@ func _land(from: Dictionary, look: Material, green := []) -> void:
 	arrays[Mesh.ARRAY_INDEX] = order
 	var sheet := ArrayMesh.new()
 	sheet.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	Build.mesh(self, sheet, Vector3.ZERO, look)
+	Build.mesh(self, sheet, Vector3.ZERO, look).set_meta("ground", true)
 	if green:
 		var body := StaticBody3D.new()
 		add_child(body)
@@ -884,6 +892,7 @@ func _add_buildings(path: String, lift: Dictionary) -> bool:
 		var place: Transform3D = part[1]
 		place.origin.y += float(lift.get(part[2], 0.0))
 		shown.transform = Transform3D(Basis.from_scale(Vector3.ONE * _scale), Vector3.ZERO) * place
+		shown.set_meta("house", true)
 		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(shown)
 		# Not a plain mesh, which would be taken for a wall in front of the ball.
