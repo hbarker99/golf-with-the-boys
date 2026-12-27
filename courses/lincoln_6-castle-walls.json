@@ -323,21 +323,24 @@
 "along": 45,
 "reach": 16.5,
 "every": 8,
-"start": 0,
+"watch": 0.72,
+"away": 0,
 "back": 15
 },
 {
 "along": 97,
 "reach": 15,
 "every": -8,
-"start": 0.3,
+"watch": 0.46,
+"away": 4.4,
 "back": 70
 },
 {
 "along": 153,
 "reach": 15.5,
 "every": 8,
-"start": 0.55,
+"watch": 0.42,
+"away": 2.7,
 "back": 125
 }
 ],

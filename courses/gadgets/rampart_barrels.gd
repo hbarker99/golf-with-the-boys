@@ -6,6 +6,7 @@ extends Node3D
 ##
 ## A blast throws a rolling ball on the way it was already going, and one that lies still away
 ## from it. It goes mostly along the wall, because straight over the side is no fun at all.
+## It never leaves a blast fast enough to run the whole wall.
 
 const NEAR := 7.0
 const RADIUS := 0.62
@@ -14,7 +15,7 @@ const ACROSS := 0.3
 const MOST_ACROSS := 4.0
 const MOST_UP := 6.5
 const GAIN := 8.0
-const MOST_ALONG := 40.0
+const MOST_ALONG := 25.0
 ## The castle lawn, where a barrel that has gone over the side goes off.
 const LAWN := 13.0
 const PUFFS := 14
@@ -144,7 +145,7 @@ func _steer(at: Vector3) -> void:
 				ran = before.dot(way)
 		var along := now.dot(way)
 		if absf(ran) > 3.0:
-			along = signf(ran) * minf(maxf(absf(ran), absf(ran) * 0.9 + GAIN * near), maxf(MOST_ALONG, absf(ran)))
+			along = signf(ran) * minf(maxf(absf(ran), absf(ran) * 0.9 + GAIN * near), MOST_ALONG)
 		var across := clampf(now.dot(side) * ACROSS, -MOST_ACROSS, MOST_ACROSS)
 		var flung := way * along + side * across + Vector3.UP * minf(now.y, MOST_UP)
 		ball.linear_velocity = flung

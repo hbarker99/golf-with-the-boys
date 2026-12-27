@@ -4,13 +4,18 @@ extends Node3D
 ## chucked back to the dark stretch before that guard. It costs no stroke, only the ground.
 ## There is no light behind the barrels of rampart_barrels.gd, and none beyond `reach`.
 ##
-## When something blows up, every guard swings the light round to look at it for a moment, so
+## When something blows up nearby, a guard swings the light round to look at it for a moment, so
 ## the town side of the walk is dark. One that is too close gets knocked flat, light and all,
 ## unless he has a ball to throw back.
 ##
-## `guards` is a list of {"along", "reach", "every": seconds for a full turn, negative to turn
-## the other way, "start": how much of a turn they begin with, "back": how far along the walk
-## a ball is thrown back to}. Where the light is comes from the course's clock alone.
+## Each guard passes the light slowly over the walk, then looks away over the lawn for a moment,
+## which is when to putt. They are timed so that a hard putt that gets past the first one
+## reaches the second while he is watching.
+##
+## `guards` is a list of {"along", "reach", "every": seconds for a round, negative to turn the
+## other way, "watch": how much of the round is spent on the walk, "away": the second on the
+## clock at which the guard starts to look away, "back": how far along the walk a ball
+## is thrown back to}. Where the light is comes from the course's clock and the last bang.
 
 ## Half the angle of the light. What counts as seen is a touch narrower than what is drawn.
 const WIDE := 0.15
@@ -26,7 +31,10 @@ const SHADE := 2.0
 const SWING := 0.35
 const STARE := 3.2
 const BACK := 1.1
-## How near a bang knocks a guard over, and for how long.
+## How far to either side of straight across the walk the light goes slowly, in radians.
+const SWEEP := 1.2
+## How near a bang makes a guard look, how near it knocks a guard over, and for how long.
+const HEARS := 28.0
 const FLAT := 6.5
 const DOWN := 6.0
 const FETCH := 0.22
@@ -105,7 +113,7 @@ func _guard(from: Dictionary) -> Dictionary:
 	words.position = Vector3.UP * (TALL + 1.0)
 	words.visible = false
 	body.add_child(words)
-	return {"along": along, "foot": foot, "reach": float(from.reach), "every": float(from.every), "start": float(from.get("start", 0.0)),
+	return {"along": along, "foot": foot, "reach": float(from.reach), "every": float(from.every), "watch": float(from.watch), "away": float(from.away),
 		"back": float(from.back), "turns": turns, "beam": beam, "warm": warm, "bang": -99.0, "was": 0.0, "to": 0.0, "fell": -99.0, "pole": pole, "cup": cup, "words": words, "until": -9.0}
 
 
@@ -140,7 +148,16 @@ func _beam(reach: float) -> MeshInstance3D:
 func _facing(guard: Dictionary, later := 0.0) -> float:
 	var now: float = _course.clock + later
 	var way: Vector3 = _walk.ahead(guard.along)
-	var usual := atan2(way.z, way.x) + (now / float(guard.every) + float(guard.start)) * TAU
+	var town := way.cross(Vector3.DOWN)
+	# Slowly over the walk, then round over the lawn in a hurry.
+	var round := fposmod((now - guard.away) / absf(guard.every), 1.0)
+	var glance: float = 1.0 - guard.watch
+	var swept := SWEEP
+	if round < glance:
+		swept = lerpf(swept, TAU - swept, round / glance)
+	else:
+		swept = lerpf(-swept, swept, (round - glance) / guard.watch)
+	var usual := atan2(town.z, town.x) + swept * signf(guard.every)
 	# The clock can step back a little.
 	var since: float = now - guard.bang
 	if since > -0.5:
@@ -164,6 +181,8 @@ func _hear(at: Vector3, explosive: bool) -> void:
 	for i in _all.size():
 		var guard := _all[i]
 		var off: Vector3 = at - guard.foot
+		if off.length() > HEARS:
+			continue
 		guard.was = _facing(guard)
 		guard.to = atan2(off.z, off.x)
 		guard.bang = _course.clock
