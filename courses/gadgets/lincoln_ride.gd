@@ -1,0 +1,684 @@
+extends Node3D
+## Carries everyone from one Lincoln hole to the next. The balls hop back out of the cup,
+## and then it depends on `kind`:
+##   flock    pigeons pick them up and fly along `route`, a list of [x, y, z], while nine red
+##            jets go over at `pass`, [x, y, z, seconds, degrees]. It ends at the next tee, in the same place
+##   knight   a knight rides out of `gate`, [x, z], spears them all on a lance and takes them in
+##   sentence a judge comes out of `door`, [x, y, z, degrees], and sends them to chapel
+##   hoover   a hoover comes down through the ceiling and gets the lot
+## `cup` is the top of the hole and `to` the next course. `tee` is [x, y, z, degrees], where the
+## picture comes out over there, looking the way a player does. Put the piece at 0, 0, 0.
+##
+## All of it is only to look at, and nothing is made until the ride leaves.
+
+signal arrived
+
+## Smoke behind a jet, or the inside of a hose. UV.y runs from the front to the back.
+const SMOKE := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
+uniform vec3 paint : source_color = vec3(1.0);
+uniform float whole = 1.0;
+void fragment() {
+	float edge = 1.0 - pow(abs(UV.x - 0.5) * 2.0, 2.0);
+	float lumps = 0.78 + 0.22 * sin(UV.y * 90.0 + UV.x * 5.0) * sin(UV.y * 37.0);
+	ALBEDO = paint * (0.82 + 0.25 * lumps);
+	ALPHA = edge * lumps * smoothstep(0.0, 0.01, UV.y) * (1.0 - smoothstep(0.35, 1.0, UV.y)) * 0.9 * whole;
+}
+"""
+const HOSE := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled;
+uniform float gone = 0.0;
+void fragment() {
+	float along = UV.y * 26.0 + gone;
+	float rib = pow(0.5 + 0.5 * cos(along * 6.28318), 3.0);
+	float wind = 0.5 + 0.5 * sin((UV.x * 3.0 + along * 0.21) * 6.28318);
+	vec3 paint = mix(vec3(0.10, 0.09, 0.11), vec3(0.52, 0.16, 0.15), rib);
+	paint += vec3(0.16, 0.14, 0.12) * pow(wind, 8.0);
+	float far = length(VERTEX);
+	ALBEDO = mix(paint, vec3(1.0, 0.98, 0.9), smoothstep(24.0, 48.0, far));
+}
+"""
+const DARK := Color("050406")
+## The pigeons: when they come, when they have hold of the balls, and how long the way is.
+const LIFT := 2.1
+const LAP := 9.6
+const HORSE_FAR := 36.0
+const HORSE_NEAR := 5.6
+
+static var _smoke: Shader
+static var _hose: Shader
+
+var to := ""
+
+var _course: Course
+var _kit: RefCounted
+var _square: GDScript
+var _models: GDScript
+var _piece: Piece
+var _kind := "flock"
+var _cup := Vector3.ZERO
+var _tee := Vector3.ZERO
+var _yaw := 0.0
+var _colors: Array[Color] = []
+var _balls: Array[MeshInstance3D] = []
+var _camera: Camera3D
+var _first := Transform3D.IDENTITY
+var _time := 0.0
+var _over := 10.0
+## Things that happen once: [when, what to call].
+var _cues: Array[Array] = []
+
+var _route := Curve3D.new()
+var _birds: Array[Dictionary] = []
+var _jets: Array[Node3D] = []
+var _pass := Vector3.ZERO
+var _pass_at := 7.0
+var _pass_way := Basis.IDENTITY
+
+var _horse: Node3D
+var _rider: Node3D
+var _in := Vector3.FORWARD
+var _shapes := {}
+
+var _judge: Node3D
+var _warder: Node3D
+var _leaf: Node3D
+var _hole: MeshInstance3D
+var _door := Vector3.ZERO
+var _out := Vector3.BACK
+
+var _nozzle: Node3D
+var _flag: Array[Node3D] = []
+var _guard: Node3D
+var _guard_home := Vector3.ZERO
+var _inside: MeshInstance3D
+
+
+func setup(piece: Piece) -> void:
+	_course = piece.course
+	_piece = piece
+	to = str(piece.data.get("to", ""))
+	_kind = str(piece.data.get("kind", _kind))
+	_cup = _place(piece.data.get("cup", [0, 0, 0]))
+	var tee: Array = piece.data.get("tee", [0, 0, 0, 0])
+	_tee = _place(tee)
+	_yaw = deg_to_rad(float(tee[3]))
+	_square = _course.gadget("square_kit.gd")
+	_models = _course.gadget("yard_models.gd")
+	add_to_group("ride")
+	set_process(false)
+	# Read while the hole loads, so that nothing stops when the ride leaves. The next hole
+	# needs both of these as well.
+	if _kind == "knight":
+		_shapes = _models.meshes(_course, "lincoln-joust.glb")
+	elif _kind == "sentence":
+		_shapes = _models.meshes(_course, "lincoln-chapel.glb")
+
+
+func _place(at: Array) -> Vector3:
+	return Vector3(at[0], at[1], at[2])
+
+
+func board(color: Color, _from: Vector3) -> void:
+	_colors.append(color)
+
+
+func leave(camera: Camera3D) -> void:
+	_camera = camera
+	_first = camera.global_transform
+	_time = 0.0
+	_kit = _course.gadget("ride_kit.gd").new()
+	_kit.start(_course)
+	if _colors.is_empty():
+		_colors.append(Color.WHITE)
+	_balls = _kit.balls(self, _colors)
+	var green := _course.pieces.get("green") as Piece
+	if green:
+		# Some are hidden, because the hole put up a better flag.
+		for each: Node3D in _kit.flag(green):
+			if each.visible:
+				_flag.append(each)
+	match _kind:
+		"flock":
+			_begin_flock()
+		"knight":
+			_begin_knight()
+		"sentence":
+			_begin_sentence()
+		"hoover":
+			_begin_hoover()
+	set_process(true)
+	_process(0.0)
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	if not is_instance_valid(_camera):
+		return
+	while not _cues.is_empty() and _time >= float(_cues[0][0]):
+		(_cues.pop_front()[1] as Callable).call()
+	match _kind:
+		"flock":
+			_fly()
+		"knight":
+			_joust()
+		"sentence":
+			_try()
+		"hoover":
+			_suck()
+	if _time >= _over:
+		set_process(false)
+		_camera.fov = 65.0
+		_camera.global_transform = _behind_tee()
+		arrived.emit()
+
+
+## Where a player looks from at the next tee, near enough for the game to glide in from.
+func _behind_tee() -> Transform3D:
+	var way := Vector3.FORWARD.rotated(Vector3.UP, _yaw)
+	return Transform3D(Basis(), _tee - way * 8.0 + Vector3.UP * 3.6).looking_at(_tee + way * 6.0, Vector3.UP)
+
+
+## Moves the camera to a place, from wherever it was when the ride left.
+func _film(from: Vector3, look: Vector3, wide := 65.0) -> void:
+	var there := Transform3D(Basis(), from).looking_at(look, Vector3.UP)
+	_camera.global_transform = _first.interpolate_with(there, smoothstep(0.0, 0.9, _time))
+	_camera.fov = wide
+
+
+func _sound(file: String, volume := 0.0) -> void:
+	var path := _course.gadget_folder.path_join("../sounds").path_join(file).simplify_path()
+	if not FileAccess.file_exists(path):
+		return
+	var made := AudioStreamPlayer.new()
+	made.stream = AudioStreamOggVorbis.load_from_file(path)
+	made.volume_db = volume
+	add_child(made)
+	made.play()
+
+
+# --- Pigeons and jets ----------------------------------------------------
+
+func _begin_flock() -> void:
+	var points: Array = [[_cup.x, _cup.y, _cup.z]]
+	points.append_array(_piece.data.get("route", []))
+	points.append([_tee.x, _tee.y, _tee.z])
+	for i in points.size():
+		var lean := (_place(points[mini(points.size() - 1, i + 1)]) - _place(points[maxi(0, i - 1)])) / 6.0
+		_route.add_point(_place(points[i]), -lean, lean)
+	var life := _course.pieces.get("life") as Piece
+	var some: Array = life.get_child(0).get("_pigeons") if life and life.get_child_count() else []
+	var body: Mesh = some[0].body.mesh if not some.is_empty() else null
+	var wing: Mesh = some[0].wings[0].mesh if not some.is_empty() else null
+	if body:
+		# A few more than there are balls, or it's hardly a flock.
+		for i in maxi(_balls.size() + 4, 9):
+			_birds.append(_bird(body, wing, i))
+	var where: Array = _piece.data.get("pass", [0, 80, 0, 7])
+	_pass = _place(where)
+	_pass_at = float(where[3])
+	_pass_way = Basis(Vector3.UP, deg_to_rad(float(where[4]) if where.size() > 4 else 0.0))
+	_build_jets()
+	_over = LIFT + LAP + 0.2
+	_cues = [[1.0, _sound.bind("lincoln-wings.ogg")], [LIFT, _sound.bind("lincoln-wings.ogg")], [_pass_at - 2.6, _sound.bind("lincoln-jets.ogg")]]
+
+
+func _bird(body: Mesh, wing: Mesh, i: int) -> Dictionary:
+	var bird := Node3D.new()
+	# Big for a pigeon, so that they're easy to follow on a phone.
+	bird.scale = Vector3.ONE * 3.4
+	bird.visible = false
+	add_child(bird)
+	var shown := MeshInstance3D.new()
+	shown.mesh = body
+	shown.rotation.x = 0.35
+	bird.add_child(shown)
+	var wings: Array[Node3D] = []
+	for side: float in [1.0, -1.0]:
+		var one := MeshInstance3D.new()
+		one.mesh = wing
+		one.position = Vector3(0.03 * side, 0.165, -0.01)
+		if side < 0.0:
+			one.rotation.y = PI
+			one.scale.z = -1.0
+		shown.add_child(one)
+		wings.append(one)
+	return {"bird": bird, "wings": wings, "seed": i * 1.37,
+		"spot": Vector3(sin(i * 2.4), 0.45 * cos(i * 1.7), cos(i * 2.4)) * (0.8 + 0.62 * sqrt(i))}
+
+
+func _build_jets() -> void:
+	if _smoke == null:
+		_smoke = Shader.new()
+		_smoke.code = SMOKE
+	var red := Build.material(Color("c8171e"))
+	var white := Build.material(Color("f2f2f2"))
+	var glass := Build.material(Color("20242c"))
+	for i in 9:
+		# A diamond, with the leader in front.
+		var row: int = [0, 1, 1, 2, 2, 2, 3, 3, 4][i]
+		var across: float = [0.0, -1.0, 1.0, -2.0, 0.0, 2.0, -1.0, 1.0, 0.0][i]
+		var jet := Node3D.new()
+		jet.set_meta("spot", Vector3(across * 11.0, -row * 1.2, row * 13.0))
+		add_child(jet)
+		var hull := Build.mesh(jet, Build.cylinder_mesh(1.05, 14.0, 0.5), Vector3.ZERO, red)
+		hull.rotation.x = -PI / 2.0
+		Build.mesh(jet, Build.sphere_mesh(0.55, 8), Vector3(0, 0, -7.0), red).scale = Vector3(1, 1, 3.2)
+		Build.mesh(jet, Build.sphere_mesh(0.8, 8), Vector3(0, 0.75, -3.4), glass).scale = Vector3(0.8, 0.8, 2.6)
+		var wings := SurfaceTool.new()
+		wings.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for side: float in [-1.0, 1.0]:
+			_plate(wings, Vector3(0, -0.2, -2.2), Vector3(0, -0.2, 3.4), Vector3(side * 7.4, -0.1, 3.9), Vector3(side * 7.4, -0.1, 2.3))
+			_plate(wings, Vector3(0, 0.3, 4.4), Vector3(0, 0.3, 7.0), Vector3(side * 3.2, 0.3, 7.4), Vector3(side * 3.2, 0.3, 6.3))
+		_plate(wings, Vector3(0, 0.4, 3.6), Vector3(0, 0.4, 7.0), Vector3(0, 3.7, 7.8), Vector3(0, 3.7, 6.3))
+		wings.generate_normals()
+		var flat := red.duplicate() as StandardMaterial3D
+		flat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		Build.mesh(jet, wings.commit(), Vector3.ZERO, flat)
+		for side: float in [-1.0, 1.0]:
+			Build.mesh(jet, Build.box_mesh(Vector3(5.0, 0.12, 0.5)), Vector3(side * 3.6, -0.32, 2.2), white).rotation.y = -side * 0.45
+		var paint := ShaderMaterial.new()
+		paint.shader = _smoke
+		paint.set_shader_parameter("paint", [Color("d8242b"), Color.WHITE, Color("2a5bd0")][0 if across < 0.0 else 1 if across == 0.0 else 2])
+		var trail := SurfaceTool.new()
+		trail.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for up: bool in [false, true]:
+			_ribbon(trail, up)
+		var shown := Build.mesh(jet, trail.commit(), Vector3.ZERO, paint)
+		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		jet.visible = false
+		_jets.append(jet)
+
+
+func _plate(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	for at: Vector3 in [a, b, c, a, c, d]:
+		tool.add_vertex(at)
+
+
+## 420 m of smoke that gets wider.
+func _ribbon(tool: SurfaceTool, up: bool) -> void:
+	for corner: Array in [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]:
+		var wide: float = (corner[0] - 0.5) * (1.1 if corner[1] == 0 else 9.0)
+		tool.set_uv(Vector2(corner[0], corner[1]))
+		tool.add_vertex(Vector3(0.0 if up else wide, wide if up else 0.0, 7.6 + 420.0 * corner[1]))
+
+
+func _fly() -> void:
+	var long := _route.get_baked_length()
+	var part := clampf((_time - LIFT) / LAP, 0.0, 1.0)
+	# Up gently, and down gently.
+	var gone := long * lerpf(part, smoothstep(0.0, 1.0, part), 0.75)
+	var middle := _route.sample_baked(gone, true)
+	var way := _route.sample_baked(minf(long, gone + 5.0), true) - _route.sample_baked(maxf(0.0, gone - 5.0), true)
+	var turn := atan2(way.x, way.z) if Vector2(way.x, way.z).length() > 0.5 else _yaw + PI
+	# Close together at both ends, and blown about when the jets go over.
+	var loose := smoothstep(0.0, 0.12, part) * (1.0 - smoothstep(0.86, 1.0, part))
+	var blown := smoothstep(_pass_at - 0.1, _pass_at + 0.25, _time) * (1.0 - smoothstep(_pass_at + 0.4, _pass_at + 1.7, _time))
+	_kit.hop_out(_balls, _cup, _time)
+	for i in _birds.size():
+		var each := _birds[i]
+		var bird: Node3D = each.bird
+		var spot: Vector3 = each.spot
+		var down := i < _balls.size()
+		var beside: Vector3 = _kit.place(i, _balls.size(), _cup) if down else _cup + spot * 1.6 + Vector3.UP * 1.6
+		var wobble := Vector3(sin(_time * 1.9 + each.seed), sin(_time * 2.7 + each.seed * 2.0), cos(_time * 2.2 + each.seed)) * 0.35
+		var here := middle + (spot * (1.0 + 1.6 * blown)).rotated(Vector3.UP, turn) + wobble * loose + Vector3.UP * (0.5 + 2.0 * blown * sin(each.seed * 9.0))
+		var ending := middle + Vector3(spot.x, 0, spot.z) * 0.55 + Vector3.UP * (0.0 if down else 1.4)
+		here = here.lerp(ending, smoothstep(0.86, 0.99, part))
+		# The balls are on their feet, so their place is where the ball is.
+		here = beside.lerp(here, smoothstep(0.0, 0.07, part))
+		var come := smoothstep(0.75 + 0.05 * i, LIFT - 0.3, _time)
+		var high := Vector3(sin(each.seed * 3.0) * 7.0 - 6.0, 13.0, cos(each.seed * 5.0) * 7.0) * (1.0 - come)
+		bird.visible = _time > 0.7
+		bird.global_position = here + high + Vector3.UP * 0.14
+		var bank := 0.9 * blown * sin(each.seed * 7.0 + _time * 7.0)
+		var pitch := 0.0
+		bird.rotation = Vector3(pitch, lerp_angle(_yaw + PI + each.seed, turn, smoothstep(0.0, 0.05, part)), bank)
+		var beat := sin(_time * 34.0 + each.seed) * 0.95 + 0.2
+		each.wings[0].rotation.z = beat
+		each.wings[1].rotation.z = beat if each.wings[1].scale.z > 0.0 else -beat
+		if down and _time >= LIFT:
+			_balls[i].global_position = here
+	for jet in _jets:
+		var late := _time - _pass_at
+		jet.visible = late > -3.2
+		jet.global_transform = Transform3D(_pass_way, _pass + _pass_way * (Vector3(0, 0, -115.0 * late) + jet.get_meta("spot")))
+	# From behind them, a bit to one side, and down to where the player will be standing.
+	var back := maxf(0.0, gone - 11.0)
+	var from := _route.sample_baked(back, true) + Vector3.UP * 3.2
+	var look := _route.sample_baked(minf(long, gone + 7.0), true)
+	var start := _cup + Vector3(-9.0, 3.8, 3.5)
+	from = start.lerp(from, smoothstep(0.02, 0.2, part))
+	look = (_cup + Vector3.UP * 1.2).lerp(middle, smoothstep(0.0, 0.06, part)).lerp(look, smoothstep(0.04, 0.2, part))
+	look.y += 4.5 * smoothstep(_pass_at - 2.6, _pass_at - 1.3, _time) * (1.0 - smoothstep(_pass_at - 0.1, _pass_at + 1.0, _time))
+	var shake: Vector3 = _kit.shake(_time, 0.28 * smoothstep(0.7, 0.0, absf(_time - _pass_at)))
+	_film(from + shake, look, 65.0 + 6.0 * loose)
+	var end := smoothstep(0.80, 0.98, part)
+	if end > 0.0:
+		_camera.global_transform = _camera.global_transform.interpolate_with(_behind_tee(), end)
+
+
+# --- The knight ----------------------------------------------------------
+
+func _begin_knight() -> void:
+	var gate: Array = _piece.data.get("gate", [0, 0])
+	_in = (Vector3(gate[0], 0, gate[1]) - Vector3(_cup.x, 0, _cup.z)).normalized()
+	_horse = Node3D.new()
+	add_child(_horse)
+	_rider = _course.gadget("yard_joust.gd").new()
+	_rider._course = _course
+	_rider._models = _models
+	_rider._raise_dust(_horse)
+	if not _shapes.is_empty():
+		_rider._dress(_horse, _shapes, "red")
+	for beat: AudioStreamPlayer3D in _rider._hooves:
+		beat.volume_db = 2.0
+	_over = 8.6
+	_cues = [[3.0, _say.bind(_horse, "You're late for the joust.", 5.6)], [4.5, _course.whoosh.emit.bind(_cup)]]
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_rider) and not _rider.is_inside_tree():
+		_rider.queue_free()
+
+
+## In front of everything, since doors and lances get in the way.
+func _say(who: Node3D, text: String, high: float) -> void:
+	var words := Label3D.new()
+	words.text = text
+	words.font_size = 64
+	words.outline_size = 18
+	words.pixel_size = 0.0085
+	words.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	words.no_depth_test = true
+	words.outline_render_priority = 89
+	words.render_priority = 90
+	words.position = Vector3(0, high, 0)
+	who.add_child(words)
+	var gone := words.create_tween()
+	gone.tween_interval(1.7)
+	gone.tween_property(words, "modulate:a", 0.0, 0.3)
+	gone.parallel().tween_property(words, "outline_modulate:a", 0.0, 0.3)
+	gone.tween_callback(words.queue_free)
+
+
+## Down into the cup, so that it isn't in the picture.
+func _lower_flag() -> void:
+	for each in _flag:
+		each.position.y -= 6.0 * get_process_delta_time() / 0.6
+		each.visible = _time < 0.6
+
+
+## The ground of the square. In the gateway the file only knows the setts either side of it.
+func _ground(at: Vector3) -> float:
+	var shapes := _course.ground(str(_piece.data.get("shapes", "")))
+	return _square.height(shapes, at.x / 1.6, at.z / 1.6) * 1.6 if not shapes.is_empty() else _cup.y
+
+
+func _joust() -> void:
+	_kit.hop_out(_balls, _cup, _time, 0.9)
+	var side := _in.cross(Vector3.UP).normalized()
+	# How far up the gateway the horse is, from the cup.
+	var out := HORSE_FAR
+	var pace := 0.0
+	if _time < 5.6:
+		var part := clampf((_time - 0.7) / 2.1, 0.0, 1.0)
+		out = lerpf(HORSE_FAR, HORSE_NEAR, 1.0 - pow(1.0 - part, 1.8))
+		pace = 1.0 - smoothstep(0.75, 1.0, part) if part > 0.0 else 0.0
+	else:
+		var gone := _time - 6.1
+		out = HORSE_NEAR + 5.0 * maxf(0.0, gone) + 5.5 * pow(maxf(0.0, gone), 2.0) * 0.5
+		pace = smoothstep(0.0, 0.5, gone)
+	# Forward a step to spear them, and back again.
+	var stab := smoothstep(4.25, 4.55, _time) * (1.0 - smoothstep(4.9, 5.4, _time))
+	out -= 1.1 * stab
+	var at := _cup + _in * out
+	at.y = _ground(at)
+	var beat := _time * 13.0
+	_horse.global_position = at + Vector3.UP * 0.28 * pace * absf(sin(beat))
+	var round_ := smoothstep(5.3, 6.2, _time)
+	_horse.rotation = Vector3(0.05 * pace * sin(beat * 2.0) + 0.22 * sin(round_ * PI), atan2(_in.x, _in.z) + PI * round_, 0)
+	_horse.visible = _time > 0.6
+	for legs: Array in _rider._legs:
+		for k in 4:
+			var step := beat * 0.5 + (0.0 if k < 2 else 2.4) + (k % 2) * 0.7
+			var hip := legs[k] as Node3D
+			hip.rotation.x = -0.75 * pace * sin(step) - (0.5 * sin(round_ * PI) if k < 2 else 0.0)
+			(hip.get_child(0) as Node3D).rotation.x = pace * (0.35 + 1.0 * maxf(0.0, cos(step))) * (1.0 if k < 2 else 0.8)
+	_rider._dust[0].emitting = pace > 0.5
+	for hoof: AudioStreamPlayer3D in _rider._hooves:
+		if hoof.playing != (pace > 0.2):
+			hoof.playing = pace > 0.2
+	if not _rider._lances.is_empty():
+		var arm: Node3D = _rider._lances[0]
+		# Up while riding, down into the balls, and up again with the lot of them on it.
+		var low := smoothstep(3.4, 4.2, _time) * (1.0 - smoothstep(4.9, 5.5, _time))
+		arm.rotation = Vector3(lerpf(-0.95 if _time < 4.6 else -0.62, 0.42, low), -0.16 - 0.17 * low, 0)
+		for i in _balls.size():
+			# One after another onto the lance, like a kebab.
+			var on := clampf((_time - 4.45 - 0.35 * i / _balls.size()) / 0.22, 0.0, 1.0)
+			var held: Vector3 = arm.global_transform * (Vector3(0, 0, 2.62 - 0.225 * i).rotated(Vector3.UP, 0.16))
+			_balls[i].global_position = _balls[i].global_position.lerp(held, on)
+	var from := _cup - _in * 6.2 + side * 5.4 + Vector3.UP * 3.0
+	var look := _cup + _in * 6.0 + Vector3.UP * 1.9
+	var chase := smoothstep(5.7, 7.4, _time)
+	var follow := _cup + _in * maxf(-5.5, out - 9.5)
+	follow.y = _ground(follow) + 3.3
+	from = from.lerp(follow, chase)
+	look = look.lerp(_horse.global_position + Vector3.UP * 3.0, smoothstep(5.6, 6.6, _time))
+	_film(from + _kit.shake(_time, 0.05 * pace * chase), look)
+	_kit.veil(self, _camera, DARK, smoothstep(_over - 0.85, _over - 0.15, _time))
+
+
+# --- The judge -----------------------------------------------------------
+
+func _begin_sentence() -> void:
+	var door: Array = _piece.data.get("door", [0, 0, 0, 0])
+	_door = _place(door)
+	var turn := deg_to_rad(float(door[3]))
+	_out = Vector3.BACK.rotated(Vector3.UP, turn)
+	var black := StandardMaterial3D.new()
+	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	black.albedo_color = Color("0c0907")
+	_hole = Build.mesh(self, Build.box_mesh(Vector3(2.24, 4.4, 0.06)), Vector3.ZERO, black)
+	_hole.global_transform = Transform3D(Basis(Vector3.UP, turn), _door + Vector3.UP * 2.2 + _out * 0.3)
+	_leaf = Node3D.new()
+	add_child(_leaf)
+	_leaf.global_transform = Transform3D(Basis(Vector3.UP, turn), _door - _out.cross(Vector3.UP) * -1.12 + _out * 0.42)
+	var oak := Build.material(Color("10131f"))
+	var frame := Build.material(Color("0a0c14"))
+	Build.mesh(_leaf, Build.box_mesh(Vector3(2.24, 4.4, 0.14)), Vector3(1.12, 2.2, 0), oak)
+	for row in 3:
+		for side: float in [-1.0, 1.0]:
+			Build.mesh(_leaf, Build.box_mesh(Vector3(0.82, 1.12, 0.05)), Vector3(1.12 + side * 0.52, 0.85 + row * 1.38, 0.08), frame)
+	Build.mesh(_leaf, Build.sphere_mesh(0.1, 8), Vector3(2.02, 2.1, 0.16), Build.material(Color("c98a2b")))
+	# The judge from the yard, if that model is here. If not, the warder does the talking.
+	var guests := _course.pieces.get("guests") as Piece
+	if guests and guests.get_child_count():
+		for each: Dictionary in guests.get_child(0).get("_all"):
+			if each.who == "judge":
+				_judge = Node3D.new()
+				add_child(_judge)
+				Build.mesh(_judge, (each.shown as MeshInstance3D).mesh, Vector3.ZERO, each.look).scale = Vector3.ONE * 1.7
+	_warder = Node3D.new()
+	add_child(_warder)
+	if _shapes.has("warder"):
+		_models.add(_warder, _shapes, "warder").scale = Vector3.ONE * 1.8
+	var speaker := _judge if _judge else _warder
+	var last := 5.0 + 0.16 * _balls.size()
+	_over = last + 3.7
+	_cues = [[0.5, _sound.bind("lincoln-bolt.ogg")], [1.9, _say.bind(speaker, "Guilty.", 4.0)], [3.7, _say.bind(speaker, "Slow play. Off to chapel.", 4.0)],
+		[last + 0.2, _say.bind(_warder, "And you.", 4.0)], [last + 2.65, _slam]]
+
+
+func _slam() -> void:
+	_sound("lincoln-slam.ogg")
+	_course.whoosh.emit(_door)
+
+
+func _try() -> void:
+	_lower_flag()
+	_kit.hop_out(_balls, _cup, _time)
+	var side := _out.cross(Vector3.UP).normalized()
+	var last := 5.0 + 0.16 * _balls.size()
+	var shut := last + 2.3
+	var open := smoothstep(0.7, 1.3, _time) - pow(clampf((_time - shut) / 0.38, 0.0, 1.0), 2.0)
+	_leaf.rotation.y = atan2(_out.x, _out.z) - 2.75 * open
+	_leaf.visible = _time > 0.4
+	_hole.visible = _time > 0.6
+	if _judge:
+		_walk_out(_judge, 1.0, 1.8, _out * 1.9, side * 2.4 + _out * 2.7, last + 0.75)
+	_walk_out(_warder, 2.6, 3.5, _out * 1.4, side * -2.0 + _out * 1.6, last + 1.5)
+	for i in _balls.size():
+		# The last one hangs back until it's told.
+		var begun := 5.0 + 0.16 * i + (0.75 if i == _balls.size() - 1 else 0.0)
+		var part := clampf((_time - begun) / 1.0, 0.0, 1.0)
+		if part <= 0.0:
+			continue
+		var from: Vector3 = _kit.place(i, _balls.size(), _cup)
+		var step := _door + _out * 3.4 + Vector3.UP * Ball.RADIUS
+		var inside := _door - _out * 0.6 + Vector3.UP * Ball.RADIUS
+		var at := from.lerp(step, clampf(part / 0.6, 0.0, 1.0)) if part < 0.6 else step.lerp(inside, (part - 0.6) / 0.4)
+		at.y = lerpf(from.y, step.y, smoothstep(0.0, 0.6, part)) + 0.7 * absf(sin(part * PI * 3.0)) * (1.0 - part)
+		_balls[i].global_position = at
+		_balls[i].visible = part < 0.95
+	var from := _cup + _out * 6.2 + side * 3.6 + Vector3.UP * 3.0
+	var near := _door + _out * 6.4 + Vector3.UP * 2.6
+	from = from.lerp(near, smoothstep(1.2, 4.0, _time) * 0.55 + smoothstep(last, shut, _time) * 0.45)
+	var look := (_cup + Vector3.UP * 1.6).lerp(_door + Vector3.UP * 2.0, smoothstep(0.5, 1.8, _time) * 0.8 + smoothstep(last, shut, _time) * 0.2)
+	_film(from + _kit.shake(_time, 0.16 * smoothstep(0.35, 0.0, absf(_time - shut - 0.42))), look)
+	_kit.veil(self, _camera, DARK, smoothstep(shut + 0.55, shut + 1.05, _time))
+
+
+## Out of the door, off to one side, and back in at `back`.
+func _walk_out(who: Node3D, from: float, until: float, step: Vector3, stand: Vector3, back: float) -> void:
+	var part := clampf((_time - from) / (until - from), 0.0, 1.0) - clampf((_time - back) / 0.8, 0.0, 1.0)
+	who.visible = part > 0.0
+	var first := _door - _out * 0.7
+	var at := first.lerp(_door + step, minf(1.0, part * 2.0)) if part < 0.5 else (_door + step).lerp(_door + stand, part * 2.0 - 1.0)
+	var walking := part > 0.0 and part < 1.0
+	who.global_position = at + Vector3.UP * (0.12 * absf(sin(_time * 11.0)) if walking else 0.0)
+	var face := atan2(_out.x, _out.z)
+	who.rotation = Vector3(0, face + (PI if _time > back and walking and who == _warder else 0.0), 0.05 * sin(_time * 11.0) if walking else 0.0)
+
+
+# --- The hoover ----------------------------------------------------------
+
+func _begin_hoover() -> void:
+	_nozzle = Node3D.new()
+	add_child(_nozzle)
+	var red := Build.material(Color("c4252b"))
+	var dark := Build.material(Color("22222a"))
+	var steel := Build.material(Color("c9ced6"))
+	steel.metallic = 0.7
+	steel.roughness = 0.3
+	Build.mesh(_nozzle, Build.box_mesh(Vector3(5.6, 1.0, 2.0)), Vector3(0, 0.75, 0), red)
+	var hood := Build.mesh(_nozzle, Build.cylinder_mesh(1.5, 1.6, 0.62), Vector3(0, 1.9, 0), red)
+	hood.scale = Vector3(1.35, 1, 0.66)
+	Build.mesh(_nozzle, Build.box_mesh(Vector3(5.75, 0.3, 2.15)), Vector3(0, 0.2, 0), dark)
+	Build.mesh(_nozzle, Build.box_mesh(Vector3(5.2, 0.1, 1.5)), Vector3(0, 0.03, 0), Build.material(Color("050507")))
+	for x in 13:
+		Build.mesh(_nozzle, Build.box_mesh(Vector3(0.12, 0.34, 0.16)), Vector3(-2.7 + x * 0.45, -0.08, 1.0), Build.material(Color("d9cda8")))
+	Build.mesh(_nozzle, Build.box_mesh(Vector3(2.4, 0.3, 0.06)), Vector3(0, 0.85, 1.02), Build.material(Color("f3efe4")))
+	Build.mesh(_nozzle, Build.cylinder_mesh(0.62, 9.0), Vector3(0, 7.0, 0), steel)
+	Build.mesh(_nozzle, Build.cylinder_mesh(0.8, 0.7), Vector3(0, 11.6, 0), dark)
+	for i in 34:
+		Build.mesh(_nozzle, Build.cylinder_mesh(0.78 if i % 2 else 0.66, 0.62), Vector3(0, 12.2 + i * 0.6, 0), dark)
+	if _hose == null:
+		_hose = Shader.new()
+		_hose.code = HOSE
+	var paint := ShaderMaterial.new()
+	paint.shader = _hose
+	# The way up it, out of sight above the roof.
+	var tube := CylinderMesh.new()
+	tube.top_radius = 2.4
+	tube.bottom_radius = 2.4
+	tube.height = 60.0
+	tube.cap_top = false
+	tube.cap_bottom = false
+	tube.radial_segments = 28
+	tube.rings = 1
+	_inside = Build.mesh(self, tube, _cup + Vector3.UP * 160.0, paint)
+	_inside.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_inside.visible = false
+	# The warder has a word with it.
+	var people := _course.pieces.get("people") as Piece
+	if people and people.get_child_count():
+		_guard = people.get_child(0).get("_warder")
+	if _guard:
+		people.get_child(0).set_physics_process(false)
+		_guard_home = _guard.global_position
+	_over = 8.7
+	_cues = [[0.8, _sound.bind("lincoln-hoover.ogg")], [2.0, _course.whoosh.emit.bind(_cup)], [4.35, _course.whoosh.emit.bind(_cup)], [6.2, _course.whoosh.emit.bind(_cup)]]
+	if _guard:
+		_cues.insert(2, [2.5, _say.bind(_guard, "Oi. That's evidence.", 5.8)])
+
+
+func _suck() -> void:
+	const DOWN := 2.3
+	const TAKE := 3.0
+	const DIVE := 5.4
+	const UP := 6.2
+	_kit.hop_out(_balls, _cup, _time)
+	var low := smoothstep(0.7, DOWN, _time)
+	var hum := smoothstep(DOWN - 0.4, DOWN, _time)
+	var at := _cup + Vector3(0.7 * sin(maxf(0.0, _time - DOWN) * 2.6) * hum, lerpf(33.0, 2.5, low), 0)
+	_nozzle.global_position = at + _kit.shake(_time, 0.035 * hum)
+	_nozzle.rotation = Vector3(0, 0.45 + 0.25 * sin(_time * 1.8), 0.05 * sin(_time * 2.6))
+	var many := _balls.size()
+	for i in many:
+		var begun := TAKE + 0.8 * i / many
+		var home: Vector3 = _kit.place(i, many, _cup)
+		if _time < DOWN - 0.2:
+			continue
+		if _time < begun:
+			# Trying to stay where they are.
+			var worry := smoothstep(DOWN - 0.2, begun, _time)
+			_balls[i].global_position = home + _kit.shake(_time + i, 0.09 * worry) + Vector3.UP * (0.09 + 0.25 * worry * absf(sin(_time * 21.0 + i)))
+			continue
+		var part := clampf((_time - begun) / 0.42, 0.0, 1.0)
+		var swirl := (home - _cup).rotated(Vector3.UP, part * 5.0) * (1.0 - part)
+		_balls[i].global_position = _cup.lerp(_nozzle.global_position + Vector3.UP * 0.2, part * part) + swirl
+		_balls[i].visible = part < 1.0
+	# The flag goes after them, and then the warder, boots last.
+	for each in _flag:
+		each.global_position.y += maxf(0.0, _time - 3.9) * 40.0 * get_process_delta_time()
+		each.visible = _time < 4.3
+	if _guard:
+		var spot := _cup + Vector3(-3.5, 0, 1.6)
+		var there := smoothstep(0.3, 1.9, _time)
+		var part := clampf((_time - 4.35) / 0.75, 0.0, 1.0)
+		var up := part * part
+		_guard.global_position = _guard_home.lerp(spot, there).lerp(_nozzle.global_position + Vector3.DOWN * 0.8, up)
+		if part <= 0.0:
+			_guard.global_position += Vector3.UP * 0.1 * absf(sin(_time * 11.0)) * float(there < 1.0) + _kit.shake(_time, 0.05 * smoothstep(3.4, 4.3, _time))
+		# The model faces -z, and goes in head first with its boots trailing.
+		var face := Basis(Vector3.UP, atan2(-(_cup.x - spot.x), -2.2))
+		_guard.global_basis = Basis(Vector3.BACK, -1.25 * sin(part * PI)) * face * Basis.from_scale(Vector3.ONE * (1.0 - 0.72 * up))
+		_guard.visible = part < 1.0
+	var from := _cup + Vector3(6.0, 3.3, 7.4)
+	var look := _cup + Vector3.UP * lerpf(1.0, 2.0, low)
+	look.y += 6.0 * smoothstep(0.7, 1.2, _time) * (1.0 - smoothstep(1.4, DOWN, _time))
+	# And then it notices whoever is watching.
+	var dive := pow(clampf((_time - DIVE) / (UP - DIVE), 0.0, 1.0), 2.4)
+	from = from.lerp(_nozzle.global_position + Vector3(0, -0.6, 0.3), dive)
+	look = look.lerp(_nozzle.global_position + Vector3.UP * 1.2, smoothstep(DIVE - 0.3, DIVE + 0.2, _time))
+	if _time < UP:
+		_film(from + _kit.shake(_time, 0.05 * hum + 0.3 * dive), look, 65.0 + 22.0 * dive)
+		_kit.veil(self, _camera, DARK, smoothstep(UP - 0.18, UP - 0.02, _time))
+		return
+	var gone := _time - UP
+	_inside.visible = true
+	(_inside.material_override as ShaderMaterial).set_shader_parameter("gone", gone * 9.0)
+	var middle := _cup + Vector3.UP * 160.0
+	for i in many:
+		var turn := i * 2.4 + gone * (4.0 + i % 3)
+		_balls[i].visible = true
+		_balls[i].scale = Vector3.ONE * 2.2
+		_balls[i].global_position = middle + Vector3(cos(turn) * 1.1, -9.0 + 0.8 * i + 2.0 * sin(gone * 3.0 + i), sin(turn) * 1.1)
+	_camera.fov = 88.0
+	var eye := middle + Vector3(0.4 * sin(gone * 5.0), -18.0, 0.4 * cos(gone * 4.0))
+	_camera.global_transform = Transform3D(Basis(Vector3.RIGHT, PI / 2.0) * Basis(Vector3.BACK, gone * 1.4), eye)
+	_kit.veil(self, _camera, DARK if gone < 0.8 else Color("fffbe9"), maxf(1.0 - smoothstep(0.02, 0.25, gone), smoothstep(_over - 0.75, _over - 0.1, _time)))
