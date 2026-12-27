@@ -1,0 +1,19 @@
+{
+"name": "Lincoln test: The cathedral nave",
+"testing": true,
+"clubs": ["putter"],
+"area": [-20, -124, 40, 134],
+"lost_below": -6,
+"lost_above": 60,
+"sky": {"top": "8b8478", "horizon": "b9ac98", "bottom": "6b5b48", "ambient": "ffe9cf", "ambient_energy": 0.75, "sun": "fff0d8", "sun_energy": 0.9, "sun_turn": [-74, 30, 0], "shadows": 60},
+"tour": [
+{"path": [[0, 26, -96], [0, 14, -60], [0, 6, -26]], "look": [[0, 10, -60], [0, 12, 0], [0, 10, 8]], "seconds": 6},
+{"path": [[-5, 2, -62], [-3, 3, -74], [2, 3.5, -80]], "look": [[0, 8, -98], [0, 8, -98], [0, 6, -100]], "seconds": 5}
+],
+"spots": [["West door", [0, 0.2, 2.5], 0], ["By the screen", [-3, 0.2, -86], 0], ["South aisle", [15, 0.2, -30], 0]],
+"pieces": [
+{"id": "nave", "type": "script", "file": "nave_room.gd", "at": [0, 0, 0], "locked": true},
+{"id": "green", "type": "green", "at": [0, -1.3, -104.6], "size": [7, 1.31, 10.8], "cup": [0, -1.5], "color": "4c7f3c", "locked": true},
+{"id": "moon", "type": "script", "file": "nave_moon.gd", "at": [0, 0, 0], "after": 2, "locked": true}
+]
+}
