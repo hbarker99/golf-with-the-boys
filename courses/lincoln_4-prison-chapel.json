@@ -181,6 +181,7 @@
 ],
 "color": "4c7f3c",
 "locked": true
-}
-]
+},
+  {"id": "ride", "locked": true, "type": "script", "file": "lincoln_ride.gd", "at": [0, 0, 0], "kind": "hoover", "to": "lincoln_10-big-head", "cup": [-3.2, 0, -1.5], "tee": [54, 0.2, 16, 90]}
+ ]
 }

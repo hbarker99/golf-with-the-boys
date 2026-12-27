@@ -262,6 +262,7 @@
      "turn": -113
     }
    ]
-  }
+  },
+  {"id": "ride", "type": "script", "file": "lincoln_ride.gd", "at": [0, 0, 0], "kind": "knight", "to": "lincoln_3-castle-yard", "shapes": "lincoln_2-castle-square.ground", "cup": [-91.63, 10.04, -117.31], "gate": [-102.1, -123.2], "tee": [-116.749, 13.1, -131.769, 47.5]}
  ]
 }

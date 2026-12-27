@@ -3890,6 +3890,7 @@
 9
 ]
 ]
-}
-]
+},
+  {"id": "ride", "locked": true, "type": "script", "file": "lincoln_ride.gd", "at": [0, 0, 0], "kind": "sentence", "to": "lincoln_4-prison-chapel", "cup": [-188.83, 14.3, -156.18], "door": [-194.45, 15.46, -149.55, 149.54], "tee": [30.43, 17.65, 29.38, 46]}
+ ]
 }
