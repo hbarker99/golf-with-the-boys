@@ -3,8 +3,9 @@ extends Node3D
 ## clockwork on the walls, the windows and everything that answers a ball going by. It goes
 ## with clock_run.gd, in the same place, and nothing in it can be hit.
 ##
-## A ball wakes the tower up as it comes down. The lanterns flare one after another, and the
-## bells hung between them ring down the scale. The other clock_ gadgets get their surfaces
+## A ball wakes the tower up as it comes down. The lanterns flare one after another, and small
+## bells hang low over the run on cords. One rings only if a ball hits it, and it swings out of
+## the way, so it never costs anybody their line. The other clock_ gadgets get their surfaces
 ## from `surface` here.
 ##
 ## The lanterns aren't real lights, which would be too many for a laptop. Their light is worked
@@ -13,6 +14,14 @@ extends Node3D
 const LAMPS := 40
 const LAMP_EVERY := 7.4
 const BELL_EVERY := 3.7
+const BELL_WIDE := 0.34
+const BELL_TALL := 0.56
+## How far round the curl of the run each bell hangs, in turn, so that no line gets them all
+## and every line gets some. 0 is the end of the flat boards and 1 the rail.
+const BELL_ROUND: Array[float] = [0.3, 0.7, 0.05, 0.5]
+## How far the middle of a bell is from the boards, and how slow a ball is too slow to ring it.
+const BELL_OFF := 0.47
+const NUDGE := 0.8
 ## How bright a lantern is when nothing has come by, and for how long it stays up after that.
 const DIM := 0.62
 const AWAKE := 9.0
@@ -315,7 +324,13 @@ var _woken := PackedFloat32Array()
 var _halos: MultiMesh
 var _flames: MultiMesh
 var _bells: MultiMesh
+var _cords: MultiMesh
+## Where each one hangs from, how long its cord is, and which way it was knocked and how far.
 var _bell_at: Array[Transform3D] = []
+var _cord := PackedFloat32Array()
+var _knock: Array[Vector3] = []
+## Where each ball was the last time.
+var _were := {}
 var _rung := PackedFloat32Array()
 var _voices: Array[AudioStreamPlayer3D] = []
 var _voice := 0
@@ -533,16 +548,26 @@ func _hang_bells() -> void:
 	for part in 2:
 		var s := ends[part * 2] + BELL_EVERY / 2.0
 		while s < ends[part * 2 + 1]:
-			var place := _by_wall(s, 1.15, 0.5)
-			_bell_at.append(place)
-			arms.append(place)
+			var turn: float = _run.SWEEP * _run._bank(s) * BELL_ROUND[_bell_at.size() % BELL_ROUND.size()]
+			var off: float = _run.CURL - BELL_OFF
+			var bell: Vector3 = _run.place(s, _run.WIDE + sin(turn) * off, _run.CURL - cos(turn) * off) + Vector3.UP * BELL_TALL / 2.0
+			var wall := _by_wall(s, 0.5)
+			var from := Vector3(bell.x, wall.origin.y, bell.z)
+			_bell_at.append(Transform3D(wall.basis, from))
+			_cord.append(from.y - bell.y)
+			_knock.append(Vector3.ZERO)
+			var out := maxf(0.3, (from - wall.origin).dot(wall.basis.z))
+			arms.append(Transform3D(wall.basis * Basis.from_scale(Vector3(1, 1, out)), from))
 			s += BELL_EVERY
 	_rung.resize(_bell_at.size())
 	_rung.fill(-100.0)
-	_bells = _many(bell_mesh(0.34, 0.56, 12), _bell_at, surface("brass", true))
+	_bells = _many(bell_mesh(BELL_WIDE, BELL_TALL, 12), _bell_at, surface("brass", true))
+	_cords = _many(Build.box_mesh(Vector3(0.035, 1.0, 0.035)), _bell_at, surface("iron"))
+	for i in _bell_at.size():
+		_swing(i, 0.0)
 	var arm := SurfaceTool.new()
-	arm.append_from(Build.box_mesh(Vector3.ONE), 0, Transform3D(Basis.from_scale(Vector3(0.06, 0.06, 0.6)), Vector3(0, 0.06, -0.24)))
-	arm.append_from(Build.box_mesh(Vector3.ONE), 0, Transform3D(Basis.from_scale(Vector3(0.22, 0.4, 0.06)), Vector3(0, 0.0, -0.46)))
+	arm.append_from(Build.box_mesh(Vector3.ONE), 0, Transform3D(Basis.from_scale(Vector3(0.06, 0.06, 1.0)), Vector3(0, 0.0, -0.5)))
+	arm.append_from(Build.box_mesh(Vector3.ONE), 0, Transform3D(Basis.from_scale(Vector3(0.22, 0.4, 0.06)), Vector3(0, 0.0, -0.97)))
 	_many(arm.commit(), arms, surface("iron"))
 	var file := _course.gadget_folder.path_join("../sounds/lincoln-handbell.ogg").simplify_path()
 	if FileAccess.file_exists(file):
@@ -551,7 +576,7 @@ func _hang_bells() -> void:
 			var voice := AudioStreamPlayer3D.new()
 			voice.stream = sound
 			voice.unit_size = 9.0
-			voice.volume_db = -9.0
+			voice.max_db = -14.0
 			add_child(voice)
 			_voices.append(voice)
 
@@ -769,18 +794,57 @@ func _process(delta: float) -> void:
 					_woken[i] = clock - 1.5
 				elif clock - _woken[i] >= AWAKE or _woken[i] > clock:
 					_woken[i] = clock
-		for i in _bell_at.size():
-			var off := _bell_at[i].origin - at
-			if off.y > 0.0 and off.y < 6.0 and off.x * off.x + off.z * off.z < 16.0 and (clock - _rung[i] > 2.5 or _rung[i] > clock) and absf(off.dot(_bell_at[i].basis.x)) < 0.9:
-				_rung[i] = clock
-				_ding(i, speed)
 	for i in _bell_at.size():
 		var since := clock - _rung[i]
-		if since >= 0.0 and since < 3.0:
-			_bells.set_instance_transform(i, _bell_at[i] * Transform3D(Basis(Vector3.RIGHT, 0.7 * sin(since * 13.0) * exp(-since * 1.6)), Vector3.ZERO))
+		if since >= 0.0 and since < 4.0:
+			_swing(i, sin(since * 6.0) * exp(-since * 1.2) * smoothstep(4.0, 3.0, since))
 	if nearest:
 		_light.global_position = nearest.global_position + Vector3.UP * 2.6
 	_glow(delta)
+
+
+func _physics_process(_delta: float) -> void:
+	var now := {}
+	for ball: Ball in get_tree().get_nodes_in_group("balls"):
+		if ball.held:
+			continue
+		var at := to_local(ball.global_position)
+		now[ball] = at
+		var was: Vector3 = _were.get(ball, at)
+		# Any further than this in one step and it has been put somewhere else.
+		if ball.linear_velocity.length() > NUDGE and was.distance_to(at) < 1.0:
+			for i in _bell_at.size():
+				if (_course.clock - _rung[i] > 1.0 or _rung[i] > _course.clock) and _touches(i, was, at):
+					_rung[i] = _course.clock
+					_knock[i] = (ball.linear_velocity * Vector3(1, 0, 1)).limit_length(12.0) * 0.045
+					_ding(i, ball.linear_velocity.length())
+	_were = now
+
+
+## Whether a ball going from `was` to `at` hits this bell on the way.
+func _touches(i: int, was: Vector3, at: Vector3) -> bool:
+	var top := _bell_at[i].origin + Vector3.DOWN * _cord[i]
+	if absf(at.y - top.y) > 2.0 or absf(at.x - top.x) > 2.0 or absf(at.z - top.z) > 2.0:
+		return false
+	for part: float in [0.25, 0.5, 0.75, 1.0]:
+		var off := was.lerp(at, part) - top
+		var down := clampf(-off.y, 0.0, BELL_TALL)
+		var wide := BELL_WIDE * lerpf(0.55, 1.0, down / BELL_TALL)
+		var over := absf(-off.y - down)
+		if over < Ball.RADIUS and Vector2(off.x, off.z).length() < wide + sqrt(Ball.RADIUS * Ball.RADIUS - over * over):
+			return true
+	return false
+
+
+## The bell and its cord, this much of the whole swing over.
+func _swing(i: int, part: float) -> void:
+	var lean := Basis.IDENTITY
+	var far := _knock[i].length() * part
+	if absf(far) > 0.001:
+		lean = Basis(Vector3.DOWN.cross(_knock[i]).normalized(), far)
+	var from := _bell_at[i].origin
+	_cords.set_instance_transform(i, Transform3D(lean * Basis.from_scale(Vector3(1, _cord[i], 1)), from + lean * Vector3.DOWN * _cord[i] / 2.0))
+	_bells.set_instance_transform(i, Transform3D(lean * _bell_at[i].basis, from + lean * Vector3.DOWN * _cord[i]))
 
 
 ## Down the scale, as bell ringers do it, over and over.
@@ -789,7 +853,7 @@ func _ding(i: int, speed: float) -> void:
 		return
 	var voice := _voices[_voice]
 	_voice = (_voice + 1) % _voices.size()
-	voice.position = _bell_at[i].origin
+	voice.position = _bell_at[i].origin + Vector3.DOWN * _cord[i]
 	voice.pitch_scale = NOTES[i % NOTES.size()]
-	voice.volume_db = -13.0 + 5.0 * clampf(speed / 14.0, 0.0, 1.0)
+	voice.volume_db = -20.0 + 5.0 * clampf(speed / 14.0, 0.0, 1.0)
 	voice.play()

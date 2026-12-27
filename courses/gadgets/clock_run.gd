@@ -150,7 +150,7 @@ func _outside(at: Vector3) -> bool:
 	return maxf(absf(here.x), absf(here.z)) > ROOM - 0.25
 
 
-func _bank(s: float) -> float:
+static func _bank(s: float) -> float:
 	# Round the corners the floor curls up into the outside. Straight bits get half of it.
 	if s < 3.0:
 		return 0.55

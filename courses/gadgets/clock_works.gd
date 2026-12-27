@@ -13,6 +13,10 @@ const LIFT := 4.5
 ## How much the polish of the run gives back, up to what speed.
 const POLISH := 2.4
 const BRISK := 12.0
+## Great Tom is a very loud recording, so he comes down to about the sound of a full putt, however near
+## he is. Striking on his own he's quieter still, since he does that all the time.
+const HIT_DB := -9.0
+const STRIKE_DB := -16.0
 
 var _course: Course
 var _run: GDScript
@@ -92,13 +96,19 @@ func _on_tom_hit(ball: Node3D) -> void:
 
 
 func bong() -> void:
+	_ring(HIT_DB)
+
+
+func strike() -> void:
+	_ring(STRIKE_DB)
+
+
+func _ring(loud: float) -> void:
 	_struck = _course.clock
-	_ring(0.55)
-
-
-func _ring(pitch: float) -> void:
 	if _voice.is_inside_tree() and _voice.stream:
-		_voice.pitch_scale = pitch
+		_voice.volume_db = loud
+		_voice.max_db = loud
+		_voice.pitch_scale = 0.55
 		_voice.play()
 
 
@@ -117,7 +127,7 @@ func _physics_process(_delta: float) -> void:
 	var strikes: float = _cog.STRIKE
 	var hour: float = strikes - _cog.WHIRL
 	if floorf((_course.clock - hour) / strikes) > floorf((_last - hour) / strikes) and _course.clock > _last:
-		_course.announce(self, &"bong", [])
+		_course.announce(self, &"strike", [])
 	_last = _course.clock
 	# The hopper is canvas, and takes the speed out of whatever lands in it.
 	for ball: Ball in get_tree().get_nodes_in_group("balls"):
