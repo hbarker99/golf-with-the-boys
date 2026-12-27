@@ -470,6 +470,7 @@ func _scoreboard() -> void:
 	_last_page = false
 	var record_now := record()
 	game.hole_finished.emit(record_now)
+	game._start_ahead(_ride())
 	if hole == holes.size() - 1:
 		var ride := _ride()
 		if ride:

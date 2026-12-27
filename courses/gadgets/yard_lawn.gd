@@ -60,6 +60,14 @@ void fragment() {
 """
 
 
+var _on: Course
+
+
+func _ready() -> void:
+	if _on:
+		_hide_plain.call_deferred(_on)
+
+
 func setup(piece: Piece) -> void:
 	var course := piece.course
 	var models: GDScript = course.gadget("yard_models.gd")
@@ -80,7 +88,7 @@ func setup(piece: Piece) -> void:
 		rounds.append(Vector3(each[0], each[1], each[2]))
 	look.set_shader_parameter("rounds", rounds)
 	Build.mesh(self, _sheet(course, str(piece.data.lawn)), Vector3.ZERO, look)
-	_hide_plain.call_deferred(course)
+	_on = course
 
 
 ## The same shape as the piece the ball rolls on, but smooth.

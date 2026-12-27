@@ -176,6 +176,8 @@ func leave(camera: Camera3D) -> void:             # off it goes. The camera is y
 
 In a round it leaves after the scoreboard, but only when `to` really is the next hole. An empty `to` leaves after the last hole, before the final scores. Playing alone, it leaves a few seconds after your ball goes in. Players can skip it, and it gets cut off after 30 seconds.
 
+With `var ahead := true`, the game puts the next hole together out of sight, from just after the hole is over, so that it's there when the ride is. Its pieces then get `setup` before the course is in the game: whatever needs the tree or the other pieces has to wait for `_ready`, and a `surface` won't work. In `lincoln_ride.gd` it's a key in the course file. The first time, all the holes it leads to are drawn before play starts.
+
 A ride that comes down to the tee from behind a wall can also have `var in_sight: Variant = null`. Set it to the tee's place for the last second or so, and whatever hides the tee goes see-through, as it does when you play. The game does this by itself when a tour comes down to the ball.
 
 ## Notes from the game
@@ -192,7 +194,7 @@ The game writes to `notes/`, next to this folder. Git ignores it.
 ## Looks and models
 
 - `sounds/` holds the recordings. The game itself uses the `golf-` and `crowd-` files (`scripts/sounds.gd` says when), and swapping one for another with the same name needs no new build, only a restart. `sounds/echoes.json` gives a course the echo of a `chapel`, `dungeon`, `cathedral` or `tunnel`: a course that isn't in it has none. Where every sound came from is in `sounds/CREDITS.md`. This is a public repository, so only add sounds that anyone may pass on.
-- `gadgets/music.gd` plays music on a hole. `songs` lists files in `sounds/`, and each new go starts with the next one. `volume` is in decibels. Songs are called `private-...` and git ignores them, because this repo is public, so a fresh copy of the game is quiet there.
+- `gadgets/music.gd` plays music on a hole. `songs` lists files in `sounds/`, and each new start begins with the next one. Give the next hole the same `songs` and the music plays straight on. `volume` is in decibels. Songs are called `private-...` and git ignores them, because this repo is public, so a fresh copy of the game is quiet there.
 - `gadgets/ps1_look.gd` makes a course look like an old console game. Add it as a `script` piece near the top of the file. It picks a texture for every mesh by itself, and its settings are described at the top of the code.
 - `gadgets/graveyard.gd` dresses up both lava dungeons: the dragons, the giant bones, the castle's trimmings. It finds most things by their ids, and the rest is in `PLACES` at the top of the code, which the piece can override. Nothing it adds can be hit.
 - `gadgets/pier_look.gd` paints the seaside pier and dresses it: the town, the cruise ship, the lamps, the moving sea and sky. `day` is the time of day, from 0 (morning) to 6 (dusk), and it moves on by one during the ride to the next hole. It knows the pieces by their ids, and nothing it adds can be hit. The models come from `tools/models/pier.py`.

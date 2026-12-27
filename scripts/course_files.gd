@@ -117,7 +117,47 @@ func open_course(course_name: String, remember := true) -> void:
 
 ## Something that changes whenever the course file or any gadget does.
 func print_of(course_name: String) -> String:
-	return "%x-%x" % [FileAccess.get_file_as_string(folder.path_join(course_name + ".json")).hash(), _gadgets_held.hash()]
+	var text := FileAccess.get_file_as_string(folder.path_join(course_name + ".json"))
+	return "%x-%x" % [text.hash(), _used_by(text).hash()]
+
+
+## What the gadgets and ground files that a text names held when they were last looked at,
+## and the ones that those name in turn.
+func _used_by(text: String) -> Dictionary:
+	var name := RegEx.create_from_string("[\\w-]+\\.(?:gd|ground)\\b")
+	var used := {}
+	var left := PackedStringArray([text])
+	while not left.is_empty():
+		var from := left[-1]
+		left.remove_at(left.size() - 1)
+		for found in name.search_all(from):
+			var file := found.get_string()
+			if used.has(file) or not _gadgets_held.has(file):
+				continue
+			used[file] = _gadgets_held[file]
+			if file.ends_with(".gd"):
+				left.append(FileAccess.get_file_as_string(folder.path_join("gadgets").path_join(file)))
+	return used
+
+
+## The course after this one, and the one after that, for as long as each ride has the next
+## hole put together `ahead`. Starts with the course itself.
+func chain_from(course_name: String) -> Array[String]:
+	var found: Array[String] = []
+	var next := course_name
+	while next and not next in found and FileAccess.file_exists(folder.path_join(next + ".json")):
+		found.append(next)
+		var from := next
+		next = ""
+		for each: Dictionary in data_of(from).get("pieces", []):
+			if each.get("ahead", false):
+				next = str(each.get("to", ""))
+	return found
+
+
+## What is in one course's file. Empty if it can't be used.
+func data_of(course_name: String) -> Dictionary:
+	return _understand(FileAccess.get_file_as_string(folder.path_join(course_name + ".json")))
 
 
 ## Reads the course again. Empty if it can't be used.

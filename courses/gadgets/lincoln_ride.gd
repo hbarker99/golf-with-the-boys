@@ -9,6 +9,8 @@ extends Node3D
 ## `cup` is the top of the hole and `to` the next course. `tee` is [x, y, z, degrees], where the
 ## picture comes out over there, looking the way a player does. Put the piece at 0, 0, 0.
 ##
+## With `ahead`, the game puts the next hole together out of sight before the ride gets there.
+##
 ## All of it is only to look at, and nothing is made until the ride leaves.
 
 signal arrived
@@ -51,6 +53,7 @@ static var _smoke: Shader
 static var _hose: Shader
 
 var to := ""
+var ahead := false
 
 var _course: Course
 var _kit: RefCounted
@@ -100,6 +103,7 @@ func setup(piece: Piece) -> void:
 	_course = piece.course
 	_piece = piece
 	to = str(piece.data.get("to", ""))
+	ahead = piece.data.get("ahead", false)
 	_kind = str(piece.data.get("kind", _kind))
 	_cup = _place(piece.data.get("cup", [0, 0, 0]))
 	var tee: Array = piece.data.get("tee", [0, 0, 0, 0])
@@ -119,6 +123,21 @@ func setup(piece: Piece) -> void:
 
 func _place(at: Array) -> Vector3:
 	return Vector3(at[0], at[1], at[2])
+
+
+## The jets' smoke is a kind of paint of its own, which would hold the flight up the first time.
+func looks_later() -> Array:
+	return [_smoke_paint(Color.WHITE)] if _kind == "flock" else []
+
+
+static func _smoke_paint(color: Color) -> ShaderMaterial:
+	if _smoke == null:
+		_smoke = Shader.new()
+		_smoke.code = SMOKE
+	var made := ShaderMaterial.new()
+	made.shader = _smoke
+	made.set_shader_parameter("paint", color)
+	return made
 
 
 func board(color: Color, _from: Vector3) -> void:
@@ -250,9 +269,6 @@ func _bird(body: Mesh, wing: Mesh, i: int) -> Dictionary:
 
 
 func _build_jets() -> void:
-	if _smoke == null:
-		_smoke = Shader.new()
-		_smoke.code = SMOKE
 	var red := Build.material(Color("c8171e"))
 	var white := Build.material(Color("f2f2f2"))
 	var glass := Build.material(Color("20242c"))
@@ -279,9 +295,7 @@ func _build_jets() -> void:
 		Build.mesh(jet, wings.commit(), Vector3.ZERO, flat)
 		for side: float in [-1.0, 1.0]:
 			Build.mesh(jet, Build.box_mesh(Vector3(5.0, 0.12, 0.5)), Vector3(side * 3.6, -0.32, 2.2), white).rotation.y = -side * 0.45
-		var paint := ShaderMaterial.new()
-		paint.shader = _smoke
-		paint.set_shader_parameter("paint", [Color("d8242b"), Color.WHITE, Color("2a5bd0")][0 if across < 0.0 else 1 if across == 0.0 else 2])
+		var paint := _smoke_paint([Color("d8242b"), Color.WHITE, Color("2a5bd0")][0 if across < 0.0 else 1 if across == 0.0 else 2])
 		var trail := SurfaceTool.new()
 		trail.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for up: bool in [false, true]:

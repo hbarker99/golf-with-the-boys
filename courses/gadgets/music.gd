@@ -1,38 +1,34 @@
 extends Node
-## Music for a hole. `songs` lists files in `courses/sounds`, and each new go at the hole
-## starts with the next one. When a song ends the other one follows.
-## `volume` is in decibels. It should sit well under the putter.
+## Music for a hole. `songs` lists files in `courses/sounds`. When one ends the next follows,
+## and each new start begins with the other one. `volume` is in decibels. It should sit well
+## under the putter.
+##
+## If the next hole has the same `songs`, the music plays straight on, through the ride and all.
+## Otherwise it fades out.
 ##
 ## Songs start with `private-`, which git ignores, because this repo is public. A missing
 ## song is skipped, and with none at all the hole is simply quiet.
 
-const FADE_IN := 1.5
-const FADE_OUT := 2.0
-const GAP := 2.0
+const GROUP := "hole_music"
 
-## Which song starts the next go, by the first song's name. The very first is a surprise.
+## Which song starts the next time, by the first song's name. The very first is a surprise.
 static var _turns := {}
 static var _kept := {}
 
+var band: Band
+var _names: Array = []
 var _songs: Array[AudioStream] = []
-var _now := 0
-var _player := AudioStreamPlayer.new()
 var _volume := -11.0
 
 
 func setup(piece: Piece) -> void:
 	var folder := piece.course.gadget_folder.path_join("../sounds").simplify_path()
-	var names: Array = piece.data.get("songs", [])
-	for file: Variant in names:
+	_names = piece.data.get("songs", [])
+	for file: Variant in _names:
 		var song := _load(folder.path_join(str(file)))
 		if song:
 			_songs.append(song)
-	if _songs.is_empty():
-		return
 	_volume = piece.number("volume", _volume)
-	var which := str(names[0])
-	_now = int(_turns.get(which, randi())) % _songs.size()
-	_turns[which] = _now + 1
 
 
 static func _load(path: String) -> AudioStream:
@@ -44,43 +40,79 @@ static func _load(path: String) -> AudioStream:
 
 
 func _ready() -> void:
-	add_child(_player)
-	_player.tree_exiting.connect(_leave)
-	if _songs.is_empty():
+	# The band stands outside the course, and nothing can go there until the course is in.
+	_strike_up.call_deferred()
+
+
+func _strike_up() -> void:
+	if _songs.is_empty() or not is_inside_tree():
 		return
-	_player.finished.connect(_follow)
-	_player.stream = _songs[_now]
-	_player.volume_db = -50.0
-	_player.play()
-	create_tween().tween_property(_player, "volume_db", _volume, FADE_IN).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	for each in get_tree().get_nodes_in_group(GROUP):
+		if each.names == _names and not each.leaving:
+			band = each
+	if band == null:
+		band = Band.new()
+		band.names = _names
+		band.songs = _songs
+		band.now = int(_turns.get(str(_names[0]), randi())) % _songs.size()
+		_turns[str(_names[0])] = band.now + 1
+		band.add_to_group(GROUP)
+		get_tree().root.add_child(band)
+	band.play_for(self, _volume)
 
 
-func _follow() -> void:
-	await get_tree().create_timer(GAP).timeout
-	if not is_inside_tree():
-		return
-	_now = (_now + 1) % _songs.size()
-	_player.stream = _songs[_now]
-	_player.volume_db = _volume
-	_player.play()
+## Whoever is playing. It outlives the course, so that the next hole can keep it on.
+class Band extends Node:
+	const FADE_IN := 1.5
+	const FADE_OUT := 2.0
+	const GAP := 2.0
+	## This many pictures without a hole that wants it, and it packs up.
+	const PATIENCE := 5
+
+	var names: Array = []
+	var songs: Array[AudioStream] = []
+	var now := 0
+	var leaving := false
+	var player := AudioStreamPlayer.new()
+	var _hole: Node
+	var _alone := 0
+	var _gap := 0.0
+	var _fade: Tween
 
 
-## The hole is being cleared away: the song fades out by itself instead of stopping dead.
-## By the time this node leaves the tree the player has already stopped, so it goes by the player's leaving.
-func _leave() -> void:
-	if not _player.playing or get_tree().root.is_queued_for_deletion():
-		return
-	var at := _player.get_playback_position()
-	var last := AudioStreamPlayer.new()
-	last.stream = _player.stream
-	last.volume_db = _player.volume_db
-	last.add_to_group("music_fading")
-	_fade.call_deferred(get_tree().root, last, at)
+	func _ready() -> void:
+		add_child(player)
+		player.volume_db = -50.0
+		player.stream = songs[now]
+		player.finished.connect(func() -> void: _gap = GAP)
+		player.play()
 
 
-static func _fade(root: Window, last: AudioStreamPlayer, at: float) -> void:
-	root.add_child(last)
-	last.play(at)
-	var tween := last.create_tween()
-	tween.tween_property(last, "volume_db", -50.0, FADE_OUT)
-	tween.tween_callback(last.queue_free)
+	func play_for(hole: Node, volume: float) -> void:
+		_hole = hole
+		_alone = 0
+		_turn_to(volume, FADE_IN)
+
+
+	func _turn_to(volume: float, time: float) -> void:
+		if _fade:
+			_fade.kill()
+		_fade = create_tween()
+		_fade.tween_property(player, "volume_db", volume, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN if leaving else Tween.EASE_OUT)
+
+
+	func _process(delta: float) -> void:
+		if _gap > 0.0 and not leaving:
+			_gap -= delta
+			if _gap <= 0.0:
+				now = (now + 1) % songs.size()
+				player.stream = songs[now]
+				player.play()
+		if leaving or (is_instance_valid(_hole) and _hole.is_inside_tree()):
+			_alone = 0
+			return
+		_alone += 1
+		if _alone > PATIENCE:
+			leaving = true
+			_turn_to(-50.0, FADE_OUT)
+			_fade.tween_callback(queue_free)

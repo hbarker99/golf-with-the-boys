@@ -50,6 +50,9 @@ void fragment() {
 """
 ## Seconds from your ball going in until your lift to the next hole leaves.
 const LEAVES_AFTER := 4.0
+## How long after the hole is over the next one gets put together, and the time between pieces.
+const AHEAD_AFTER := 1.2
+const AHEAD_GAP := 0.05
 const HURRY := 10.0
 ## Once that is gone you get this long for each shot. Miss it, and the hole is over
 ## for you with some extra strokes.
@@ -135,6 +138,11 @@ var _airborne := false
 ## What carries you to the next hole when you play alone, and when it goes.
 var _departure: Node
 var _leaves_in := 0.0
+## The next hole, while it is being put together: see _start_ahead.
+var _ahead: Course
+var _ahead_for := ""
+var _ahead_left := []
+var _ahead_wait := 0.0
 var _time := 0.0
 var _last_numbers := ""
 ## Whether anybody has aimed since this go began, so they know how.
@@ -286,33 +294,94 @@ func _light_course() -> void:
 
 
 func _build_world() -> void:
+	var data := files.read()
+	var ready_made := _take_ahead(data)
 	if course:
 		peek.clear()
 		remove_child(course)
 		course.queue_free()
-	course = Course.new()
-	course.gadget_folder = files.folder.path_join("gadgets")
-	course.ball_holed.connect(_on_holed)
-	course.problem.connect(_on_problem)
-	course.boom.connect(func(at: Vector3, explosive: bool) -> void:
+	if ready_made:
+		course = ready_made
+		add_child(course)
+	else:
+		_drop_ahead()
+		course = _new_course()
+		add_child(course)
+		course.apply(data)
+	sounds.enter(files.current)
+	_light_course()
+	_check_club()
+
+
+func _new_course() -> Course:
+	var made := Course.new()
+	made.gadget_folder = files.folder.path_join("gadgets")
+	made.ball_holed.connect(_on_holed)
+	made.problem.connect(_on_problem)
+	made.boom.connect(func(at: Vector3, explosive: bool) -> void:
 		sounds.play("boom" if explosive else "smash", _loudness(at), randf_range(0.85, 1.15))
 		if game_round:
 			game_round.smashed()
 		if explosive:
 			_rumble(0.9, 0.35))
-	course.cannon_fired.connect(func(at: Vector3) -> void:
+	made.cannon_fired.connect(func(at: Vector3) -> void:
 		sounds.play("boom", _loudness(at), 1.5)
 		_rumble(0.7, 0.25))
-	course.burned.connect(_on_burned)
-	course.lost.connect(_on_lost)
-	course.whoosh.connect(func(at: Vector3) -> void: sounds.play("holed", _loudness(at) * 0.6, 1.6))
-	course.shifted.connect(_keep_ball_safe.bind(false))
-	course.dice.randomize()
-	add_child(course)
-	course.apply(files.read())
-	sounds.enter(files.current)
-	_light_course()
-	_check_club()
+	made.burned.connect(_on_burned)
+	made.lost.connect(_on_lost)
+	made.whoosh.connect(func(at: Vector3) -> void: sounds.play("holed", _loudness(at) * 0.6, 1.6))
+	made.shifted.connect(_keep_ball_safe.bind(false))
+	made.dice.randomize()
+	return made
+
+
+## Puts the next hole together out of sight, one piece at a time, while everyone looks at
+## the scores or is on their way. Only for a ride that asks for it with `ahead`: the pieces of
+## the hole it goes to have to manage without being in the game yet.
+func _start_ahead(what: Node) -> void:
+	_drop_ahead()
+	if what == null or not what.get("ahead"):
+		return
+	var data := files.data_of(str(what.get("to")))
+	if data.is_empty():
+		return
+	_ahead = _new_course()
+	_ahead.data = data
+	_ahead_for = str(what.get("to"))
+	_ahead_left = data.pieces.duplicate()
+	_ahead_wait = AHEAD_AFTER
+
+
+func _run_ahead(delta: float) -> void:
+	if _ahead == null or _ahead_left.is_empty():
+		return
+	_ahead_wait -= delta
+	if _ahead_wait <= 0.0:
+		_ahead_wait = AHEAD_GAP
+		_ahead.add_piece(_ahead_left.pop_front())
+
+
+## The hole that was put together, if it is the one that is wanted and nothing in it has changed.
+func _take_ahead(data: Dictionary) -> Course:
+	if _ahead == null or _ahead_for != files.current or _ahead.data != data:
+		return null
+	while not _ahead_left.is_empty():
+		_ahead.add_piece(_ahead_left.pop_front())
+	var made := _ahead
+	_ahead = null
+	return made
+
+
+func _drop_ahead() -> void:
+	if _ahead:
+		_ahead.free()
+	_ahead = null
+	_ahead_left.clear()
+
+
+## It isn't in the game, so nothing else would clear it away.
+func _exit_tree() -> void:
+	_drop_ahead()
 
 
 func _practice_ball() -> void:
@@ -400,6 +469,7 @@ func catch_up() -> void:
 
 
 func _on_gadgets_changed() -> void:
+	_drop_ahead()
 	if game_round:
 		return
 	course.refresh_gadgets()
@@ -433,6 +503,10 @@ func _go_to_course(course_name: String) -> void:
 
 ## From the menu, a course shows itself off first.
 func _pick_course(course_name: String) -> void:
+	_leave_menu()
+	_drop_round()
+	# The rides that carry straight on into the next hole need that one drawn as well.
+	await _draw_first(files.chain_from(course_name))
 	_open_course(course_name)
 	start_tour()
 
@@ -543,7 +617,8 @@ func _draw_first(holes: Array) -> void:
 	if not cover.can_draw():
 		return
 	var fresh := holes.filter(func(hole: String) -> bool: return not _is_drawn(hole))
-	if fresh.size() < 2:
+	# Only the first one is covered by opening it.
+	if fresh.is_empty() or fresh == holes.slice(0, 1):
 		return
 	var before := files.current
 	cover.keep = true
@@ -995,6 +1070,7 @@ func _on_holed(which: Ball) -> void:
 	_departure = Ride.find_any(course, files.names())
 	if _departure:
 		_leaves_in = LEAVES_AFTER
+		_start_ahead(_departure)
 		ball.visible = false
 		_departure.call("board", ball.color, ball.global_position)
 
@@ -1327,6 +1403,7 @@ func _see_through(delta: float, at_once := false) -> void:
 
 func _process(delta: float) -> void:
 	_see_through(delta)
+	_run_ahead(delta)
 	if menu.active:
 		_show_off(delta)
 		return

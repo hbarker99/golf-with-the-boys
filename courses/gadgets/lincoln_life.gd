@@ -138,6 +138,13 @@ var _friends: Node3D
 var _over := -1.0
 var _said := 0
 var _people: Array[Node3D] = []
+## Dress the green once every piece is there.
+var dresses := false
+
+
+func _ready() -> void:
+	if dresses:
+		_dress_green.call_deferred()
 
 
 func setup(piece: Piece) -> void:
@@ -158,9 +165,11 @@ func setup(piece: Piece) -> void:
 	if life.has("castle"):
 		_hoist(self, _place(life.castle), 1.5 * _scale, 1)
 		_hoist(self, _place(life.tower), 1.7 * _scale, 2)
-	_dress_green.call_deferred()
+	dresses = true
 	_bells = _player("lincoln-bells.ogg", -15.0, false)
-	_player("lincoln-street.ogg", -13.0, true)
+	# With a band playing, the wind in the street is one sound too many.
+	if not _course.data.get("pieces", []).any(func(each: Dictionary) -> bool: return each.get("file") == "music.gd"):
+		_player("lincoln-street.ogg", -13.0, true)
 	var wings := _sound("lincoln-wings.ogg", false)
 	if wings:
 		_wings = AudioStreamPlayer3D.new()

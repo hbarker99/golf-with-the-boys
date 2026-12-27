@@ -79,27 +79,42 @@ func _last_clip(sounds: Sounds) -> AudioStream:
 
 ## The real songs aren't in the repo, so two other sounds stand in for them.
 func _music() -> void:
+	for each in get_tree().get_nodes_in_group("hole_music"):
+		each.free()
 	var line := {"id": "music", "type": "script", "songs": ["lincoln-bells.ogg", "private-nothing-here.ogg", "lincoln-moon.ogg"]}
 	var starts := []
 	for i in 3:
 		var music := _gadget(line)
-		starts.append(music._player.stream)
-		_check("music plays, go %d" % (i + 1), music._player.playing and music._songs.size() == 2)
+		await _ticks(5)
+		starts.append(music.band.player.stream)
+		_check("music plays, go %d" % (i + 1), music.band.player.playing and music.band.songs.size() == 2)
 		music.free()
+		await _ticks(20)
+		_check("and fades out by itself", _bands().size() == 1 and _bands()[0].leaving)
+		await _ticks(300)
+		_check("until it is gone", _bands().is_empty())
 	_check("each go starts with the other song", starts[0] != starts[1] and starts[0] == starts[2])
-	await _ticks(2)
-	_check("music fades out by itself", get_tree().get_nodes_in_group("music_fading").size() > 0)
+	var here := _gadget(line)
+	await _ticks(5)
+	var band: Node = here.band
+	var at: AudioStream = band.player.stream
+	here.free()
+	var there := _gadget(line)
+	await _ticks(30)
+	_check("the next hole with the same songs keeps the band", there.band == band and not band.leaving and band.player.playing and band.player.stream == at and _bands().size() == 1)
+	band.player.finished.emit()
 	await _ticks(300)
-	_check("and is gone after that", get_tree().get_nodes_in_group("music_fading").is_empty())
-	var follows := _gadget(line)
-	var first: AudioStream = follows._player.stream
-	follows._player.finished.emit()
+	_check("the other song follows when one ends", band.player.stream != at and band.player.playing)
+	there.free()
 	await _ticks(300)
-	_check("the other song follows when one ends", follows._player.stream != first and follows._player.playing)
-	follows.free()
 	var silent := _gadget({"id": "music", "type": "script", "songs": ["private-nothing-here.ogg"]})
-	_check("without its songs a hole is just quiet", not silent._player.playing)
+	await _ticks(5)
+	_check("without its songs a hole is just quiet", silent.band == null and _bands().is_empty())
 	silent.free()
+
+
+func _bands() -> Array[Node]:
+	return get_tree().get_nodes_in_group("hole_music")
 
 
 func _gadget(line: Dictionary) -> Node:
