@@ -14,6 +14,8 @@ extends Node3D
 ## All of it is only to look at, and nothing is made until the ride leaves.
 
 signal arrived
+## The jets are right overhead and nobody is looking down, so the next hole can take the place of this one.
+signal halfway
 
 ## Smoke behind a jet, or the inside of a hose. UV.y runs from the front to the back.
 const SMOKE := """
@@ -54,6 +56,8 @@ static var _hose: Shader
 
 var to := ""
 var ahead := false
+## The next hole takes over at `halfway`, instead of when the ride is over.
+var changes_over := false
 
 var _course: Course
 var _kit: RefCounted
@@ -105,6 +109,7 @@ func setup(piece: Piece) -> void:
 	to = str(piece.data.get("to", ""))
 	ahead = piece.data.get("ahead", false)
 	_kind = str(piece.data.get("kind", _kind))
+	changes_over = ahead and _kind == "flock"
 	_cup = _place(piece.data.get("cup", [0, 0, 0]))
 	var tee: Array = piece.data.get("tee", [0, 0, 0, 0])
 	_tee = _place(tee)
@@ -241,7 +246,7 @@ func _begin_flock() -> void:
 	_pass_way = Basis(Vector3.UP, deg_to_rad(float(where[4]) if where.size() > 4 else 0.0))
 	_build_jets()
 	_over = LIFT + LAP + 0.2
-	_cues = [[1.0, _sound.bind("lincoln-wings.ogg")], [LIFT, _sound.bind("lincoln-wings.ogg")], [_pass_at - 2.6, _sound.bind("lincoln-jets.ogg")]]
+	_cues = [[1.0, _sound.bind("lincoln-wings.ogg")], [LIFT, _sound.bind("lincoln-wings.ogg")], [_pass_at - 2.6, _sound.bind("lincoln-jets.ogg")], [_pass_at, halfway.emit]]
 
 
 func _bird(body: Mesh, wing: Mesh, i: int) -> Dictionary:

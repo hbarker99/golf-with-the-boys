@@ -139,6 +139,11 @@ var _ahead: Course
 var _ahead_for := ""
 var _ahead_left := []
 var _ahead_wait := 0.0
+## Whether it goes into the game before the ride is over, and whether it has taken over.
+var _ahead_early := false
+var _changed := false
+var _gone: Array[Piece] = []
+var _sat_out: Array[Node] = []
 var _time := 0.0
 var _last_numbers := ""
 ## Whether anybody has aimed since this go began, so they know how.
@@ -236,6 +241,7 @@ func _welcome() -> void:
 func open_menu(playing := true) -> void:
 	tour.stop()
 	ride.stop(camera)
+	_change_done(true)
 	if hud.panel_open():
 		hud.toggle_panel()
 	hud.visible = false
@@ -246,6 +252,7 @@ func open_menu(playing := true) -> void:
 func _leave_menu() -> void:
 	tour.stop()
 	ride.stop(camera)
+	_change_done(true)
 	hud.visible = true
 
 
@@ -296,9 +303,13 @@ func _build_world() -> void:
 		peek.clear()
 		remove_child(course)
 		course.queue_free()
+	var early := ready_made != null and ready_made.is_inside_tree()
 	if ready_made:
 		course = ready_made
-		add_child(course)
+		course.visible = true
+		course.process_mode = Node.PROCESS_MODE_INHERIT
+		if not early:
+			add_child(course)
 	else:
 		_drop_ahead()
 		course = _new_course()
@@ -307,6 +318,11 @@ func _build_world() -> void:
 	sounds.enter(files.current)
 	crowd.forget()
 	_light_course()
+	if early:
+		for piece: Piece in course.pieces.values():
+			for each in piece.get_children():
+				if each.has_method("lit"):
+					each.call("lit")
 	_check_club()
 
 
@@ -345,6 +361,7 @@ func _start_ahead(what: Node) -> void:
 	_ahead = _new_course()
 	_ahead.data = data
 	_ahead_for = str(what.get("to"))
+	_ahead_early = what.get("changes_over") == true
 	_ahead_left = data.pieces.duplicate()
 	_ahead_wait = AHEAD_AFTER
 
@@ -356,6 +373,49 @@ func _run_ahead(delta: float) -> void:
 	if _ahead_wait <= 0.0:
 		_ahead_wait = AHEAD_GAP
 		_ahead.add_piece(_ahead_left.pop_front())
+		if _ahead_left.is_empty() and _ahead_early:
+			# In the game but out of sight and standing still, so that it can take over in a blink.
+			_ahead.visible = false
+			_ahead.process_mode = Node.PROCESS_MODE_DISABLED
+			add_child(_ahead)
+
+
+## Halfway through a ride: the hole they left goes, and the next one is there. The ride
+## itself is part of the old one, which stays until it's over.
+func _change_over() -> void:
+	if _ahead == null or not _ahead.is_inside_tree() or _changed:
+		return
+	_changed = true
+	# Nobody is playing, and the next hole shouldn't think so.
+	for each in get_tree().get_nodes_in_group("balls"):
+		each.remove_from_group("balls")
+		_sat_out.append(each)
+	var riding := Piece.owner_of(ride._what)
+	for piece: Piece in course.pieces.values():
+		if piece != riding and piece.visible:
+			piece.visible = false
+			piece.process_mode = Node.PROCESS_MODE_DISABLED
+			_gone.append(piece)
+	_ahead.visible = true
+	_ahead.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## The ride ended early, or it is over. `again` if everyone is still on the hole they left.
+func _change_done(again: bool) -> void:
+	if not _changed:
+		return
+	_changed = false
+	for each: Variant in _sat_out:
+		if is_instance_valid(each):
+			each.add_to_group("balls")
+	_sat_out.clear()
+	if again:
+		for each: Variant in _gone:
+			if is_instance_valid(each):
+				each.visible = true
+				each.process_mode = Node.PROCESS_MODE_INHERIT
+		_drop_ahead()
+	_gone.clear()
 
 
 ## The hole that was put together, if it is the one that is wanted and nothing in it has changed.
@@ -366,10 +426,12 @@ func _take_ahead(data: Dictionary) -> Course:
 		_ahead.add_piece(_ahead_left.pop_front())
 	var made := _ahead
 	_ahead = null
+	_change_done(false)
 	return made
 
 
 func _drop_ahead() -> void:
+	_change_done(true)
 	if _ahead:
 		_ahead.free()
 	_ahead = null
@@ -531,6 +593,8 @@ func start_tour(small := "") -> void:
 func set_off(what: Node, title: String, small: String, then: Callable) -> void:
 	_aim_line.visible = false
 	hud.visible = false
+	if what.get("changes_over") and not what.is_connected("halfway", _change_over):
+		what.connect("halfway", _change_over, CONNECT_ONE_SHOT)
 	ride.start(what, title, small, then)
 
 

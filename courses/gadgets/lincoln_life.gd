@@ -166,10 +166,7 @@ func setup(piece: Piece) -> void:
 		_hoist(self, _place(life.castle), 1.5 * _scale, 1)
 		_hoist(self, _place(life.tower), 1.7 * _scale, 2)
 	dresses = true
-	_bells = _player("lincoln-bells.ogg", -15.0, false)
-	# With a band playing, the wind in the street is one sound too many.
-	if not _course.data.get("pieces", []).any(func(each: Dictionary) -> bool: return each.get("file") == "music.gd"):
-		_player("lincoln-street.ogg", -13.0, true)
+	quietly(-13.0)
 	var wings := _sound("lincoln-wings.ogg", false)
 	if wings:
 		_wings = AudioStreamPlayer3D.new()
@@ -177,6 +174,16 @@ func setup(piece: Piece) -> void:
 		_wings.unit_size = 12.0
 		_wings.volume_db = -4.0
 		add_child(_wings)
+
+
+## The bells and the wind in the street. All of it at once is too much, so there are no bells
+## over a band, and no wind either unless the band is a long way off.
+func quietly(wind: float) -> void:
+	var bands: Array = _course.data.get("pieces", []).filter(func(each: Dictionary) -> bool: return each.get("file") == "music.gd")
+	if bands.is_empty():
+		_bells = _player("lincoln-bells.ogg", -15.0, false)
+	if bands.all(func(each: Dictionary) -> bool: return each.get("far", false)):
+		_player("lincoln-street.ogg", wind, true)
 
 
 ## Real turf under the cup and a county flag on the pin, once every piece is there.

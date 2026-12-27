@@ -4,12 +4,14 @@ extends Node
 ## under the putter.
 ##
 ## If the next hole has the same `songs`, the music plays straight on, through the ride and all.
-## Otherwise it fades out.
+## Otherwise it fades out. With `far` it comes from a long way off, over the rooftops.
 ##
 ## Songs start with `private-`, which git ignores, because this repo is public. A missing
 ## song is skipped, and with none at all the hole is simply quiet.
 
 const GROUP := "hole_music"
+## What a band sounds like from streets away: no top, no bottom and a lot of echo.
+const FAR := "Far band"
 
 ## Which song starts the next time, by the first song's name. The very first is a surprise.
 static var _turns := {}
@@ -19,6 +21,7 @@ var band: Band
 var _names: Array = []
 var _songs: Array[AudioStream] = []
 var _volume := -11.0
+var _far := false
 
 
 func setup(piece: Piece) -> void:
@@ -29,6 +32,7 @@ func setup(piece: Piece) -> void:
 		if song:
 			_songs.append(song)
 	_volume = piece.number("volume", _volume)
+	_far = piece.data.get("far", false)
 
 
 static func _load(path: String) -> AudioStream:
@@ -39,9 +43,30 @@ static func _load(path: String) -> AudioStream:
 	return _kept[path]
 
 
-func _ready() -> void:
-	# The band stands outside the course, and nothing can go there until the course is in.
-	_strike_up.call_deferred()
+## Not before the hole is really in play. One that is only being got ready keeps quiet.
+func _process(_delta: float) -> void:
+	set_process(false)
+	_strike_up()
+
+
+static func _far_bus() -> StringName:
+	if AudioServer.get_bus_index(FAR) < 0:
+		AudioServer.add_bus()
+		var bus := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(bus, FAR)
+		AudioServer.set_bus_send(bus, "Master")
+		var top := AudioEffectLowPassFilter.new()
+		top.cutoff_hz = 1100.0
+		var bottom := AudioEffectHighPassFilter.new()
+		bottom.cutoff_hz = 180.0
+		var echo := AudioEffectReverb.new()
+		echo.room_size = 0.85
+		echo.damping = 0.7
+		echo.wet = 0.35
+		echo.dry = 0.75
+		for each: AudioEffect in [top, bottom, echo]:
+			AudioServer.add_bus_effect(bus, each)
+	return FAR
 
 
 func _strike_up() -> void:
@@ -58,7 +83,7 @@ func _strike_up() -> void:
 		_turns[str(_names[0])] = band.now + 1
 		band.add_to_group(GROUP)
 		get_tree().root.add_child(band)
-	band.play_for(self, _volume)
+	band.play_for(self, _volume, _far_bus() if _far else &"Master")
 
 
 ## Whoever is playing. It outlives the course, so that the next hole can keep it on.
@@ -88,8 +113,9 @@ class Band extends Node:
 		player.play()
 
 
-	func play_for(hole: Node, volume: float) -> void:
+	func play_for(hole: Node, volume: float, bus: StringName) -> void:
 		_hole = hole
+		player.bus = bus
 		_alone = 0
 		_turn_to(volume, FADE_IN)
 

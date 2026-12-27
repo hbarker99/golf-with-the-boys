@@ -4,12 +4,17 @@ extends "res://tests/menu.gd"
 
 const BOAT := """extends Node3D
 signal arrived
+signal halfway
 var to := ""
+var ahead := false
+var changes_over := false
 var aboard: Array[Color] = []
 var camera: Camera3D
 var time := 0.0
 func setup(piece: Piece) -> void:
 	to = piece.data.to
+	ahead = piece.data.get("ahead", false)
+	changes_over = ahead
 	add_to_group("ride")
 func board(color: Color, _from: Vector3) -> void:
 	aboard.append(color)
@@ -17,9 +22,11 @@ func leave(with: Camera3D) -> void:
 	camera = with
 func _process(delta: float) -> void:
 	if camera:
+		if ahead and time < 1.5 and time + delta >= 1.5:
+			halfway.emit()
 		time += delta
 		camera.global_position = Vector3(0, 10 + time, 20)
-		if time >= 1.0:
+		if time >= (3.0 if ahead else 1.0):
 			camera = null
 			arrived.emit()
 """
@@ -51,6 +58,7 @@ func _ready() -> void:
 	game.menu._hide()
 	await _alone()
 	await _in_a_round()
+	await _change_over(folder)
 	DirAccess.remove_absolute(Sandbox.OPTIONS_PATH)
 	print("FAILED: %d" % failed if failed else "ALL PASSED")
 	get_tree().quit(1 if failed else 0)
@@ -146,3 +154,29 @@ func _all_in() -> void:
 		game.game_round._finish(player)
 	game.game_round._scoreboard()
 	await _ticks(2)
+
+
+## The next hole takes the place of this one halfway there, not on landing.
+func _change_over(folder: String) -> void:
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("one.json")))
+	data.pieces[-1].ahead = true
+	_save(folder.path_join("one.json"), JSON.stringify(data))
+	for early: bool in [false, true]:
+		game._open_course("one")
+		await _ticks(60)
+		var old := game.course
+		game._on_holed(game.ball)
+		await _until(func() -> bool: return game._changed, 12.0)
+		var next: Course = game._ahead
+		_check("the next hole is there halfway", game.ride.active and game.course == old and next != null and next.is_visible_in_tree() and next.can_process())
+		_check("and the old one isn't, but for the ride", not old.pieces.floor.visible and old.pieces.boat.visible and _boat().camera != null)
+		if early:
+			game.open_menu()
+			await _ticks(5)
+			_check("the menu puts the old hole back", game.course == old and old.pieces.floor.visible and old.pieces.floor.can_process() and game._ahead == null)
+		else:
+			await _until(func() -> bool: return game.course != old, 5.0)
+			_check("landing keeps the very same one", game.course == next and game.files.current == "two" and next.can_process())
+			await _ticks(200)
+		_check("and the ball is back in the game", game.ball.is_in_group("balls") and get_tree().get_nodes_in_group("balls").size() == 1)
+	game.menu._hide()

@@ -59,9 +59,7 @@ func setup(piece: Piece) -> void:
 	for each: Array in piece.data.get("birds", []):
 		life._circle(Vector3(each[0], each[1], each[2]), int(each[3]))
 	life.dresses = true
-	life._bells = life._player("lincoln-bells.ogg", -15.0, false)
-	if not _course.data.get("pieces", []).any(func(each: Dictionary) -> bool: return each.get("file") == "music.gd"):
-		life._player("lincoln-street.ogg", -20.0, true)
+	life.quietly(-20.0)
 
 
 func _brighten(parts: Array) -> void:

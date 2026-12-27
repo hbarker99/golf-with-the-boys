@@ -168,7 +168,13 @@ func setup(piece: Piece) -> void:
 
 func _ready() -> void:
 	# The game sets its own light once the course is there, and ours goes on top.
-	_weather.call_deferred()
+	if _course.process_mode != PROCESS_MODE_DISABLED:
+		_weather.call_deferred()
+
+
+## The course was there already, and it is only now that the light is its own.
+func lit() -> void:
+	_weather()
 
 
 func _exit_tree() -> void:
