@@ -43,6 +43,8 @@ const LAST_HITS := [1.66, 3.22]
 const FADE := 0.08
 ## About as loud as the thunder, and louder than a putt.
 const VOLUME := -4.5
+## Everything but the music is this much quieter here: the ball, the crowd and the show's own noises.
+const EFFECTS := -3.1
 const FINALE := 21.0
 ## How far a mouth opens for each vowel.
 const MOUTHS := {"ah": 1.0, "a": 1.0, "aw": 0.85, "oh": 0.75, "o": 0.75, "eh": 0.7, "e": 0.7, "ay": 0.6, "ee": 0.45, "i": 0.5, "oo": 0.4, "u": 0.4}
@@ -131,7 +133,9 @@ var _was: Dictionary = {}
 var _nave_looks: Array = []
 var _bridge: Transform3D
 var _share := -1.0
-var _indoors := Callable()
+## How much higher than usual the camera looks from, in degrees, and how far back it may go.
+var _lift := 0.0
+var _room := INF
 ## Where each ball last stopped on solid road.
 var _good := {}
 var _told := {}
@@ -619,27 +623,77 @@ func _start_play() -> void:
 	game.camera.distance = 10.0
 	game.camera.pitch = 27.0
 	game.camera.snap_to(game.ball.global_position)
-	if not _indoors.is_valid():
-		_indoors = game.camera.indoors
-		game.camera.indoors = func(at: Vector3) -> bool: return _indoors.is_valid() and _indoors.call(at) or in_the_way(to_local(at))
 	_stop_filming()
 
 
-## The singers, the pillars and the walls are solid to the camera, so it comes in front of them.
-func in_the_way(p: Vector3) -> bool:
-	if stage != 2:
-		return false
-	for g: Dictionary in giants.all:
-		var off := Vector2(p.x - g.home.x, p.z - g.home.z).length()
-		if off < (4.6 if p.y < 9.0 else 2.9) and p.y < 17.5:
-			return true
+## How far the camera can go from `from` along `way` before it's in a singer, a pillar or a wall.
+func _clear(from: Vector3, way: Vector3, most: float) -> float:
+	var gone := 0.0
+	# A ball can lie right under somebody's sleeve, so it may start too near. It just can't get nearer.
+	var before := _space_at(from)
+	while gone < most:
+		var step := clampf(before, 0.25, 1.2)
+		var now := _space_at(from + way * (gone + step))
+		if now <= 0.0 and now <= before:
+			return gone
+		gone += step
+		before = now
+	return most
+
+
+## How much air there is round a place, less what the camera needs.
+func _space_at(p: Vector3) -> float:
+	const NEED := 0.8
+	var least := INF
 	if p.z < 15.5:
-		return absf(p.x) > 19.4 or p.z < -23.0
-	# Down the nave: the great pillars of the crossing, then one every bay.
+		least = minf(19.6 - absf(p.x), p.z + 23.6)
+	else:
+		least = 17.9 - absf(p.x)
 	for each: Array in PILLARS:
-		if Vector2(absf(p.x) - each[0], p.z - each[1]).length() < each[2] + 0.4:
-			return true
-	return absf(p.x) > 17.8
+		least = minf(least, Vector2(absf(p.x) - each[0], p.z - each[1]).length() - each[2])
+	for g: Dictionary in giants.all:
+		if Vector2(p.x - g.home.x, p.z - g.home.z).length() < 18.0:
+			least = minf(least, giants.space_round(g, to_global(p)))
+	return least - NEED
+
+
+## The singers, the pillars and the walls are solid to the camera. It stops in front of them, and
+## where that would leave it on top of the ball it looks over from higher up instead.
+func _keep_out(delta: float) -> void:
+	var eye: ChaseCamera = game.camera
+	if stage != 2 or not eye.is_current() or game.state == Sandbox.State.PLACING:
+		_lift = 0.0
+		_room = INF
+		return
+	var from := to_local(eye._focus) + Vector3.UP * 0.8
+	var off := to_local(eye.global_position) - from
+	var long := off.length()
+	if long < 0.5:
+		return
+	var enough := minf(long, 5.0)
+	var side := off.cross(Vector3.UP).normalized()
+	var steep := rad_to_deg(asin(clampf(off.y / long, -1.0, 1.0)))
+	var best := 0.0
+	var most := -1.0
+	for turn: float in [0.0, 12.0, 24.0, 36.0, 48.0, 60.0]:
+		if turn > 0.0 and steep + turn > 82.0:
+			break
+		var there := _clear(from, off.rotated(side, deg_to_rad(turn)) / long, long)
+		if there > most + 0.3:
+			most = there
+			best = turn
+		if there >= enough:
+			break
+	_lift = lerpf(_lift, best, 1.0 - exp(-12.0 * delta))
+	if _lift < 0.05 and most >= long - 0.01 and _room >= long:
+		_room = long
+		return
+	var way := off.rotated(side, deg_to_rad(_lift)) / long
+	var there := _clear(from, way, long)
+	# In at once, and out again gently.
+	_room = there if there < _room else minf(there, _room + delta * 9.0)
+	eye.global_position = to_global(from + way * maxf(_room, 0.6))
+	eye.look_at(to_global(from + (off * Vector3(-1, 0, -1)).normalized() * 1.5 * (1.0 - _lift / 90.0)))
 
 
 func _back_in(ball: Ball, at: Vector3) -> void:
@@ -773,6 +827,8 @@ func finish() -> void:
 func _physics_process(delta: float) -> void:
 	if game == null:
 		return
+	if game.course == course:
+		_hush(EFFECTS)
 	if stage == 1:
 		_wait_for_all()
 	elif stage == 0:
@@ -848,6 +904,7 @@ func _process(delta: float) -> void:
 	_draw_moon(down)
 	road.draw(t, ROADS, CHORD, down)
 	giants.draw(delta, global_transform * _bridge, _watched())
+	_keep_out(delta)
 	giants.small.visible = won > 10.0 and won < 19.0
 	swept = -99.0
 	if won > 10.0:
@@ -1067,7 +1124,7 @@ func _events(_before: float) -> void:
 		if _now("hoover", 10.0, 0):
 			play("lincoln-hoover.ogg", -14.0)
 			# The last line of the song. Kept out of the repository, like the rest of the music.
-			play("private-hoover-henry.ogg", -4.0)
+			play("private-hoover-henry.ogg", -4.0 - EFFECTS)
 
 
 func _levels(delta: float) -> void:
@@ -1360,11 +1417,16 @@ func play(file: String, volume: float, pitch := 1.0) -> void:
 	made.finished.connect(made.queue_free)
 
 
+func _hush(level: float) -> void:
+	var bus := AudioServer.get_bus_index("Room")
+	if bus >= 0 and AudioServer.get_bus_volume_db(bus) != level:
+		AudioServer.set_bus_volume_db(bus, level)
+
+
 func _exit_tree() -> void:
+	_hush(0.0)
 	if stage == 1 or not is_instance_valid(game):
 		return
-	if _indoors.is_valid() and is_instance_valid(game.camera):
-		game.camera.indoors = _indoors
 	_stop_filming()
 	game._sun.visible = true
 	game.get_viewport().positional_shadow_atlas_16_bits = true

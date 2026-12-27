@@ -468,6 +468,35 @@ func flame(g: Dictionary, k: int) -> Array:
 	return [chest * Vector3(cos(a) * 1.85, -4.3 + 0.25 * sin(k * 2.3), sin(a) * 1.4), 2.0, 3.0]
 
 
+## How far a place is from the nearest of a singer's robe, head, arms and book, however he holds them.
+func space_round(g: Dictionary, at: Vector3) -> float:
+	if not (g.root as Node3D).visible:
+		return INF
+	var p: Vector3 = (g.chest as Node3D).global_transform.affine_inverse() * at
+	# The robe is a bell, wider than it is deep.
+	var u := clampf((-1.5 - p.y) / 7.5, 0.0, 1.0)
+	var wide := lerpf(1.6, 2.5, sqrt(u))
+	var deep := lerpf(1.15, 2.05, sqrt(u))
+	var least := (Vector2(p.x / wide, p.z / deep).length() - 1.0) * deep
+	if p.y > -1.5:
+		least = Vector2(maxf(least, 0.0), p.y + 1.5).length()
+	least = minf(least, _off_line(p, Vector3(0, -1.6, 0), Vector3(0, 0.35, 0)) - 1.05)
+	for arm: Dictionary in g.arms:
+		var shoulder := Vector3(arm.s * 1.22, -2.12, 0)
+		# The cuff hangs down from the wrist.
+		least = minf(least, _off_line(p, shoulder, arm.elbow) - 0.8)
+		least = minf(least, _off_line(p, arm.elbow, arm.wrist) - 0.95)
+		least = minf(least, _off_line(p, arm.wrist, arm.wrist + Vector3(0, -0.75, 0)) - 1.0)
+		least = minf(least, p.distance_to(arm.wrist + Vector3(0, 0.35, 0)) - 0.75)
+	if (g.book as Node3D).visible and g.down < 0.5:
+		least = minf(least, p.distance_to((g.book as Node3D).position) - 0.95)
+	return least * g.size
+
+
+static func _off_line(p: Vector3, a: Vector3, b: Vector3) -> float:
+	return p.distance_to(Geometry3D.get_closest_point_to_segment(p, a, b))
+
+
 ## Where a singer's breath comes from.
 func mouth_of(i: int) -> Vector3:
 	return (all[i].head as Node3D).global_transform * Vector3(0, -0.6, 1.2)
