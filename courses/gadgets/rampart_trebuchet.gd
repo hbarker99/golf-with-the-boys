@@ -9,8 +9,9 @@ const IRON := Color("4b4d52")
 const AXLE := 8.2
 const LONG := 11.5
 const SHORT := 3.0
-## How far the arm leans while it waits: its long end down on the platform behind it.
-const READY := -0.72
+## How far the arm leans while it waits: its long end down over the platform behind it, high
+## enough for a ball to roll below.
+const READY := -0.6
 
 var arm := Node3D.new()
 var box := Node3D.new()

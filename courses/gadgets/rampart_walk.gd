@@ -3,6 +3,8 @@ extends Node3D
 ## timber kerb on the lawn side and the platform for the trebuchet. `open` is a list of
 ## [from, to] in metres along the walk where the kerb is missing. rampart_barrels.gd fills in
 ## `covers`, the barrels that hide a ball from the guards in rampart_guards.gd.
+## `posts` is a list of [along, side], the buttresses that stop a ball from sliding all the way
+## along the edge, since the walk bends: the lawn side is 1 and the town side -1.
 ## A ball that goes over the side is lost. `green` is [x, z, width], a square left out of the
 ## floor for the piece with the cup in it.
 ##
@@ -27,6 +29,8 @@ const THICK := 1.3
 const MERLON := Vector2(1.9, 1.5)
 const EVERY := 3.4
 const KERB := 1.0
+## How far a buttress sticks out, and how long it is.
+const POST := Vector2(0.7, 0.9)
 const CHUNK := 12
 const STONE := Color("cfa765")
 const PAVING := Color("bd9a63")
@@ -40,6 +44,9 @@ const PAINT := """
 shader_type spatial;
 uniform vec4 lamps[4];
 uniform float reach[4];
+// Which side each guard stands on, and how far from the middle the dark strip below him starts.
+uniform float side[4];
+uniform float under = 3.2;
 uniform float wide = 0.15;
 uniform vec3 covers[40];
 uniform float shade = 2.0;
@@ -47,7 +54,9 @@ uniform int cover_count = 0;
 uniform vec3 glow : source_color = vec3(1.0, 0.72, 0.30);
 varying vec3 world;
 varying vec3 way;
+varying float across;
 void vertex() {
+	across = UV.x;
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	way = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 }
@@ -64,7 +73,7 @@ void fragment() {
 	ROUGHNESS = 0.92;
 	float seen = 0.0;
 	for (int i = 0; i < 4; i++) {
-		if (reach[i] <= 0.0) { continue; }
+		if (reach[i] <= 0.0 || across * side[i] > under) { continue; }
 		vec2 off = at - lamps[i].xz;
 		float far = length(off);
 		if (far > reach[i]) { continue; }
@@ -174,8 +183,13 @@ func setup(piece: Piece) -> void:
 	var at := 1.2
 	while at < long - 1.0:
 		var top := spot(at, -half(at) - THICK / 2.0, PARAPET + MERLON.y / 2.0)
-		_block(top, Vector3(THICK, MERLON.y, MERLON.x), ahead(at), STONE)
+		_block(top, Vector3(THICK, MERLON.y, MERLON.x), ahead(at), STONE, -half(at) - THICK / 2.0)
 		at += EVERY
+	for post: Array in piece.data.get("posts", []):
+		var side := float(post[1])
+		var high := KERB if side > 0.0 else PARAPET
+		var across := side * (half(post[0]) - POST.x / 2.0)
+		_block(spot(post[0], across, high / 2.0 - 0.1), Vector3(POST.x, high + 0.1, POST.y), ahead(post[0]), TIMBER if side > 0.0 else STONE, across)
 	# Behind the tee, and the end of the platform.
 	_block(spot(0, 0, -0.75), Vector3(HALF * 2.0 + 2.6, 4.5, 1.2), ahead(0), STONE)
 	_block(spot(long, 0, 1.5), Vector3(PLATFORM * 2.0 + 1.0, 7.0, 1.0), ahead(long), TIMBER)
@@ -230,22 +244,29 @@ func _strip(from: float, to: float, shape: Callable, color: Color, solid := true
 	tool.set_smooth_group(-1)
 	var steps := maxi(1, ceili(to - from))
 	var rings := []
+	var sides := []
 	for i in steps + 1:
 		var a := lerpf(from, to, float(i) / steps)
 		var box: Array = shape.call(a)
+		sides.append([box[0], box[1], box[1], box[0]])
 		rings.append([spot(a, box[0], box[3]), spot(a, box[1], box[3]), spot(a, box[1], box[2]), spot(a, box[0], box[2])])
 	var faces := PackedVector3Array()
-	var quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
-		for corner: Vector3 in [a, b, c, a, c, d]:
-			faces.append(corner)
+	# How far across the walk each corner is, for the shader.
+	var places := PackedFloat32Array()
+	var quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, across: Array) -> void:
+		for k: int in [0, 1, 2, 0, 2, 3]:
+			faces.append([a, b, c, d][k])
+			places.append(across[k])
 	for i in steps:
 		for k in 4:
 			var n := (k + 1) % 4
-			quad.call(rings[i][k], rings[i + 1][k], rings[i + 1][n], rings[i][n])
-	quad.call(rings[0][0], rings[0][1], rings[0][2], rings[0][3])
-	quad.call(rings[-1][3], rings[-1][2], rings[-1][1], rings[-1][0])
-	for corner in faces:
-		tool.add_vertex(corner)
+			quad.call(rings[i][k], rings[i + 1][k], rings[i + 1][n], rings[i][n],
+				[sides[i][k], sides[i + 1][k], sides[i + 1][n], sides[i][n]])
+	quad.call(rings[0][0], rings[0][1], rings[0][2], rings[0][3], sides[0])
+	quad.call(rings[-1][3], rings[-1][2], rings[-1][1], rings[-1][0], [sides[-1][3], sides[-1][2], sides[-1][1], sides[-1][0]])
+	for i in faces.size():
+		tool.set_uv(Vector2(places[i], 0))
+		tool.add_vertex(faces[i])
 	tool.generate_normals()
 	var body := StaticBody3D.new()
 	add_child(body)
@@ -257,22 +278,26 @@ func _strip(from: float, to: float, shape: Callable, color: Color, solid := true
 		Build.collision(body, hull)
 
 
-func _block(at: Vector3, size: Vector3, way: Vector3, color: Color) -> void:
+func _block(at: Vector3, size: Vector3, way: Vector3, color: Color, across := 0.0) -> void:
 	var body := StaticBody3D.new()
 	body.position = at
 	body.rotation.y = atan2(way.x, way.z)
 	add_child(body)
-	Build.mesh(body, _painted(Build.box_mesh(size), color), Vector3.ZERO, paint)
+	Build.mesh(body, _painted(Build.box_mesh(size), color, across), Vector3.ZERO, paint)
 	Build.collision(body, Build.box_shape(size))
 
 
-## The same shape with a colour of its own, as the shader reads it off the mesh.
-static func _painted(shape: PrimitiveMesh, color: Color) -> ArrayMesh:
+## The same shape with a colour and a place across the walk, as the shader reads them off the mesh.
+static func _painted(shape: PrimitiveMesh, color: Color, across: float) -> ArrayMesh:
 	var parts := shape.get_mesh_arrays()
 	var colors := PackedColorArray()
 	colors.resize(parts[Mesh.ARRAY_VERTEX].size())
 	colors.fill(color)
 	parts[Mesh.ARRAY_COLOR] = colors
+	var places := PackedVector2Array()
+	places.resize(colors.size())
+	places.fill(Vector2(across, 0))
+	parts[Mesh.ARRAY_TEX_UV] = places
 	var made := ArrayMesh.new()
 	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts)
 	return made

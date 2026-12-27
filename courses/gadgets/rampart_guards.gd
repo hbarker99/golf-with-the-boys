@@ -2,7 +2,9 @@ extends Node3D
 ## The night watch. Each guard stands beside the walk and turns slowly round with a lantern. A
 ## ball that the light touches gets fetched with a very long ball retriever, looked at, and
 ## chucked back to the dark stretch before that guard. It costs no stroke, only the ground.
-## There is no light behind the barrels of rampart_barrels.gd, and none beyond `reach`.
+## There is no light behind the barrels of rampart_barrels.gd, and none beyond `reach`. The
+## lantern can't shine down past the ledge either, so there is a dark strip along the edge of
+## the walk right under a guard's nose, just wide enough to squeeze a ball through.
 ##
 ## When something blows up nearby, a guard swings the light round to look at it for a moment, so
 ## the town side of the walk is dark. One that is too close gets knocked flat, light and all,
@@ -15,12 +17,17 @@ extends Node3D
 ## `guards` is a list of {"along", "reach", "every": seconds for a round, negative to turn the
 ## other way, "watch": how much of the round is spent on the walk, "away": the second on the
 ## clock at which the guard starts to look away, "back": how far along the walk a ball
-## is thrown back to}. Where the light is comes from the course's clock and the last bang.
+## is thrown back to, "town": whether he stands on the battlements}. Where the light is comes from the course's clock and the last bang.
 
 ## Half the angle of the light. What counts as seen is a touch narrower than what is drawn.
 const WIDE := 0.15
 const KIND := 0.02
 const OUT := 1.5
+## The same for one on the battlements, and how much higher that is.
+const TOWN_OUT := 2.4
+const TOWN_UP := 1.75
+## How far from the middle of the walk the dark strip starts.
+const UNDER := 3.2
 ## How big they are, and how high the lantern and the top of the hat are.
 const SIZE := 0.68
 const HIGH := 2.4
@@ -67,11 +74,12 @@ func setup(piece: Piece) -> void:
 
 func _guard(from: Dictionary) -> Dictionary:
 	var along := float(from.along)
-	var foot: Vector3 = _walk.spot(along, _walk.half(along) + OUT)
+	var side := -1.0 if from.get("town", false) else 1.0
+	var foot: Vector3 = _walk.spot(along, side * (_walk.half(along) + (OUT if side > 0.0 else TOWN_OUT)), 0.0 if side > 0.0 else TOWN_UP)
 	var body := StaticBody3D.new()
 	body.position = foot
 	add_child(body)
-	# A bracket of his own on the outside of the kerb.
+	# A bracket of his own on the outside of the wall.
 	Build.mesh(body, Build.box_mesh(Vector3(2.6, 0.4, 2.6)), Vector3.DOWN * 0.2, Build.material(Color("8a623c")))
 	var turns := Node3D.new()
 	turns.scale = Vector3.ONE * SIZE
@@ -113,7 +121,7 @@ func _guard(from: Dictionary) -> Dictionary:
 	words.position = Vector3.UP * (TALL + 1.0)
 	words.visible = false
 	body.add_child(words)
-	return {"along": along, "foot": foot, "reach": float(from.reach), "every": float(from.every), "watch": float(from.watch), "away": float(from.away),
+	return {"along": along, "side": side, "foot": foot, "reach": float(from.reach), "every": float(from.every), "watch": float(from.watch), "away": float(from.away),
 		"back": float(from.back), "turns": turns, "beam": beam, "warm": warm, "bang": -99.0, "was": 0.0, "to": 0.0, "fell": -99.0, "pole": pole, "cup": cup, "words": words, "until": -9.0}
 
 
@@ -148,7 +156,7 @@ func _beam(reach: float) -> MeshInstance3D:
 func _facing(guard: Dictionary, later := 0.0) -> float:
 	var now: float = _course.clock + later
 	var way: Vector3 = _walk.ahead(guard.along)
-	var town := way.cross(Vector3.DOWN)
+	var over: Vector3 = way.cross(Vector3.DOWN) * guard.side
 	# Slowly over the walk, then round over the lawn in a hurry.
 	var round := fposmod((now - guard.away) / absf(guard.every), 1.0)
 	var glance: float = 1.0 - guard.watch
@@ -157,7 +165,7 @@ func _facing(guard: Dictionary, later := 0.0) -> float:
 		swept = lerpf(swept, TAU - swept, round / glance)
 	else:
 		swept = lerpf(-swept, swept, (round - glance) / guard.watch)
-	var usual := atan2(town.z, town.x) + swept * signf(guard.every)
+	var usual := atan2(over.z, over.x) + swept * signf(guard.every)
 	# The clock can step back a little.
 	var since: float = now - guard.bang
 	if since > -0.5:
@@ -206,6 +214,7 @@ func _say(guard: Dictionary, words: String, seconds: float) -> void:
 func _turn() -> void:
 	var lamps := PackedVector4Array()
 	var reach := PackedFloat32Array()
+	var side := PackedFloat32Array()
 	for guard in _all:
 		var angle := _facing(guard)
 		guard.beam.rotation.y = -angle - PI / 2.0
@@ -218,9 +227,11 @@ func _turn() -> void:
 		guard.warm.visible = not out
 		lamps.append(Vector4(guard.foot.x, guard.foot.y + HIGH, guard.foot.z, wrapf(angle, -PI, PI)))
 		reach.append(0.0 if out else guard.reach)
+		side.append(guard.side)
 	while lamps.size() < 4:
 		lamps.append(Vector4.ZERO)
 		reach.append(0.0)
+		side.append(0.0)
 	var piece: Piece = _course.pieces.get("walk")
 	if piece == null:
 		return
@@ -228,6 +239,8 @@ func _turn() -> void:
 		if part.get("paint") is ShaderMaterial:
 			part.paint.set_shader_parameter("lamps", lamps)
 			part.paint.set_shader_parameter("reach", reach)
+			part.paint.set_shader_parameter("side", side)
+			part.paint.set_shader_parameter("under", UNDER)
 			part.paint.set_shader_parameter("wide", WIDE)
 			part.paint.set_shader_parameter("shade", SHADE)
 			_covers = part.covers
@@ -252,7 +265,7 @@ func sees(guard: Dictionary, at: Vector3, later := 0.0) -> bool:
 		var along := to.dot(way)
 		if along > 0.0 and along < far - 0.2 and far < along * SHADE and (to - way * along).length() < cover.z:
 			return false
-	return true
+	return _walk.where(at).y * guard.side < UNDER
 
 
 func _physics_process(_delta: float) -> void:

@@ -51,7 +51,7 @@ func setup(piece: Piece) -> void:
 		for part: Array in _parts(folder.path_join(file)):
 			if part[0] in hidden:
 				continue
-			_show(_clear(part[1], piece.course.gadget("rampart_walk.gd")) if file.contains("east_gate") or file.contains("observatory") else part[1], Vector3.ZERO, null)
+			_show(_clear(part[1], piece.course.gadget("rampart_walk.gd")) if file.contains("east_gate") or file.contains("observatory") or file.contains("castle_walls") else part[1], Vector3.ZERO, null)
 	for part: Array in _parts(folder.path_join("lincoln-cathedral.glb")):
 		_show(part[1], Vector3(90.9 - 3.0, 64.74 - 60.0, 150.0 - 185.3) * SCALE, _paint(1.0))
 	for part: Array in _parts(folder.path_join("lincoln-plain.glb")):
@@ -80,7 +80,7 @@ func _clear(shape: Mesh, walk: GDScript) -> Mesh:
 		if at.x < NEAR.x or at.y < NEAR.y:
 			return false
 		var spot: Vector3 = walk.where(at * SCALE)
-		return spot.z > -1.0 and spot.y > -8.0 and spot.y < walk.half(spot.x) + (3.4 if spot.x < 165.0 else 0.2))
+		return spot.z > -1.0 and spot.y > -8.0 and spot.y < walk.half(spot.x) + (3.4 if spot.x < 165.0 else 1.5))
 
 
 ## A mesh without the triangles that have a corner, or their middle, where `out` says so.
