@@ -16,10 +16,10 @@
   "top": "0c1430",
   "horizon": "1c2a52",
   "bottom": "14130f",
-  "ambient": "d8d4e0",
-  "ambient_energy": 0.55,
+  "ambient": "b9c4e6",
+  "ambient_energy": 0.6,
   "sun": "b8ccff",
-  "sun_energy": 0.35,
+  "sun_energy": 0,
   "sun_turn": [
    -60,
    30,
@@ -194,6 +194,17 @@
    "radius": 4.0,
    "period": -10,
    "gap": 60,
+   "locked": true
+  },
+  {
+   "id": "look",
+   "type": "script",
+   "file": "clock_look.gd",
+   "at": [
+    0,
+    61,
+    -96.5
+   ],
    "locked": true
   },
   {

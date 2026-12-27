@@ -16,13 +16,12 @@ const WHIRL := 3.0
 const THICK := 0.6
 const RAIL := 0.5
 const RAIL_WIDE := 0.25
-const BRASS := Color("c39a4a")
-const IRON := Color("5a5148")
 
 var _course: Course
 var _radius := 5.0
 var _period := 12.0
 var _wheel: AnimatableBody3D
+var _look: GDScript
 
 
 func setup(piece: Piece) -> void:
@@ -35,21 +34,13 @@ func setup(piece: Piece) -> void:
 	floor_shape.radius = _radius
 	floor_shape.height = THICK
 	Build.collision(_wheel, floor_shape, Vector3.DOWN * THICK / 2.0)
-	var disc := Build.cylinder_mesh(_radius, THICK)
-	disc.radial_segments = 64
-	Build.mesh(_wheel, disc, Vector3.DOWN * THICK / 2.0, Build.material(BRASS))
-	# Dark spokes, so that you can see how fast it turns.
-	for i in 6:
-		var turn := TAU * i / 6.0
-		var spoke := Build.mesh(_wheel, Build.box_mesh(Vector3(_radius - 1.6, 0.02, 0.5)), Vector3(cos(turn), 0, sin(turn)) * (_radius + 0.4) / 2.0 + Vector3.UP * 0.012, Build.material(IRON))
-		spoke.rotation.y = -turn
-	Build.mesh(_wheel, Build.cylinder_mesh(0.9, 0.5, 0.5), Vector3.UP * 0.25, Build.material(IRON))
+	_look = _course.gadget("clock_look.gd")
+	_top()
+	Build.mesh(_wheel, _look.turned([[0.0, 0.5], [0.5, 0.5], [0.56, 0.44], [0.9, 0.0]], 24), Vector3.ZERO, _look.surface("iron"))
 	Build.collision(_wheel, Build.cone_shape(0.9, 0.5, 0.5), Vector3.UP * 0.25)
-	var teeth := roundi(_radius * TAU / 1.5)
-	for i in teeth:
-		var turn := TAU * i / teeth
-		var tooth := Build.mesh(_wheel, Build.box_mesh(Vector3(0.7, THICK * 0.7, 0.6)), Vector3(cos(turn), 0, sin(turn)) * (_radius + 0.25) + Vector3.DOWN * THICK * 0.55, Build.material(BRASS.darkened(0.2)))
-		tooth.rotation.y = -turn
+	# The teeth and the spokes hang below the floor of it.
+	var works := Build.mesh(_wheel, _look.cog_mesh(_radius + 0.35, 0.5, 8), Vector3.DOWN * 0.42, _look.surface("brass"))
+	works.rotation.x = -PI / 2.0
 	var still := StaticBody3D.new()
 	add_child(still)
 	for fence: Array in piece.data.get("fences", []):
@@ -58,6 +49,25 @@ func setup(piece: Piece) -> void:
 	if gap > 0.0:
 		_fence(_wheel, gap / 2.0, TAU - gap / 2.0)
 	_turn()
+
+
+## The floor of it, with enough corners for the lanterns to light it well.
+func _top() -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const SIDES := 64
+	const RINGS := 6
+	for ring in RINGS:
+		for i in SIDES:
+			var corners: Array[Vector2] = []
+			for at: Vector2i in [Vector2i(i, ring), Vector2i(i + 1, ring), Vector2i(i, ring + 1), Vector2i(i + 1, ring + 1)]:
+				corners.append(Vector2.from_angle(TAU * at.x / SIDES) * _radius * at.y / RINGS)
+			for k: int in [0, 2, 1, 1, 2, 3]:
+				tool.set_normal(Vector3.UP)
+				tool.set_uv(corners[k])
+				tool.add_vertex(Vector3(corners[k].x, 0, corners[k].y))
+	Build.mesh(_wheel, tool.commit(), Vector3.ZERO, _look.cog_top(_radius))
+	Build.mesh(_wheel, _look.turned([[_radius, 0.0], [_radius, -THICK], [0.0, -THICK]], 64), Vector3.ZERO, _look.surface("brass"))
 
 
 func _fence(on: Node3D, from: float, to: float) -> void:
@@ -69,7 +79,7 @@ func _fence(on: Node3D, from: float, to: float) -> void:
 		var out := _radius - RAIL_WIDE / 2.0 if on == _wheel else _radius + RAIL_WIDE / 2.0 + 0.04
 		var size := Vector3(RAIL_WIDE, RAIL, 2.0 * (out + 0.13) * sin((b - a) / 2.0) + 0.02)
 		var at := Vector3(cos(turn), 0, sin(turn)) * out + Vector3.UP * RAIL / 2.0
-		Build.mesh(on, Build.box_mesh(size), at, Build.material(BRASS.lightened(0.2))).rotation.y = -turn
+		Build.mesh(on, Build.box_mesh(size), at, _look.surface("brass")).rotation.y = -turn
 		Build.collision(on, Build.box_shape(size), at).rotation.y = -turn
 
 

@@ -13,13 +13,11 @@ const LIFT := 4.5
 ## How much the polish of the run gives back, up to what speed.
 const POLISH := 2.4
 const BRISK := 12.0
-const IRON := Color("5a5148")
-const BRASS := Color("c39a4a")
-const BRONZE := Color("6d6a4c")
 
 var _course: Course
 var _run: GDScript
 var _cog: GDScript
+var _look: GDScript
 var _period := 4.8
 var _swing := deg_to_rad(21.0)
 var _pendulum: AnimatableBody3D
@@ -36,13 +34,14 @@ func setup(piece: Piece) -> void:
 	_course = piece.course
 	_run = _course.gadget("clock_run.gd")
 	_cog = _course.gadget("clock_cog.gd")
+	_look = _course.gadget("clock_look.gd")
 	_period = piece.number("period", 4.8)
 	_swing = deg_to_rad(piece.number("swing", 21.0))
 	_pendulum = AnimatableBody3D.new()
 	_pendulum.position = Vector3(0, PIVOT, 0)
 	add_child(_pendulum)
-	Build.mesh(_pendulum, Build.box_mesh(Vector3(0.22, LONG, 0.22)), Vector3.DOWN * LONG / 2.0, Build.material(IRON))
-	var bob := Build.mesh(_pendulum, Build.cylinder_mesh(BOB, 0.9), Vector3.DOWN * LONG, Build.material(BRASS))
+	Build.mesh(_pendulum, Build.box_mesh(Vector3(0.22, LONG, 0.22)), Vector3.DOWN * LONG / 2.0, _look.surface("iron"))
+	var bob := Build.mesh(_pendulum, _look.turned([[0.0, 0.52], [0.35, 0.5], [0.4, 0.4], [BOB * 0.8, 0.38], [BOB * 0.95, 0.25], [BOB, 0.0], [BOB * 0.95, -0.25], [BOB * 0.8, -0.38], [0.4, -0.4], [0.35, -0.5], [0.0, -0.52]], 48), Vector3.DOWN * LONG, _look.surface("brass"))
 	bob.rotation.x = PI / 2.0
 	var disc := CylinderShape3D.new()
 	disc.radius = BOB
@@ -51,7 +50,7 @@ func setup(piece: Piece) -> void:
 	_bells()
 	_spout = Build.area(self, Vector3(0, 3.1, 0), Build.box_shape(Vector3(1.6, 0.9, 1.6)))
 	# The lift: a chain of buckets, up past the edge of the great cog.
-	Build.mesh(self, Build.box_mesh(Vector3(0.25, 30.5, 0.6)), Vector3(-6.75, 17.8, 0), Build.material(IRON))
+	Build.mesh(self, Build.box_mesh(Vector3(0.25, 30.5, 0.6)), Vector3(-6.75, 17.8, 0), _look.surface("iron"))
 	_voice = AudioStreamPlayer3D.new()
 	_voice.position = Vector3(0, _run.TOP + 4.0, 0)
 	_voice.unit_size = 30.0
@@ -64,7 +63,7 @@ func setup(piece: Piece) -> void:
 
 
 func _bells() -> void:
-	var beam := Build.material(Color("7b5434"))
+	var beam: Material = _look.surface("beam")
 	Build.mesh(self, Build.box_mesh(Vector3(25.0, 0.9, 0.9)), Vector3(0, _run.TOP + 8.6, 0), beam)
 	_tom = _bell(Vector3(0, _run.TOP + 8.2, 0), 2.1, 4.2)
 	var body := StaticBody3D.new()
@@ -81,7 +80,9 @@ func _bell(at: Vector3, wide: float, tall: float) -> Node3D:
 	var bell := Node3D.new()
 	bell.position = at
 	add_child(bell)
-	Build.mesh(bell, Build.cylinder_mesh(wide, tall, wide * 0.5), Vector3.DOWN * (tall / 2.0 + 0.5), Build.material(BRONZE))
+	Build.mesh(bell, _look.bell_mesh(wide, tall), Vector3.DOWN * 0.5, _look.surface("bronze", true))
+	Build.mesh(bell, Build.box_mesh(Vector3(wide * 0.9, 0.7, 0.5)), Vector3.DOWN * 0.2, _look.surface("beam"))
+	Build.mesh(bell, _look.turned([[0.0, 0.0], [0.07 * wide, 0.0], [0.07 * wide, -tall * 0.8], [0.16 * wide, -tall * 0.86], [0.17 * wide, -tall * 0.95], [0.0, -tall * 1.08]], 16), Vector3.DOWN * 0.5, _look.surface("iron"))
 	return bell
 
 

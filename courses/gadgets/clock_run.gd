@@ -45,15 +45,13 @@ const COG := 5.8
 ## The little cog, level with the floor at the bottom.
 const LITTLE := Vector2(7.2, -7.2)
 const LITTLE_WIDE := 4.0
-const STONE := Color("b5a582")
-const DARK := Color("8d7c5e")
-const OAK := Color("8a5f3a")
-const BRASS := Color("c39a4a")
-
 var _id := ""
 var _course: Course
+var _look: GDScript
 var _body: StaticBody3D
 var _deck := PackedVector3Array()
+## Where on the boards each corner of the deck is: across and along. See clock_look.gd.
+var _boards := PackedVector2Array()
 var _rails := PackedVector3Array()
 var _walls := PackedVector3Array()
 var _turrets := PackedVector3Array()
@@ -115,6 +113,7 @@ func setup(piece: Piece) -> void:
 	_id = piece.id
 	_course = piece.course
 	_course.buildings.append(_outside)
+	_look = _course.gadget("clock_look.gd")
 	_body = StaticBody3D.new()
 	add_child(_body)
 	_lane(FIRST)
@@ -129,9 +128,9 @@ func setup(piece: Piece) -> void:
 	shape.backface_collision = true
 	shape.set_faces(_deck + _rails)
 	Build.collision(_body, shape)
-	_show(_deck, OAK.lightened(0.25))
-	_show(_rails, BRASS)
-	_show(_under, OAK.darkened(0.25))
+	_show(_deck, "boards")
+	_show(_rails, "brass")
+	_show(_under, "beam")
 	_room(piece.data.get("green", [-11.4, -11.4, 8.0, 8.0]))
 
 
@@ -153,6 +152,8 @@ func _outside(at: Vector3) -> bool:
 
 func _bank(s: float) -> float:
 	# Round the corners the floor curls up into the outside. Straight bits get half of it.
+	if s < 3.0:
+		return 0.55
 	var at := fposmod(s, LAP / 4.0)
 	var bend := smoothstep(SIDE - 2.5, SIDE + 1.0, at) + (1.0 - smoothstep(-1.0, 2.5, at))
 	return lerpf(0.55, 1.0, clampf(bend, 0.0, 1.0))
@@ -168,6 +169,12 @@ func _open(s: float) -> bool:
 func _curl(s: float, k: int, behind := 0.0) -> Vector3:
 	var turn := SWEEP * _bank(s) * k / FACETS
 	return place(s, WIDE + sin(turn) * (CURL + behind), CURL - cos(turn) * (CURL + behind))
+
+
+## The rail goes on the way the curl ends, or straight up where the curl is a low one.
+func _rail_way(s: float) -> Vector3:
+	var on := (_curl(s, FACETS) - _curl(s, FACETS - 1)).normalized()
+	return Vector3.UP.slerp(on, smoothstep(0.55, 0.9, _bank(s))) * 0.5
 
 
 func _wall(s: float, from: Vector3) -> Vector3:
@@ -192,28 +199,30 @@ func _lane(part: Vector2) -> void:
 		if b - a < 0.02:
 			continue
 		_quad(_deck, place(a, -WIDE), place(a, WIDE), place(b, -WIDE), place(b, WIDE))
+		_board(a, b, -WIDE, WIDE)
 		_quad(_under, place(a, -WIDE, -THICK), place(a, WIDE, -THICK), place(b, -WIDE, -THICK), place(b, WIDE, -THICK))
 		_quad(_under, place(a, -WIDE), place(a, -WIDE, -THICK), place(b, -WIDE), place(b, -WIDE, -THICK))
 		_lump([place(a, -WIDE, -SUNK), place(a, WIDE, -SUNK), place(b, -WIDE, -SUNK), place(b, WIDE, -SUNK),
 			place(a, -WIDE, -THICK), place(a, WIDE, -THICK), place(b, -WIDE, -THICK), place(b, WIDE, -THICK)])
 		for k in FACETS:
 			_quad(_deck, _curl(a, k), _curl(a, k + 1), _curl(b, k), _curl(b, k + 1))
+			var round_it := CURL * SWEEP / FACETS
+			_board(a, b, WIDE + round_it * k, WIDE + round_it * (k + 1))
 			_quad(_under, _curl(a, k, THICK), _curl(a, k + 1, THICK), _curl(b, k, THICK), _curl(b, k + 1, THICK))
 			_lump([_curl(a, k, SUNK), _curl(a, k + 1, SUNK), _curl(b, k, SUNK), _curl(b, k + 1, SUNK),
 				_curl(a, k, THICK), _curl(a, k + 1, THICK), _curl(b, k, THICK), _curl(b, k + 1, THICK)])
 		# A rail along the top of the curl, straight up.
 		var top_a := _curl(a, FACETS)
 		var top_b := _curl(b, FACETS)
-		var up := (_curl(a, FACETS) - _curl(a, FACETS - 1)).normalized() * 0.5
-		if up.y < 0.9 * 0.5 and _bank(a) < 0.8:
-			up = Vector3.UP * 0.5
-		_quad(_rails, top_a, top_a + up, top_b, top_b + up)
+		var up_a := _rail_way(a)
+		var up_b := _rail_way(b)
+		_quad(_rails, top_a, top_a + up_a, top_b, top_b + up_b)
 		# From there a steep board up to the wall, so that nothing can lie on top of the rail.
-		var wall_a := _wall(a, top_a + up)
-		var wall_b := _wall(b, top_b + up)
-		_quad(_rails, top_a + up, wall_a, top_b + up, wall_b)
+		var wall_a := _wall(a, top_a + up_a)
+		var wall_b := _wall(b, top_b + up_b)
+		_quad(_rails, top_a + up_a, wall_a, top_b + up_b, wall_b)
 		var under := Vector3.DOWN * 0.3
-		_lump([top_a + up + Vector3.DOWN * SUNK, wall_a + Vector3.DOWN * SUNK, top_b + up + Vector3.DOWN * SUNK, wall_b + Vector3.DOWN * SUNK, top_a + up + under, wall_a + under, top_b + up + under, wall_b + under])
+		_lump([top_a + up_a + Vector3.DOWN * SUNK, wall_a + Vector3.DOWN * SUNK, top_b + up_b + Vector3.DOWN * SUNK, wall_b + Vector3.DOWN * SUNK, top_a + up_a + under, wall_a + under, top_b + up_b + under, wall_b + under])
 		if _open((a + b) / 2.0):
 			continue
 		var near: Array[Vector3] = []
@@ -229,16 +238,16 @@ func _lane(part: Vector2) -> void:
 ## The bell ringers' floor, where everybody starts, with the run going off to the right. The
 ## kicker points at Great Tom.
 func _tee() -> void:
-	Build.box(self, Vector3(-8.4, TOP - 0.5, 9.5), Vector3(8.4, 1.0, 6.2), OAK)
+	_box(Vector3(-8.4, TOP - 0.5, 9.5), Vector3(8.4, 1.0, 6.2), "oak")
 	var low := TOP + RAIL / 2.0
-	Build.box(self, Vector3(-4.35, low, 6.85), Vector3(0.3, RAIL, 0.9), BRASS)
-	Build.box(self, Vector3(-10.0, low, 6.55), Vector3(5.0, RAIL, 0.3), BRASS)
-	Build.box(self, Vector3(-4.8, low, 6.55), Vector3(1.0, RAIL, 0.3), BRASS)
-	Build.ramp(self, Vector3(-7.4, TOP, 8.1), 2.2, 2.6, 1.5, OAK, -42.0)
+	_box(Vector3(-4.35, low, 6.85), Vector3(0.3, RAIL, 0.9), "brass")
+	_box(Vector3(-10.0, low, 6.55), Vector3(5.0, RAIL, 0.3), "brass")
+	_box(Vector3(-4.8, low, 6.55), Vector3(1.0, RAIL, 0.3), "brass")
+	_paint(Build.ramp(self, Vector3(-7.4, TOP, 8.1), 2.2, 2.6, 1.5, Color.WHITE, -42.0), "oak")
 	# The two ends of the landings.
 	for end: float in [FIRST.y, LAST.x]:
 		var way := along(end)
-		Build.box(self, place(end, 0.5, 1.9), Vector3(5.2 if absf(way[1].x) < 0.5 else 0.4, 4.6, 0.4 if absf(way[1].x) < 0.5 else 5.2), BRASS)
+		_box(place(end, 0.5, 1.9), Vector3(5.2 if absf(way[1].x) < 0.5 else 0.4, 4.6, 0.4 if absf(way[1].x) < 0.5 else 5.2), "brass")
 
 
 ## From where the run tips in, down to the edge of the great cog.
@@ -304,7 +313,7 @@ func _hopper() -> void:
 			solid.append(corner + Vector3.DOWN * 0.25)
 		_lump(solid)
 	# What it stands on.
-	Build.box(self, Vector3(0, 1.4, 0), Vector3(1.7, 2.8, 1.7), DARK)
+	_box(Vector3(0, 1.4, 0), Vector3(1.7, 2.8, 1.7), "stone")
 
 
 ## Round the little cog, on the side of the walls, so that nothing gets stuck behind it.
@@ -339,7 +348,7 @@ func _corner() -> void:
 ## Bare planks, with nothing to stop anyone going over the side.
 func _bridge() -> void:
 	var long := (HALF - WIDE) * 2.0
-	Build.box(self, Vector3(0, LANDING - 0.2, 0), Vector3(BRIDGE_WIDE, 0.4, long), OAK.lightened(0.2))
+	_box(Vector3(0, LANDING - 0.2, 0), Vector3(BRIDGE_WIDE, 0.4, long), "oak")
 
 
 func _room(green: Array) -> void:
@@ -348,8 +357,8 @@ func _room(green: Array) -> void:
 	for part: Rect2 in [Rect2(-whole, -whole, whole * 2.0, hole.position.y + whole), Rect2(-whole, hole.end.y, whole * 2.0, whole - hole.end.y),
 			Rect2(-whole, hole.position.y, hole.position.x + whole, hole.size.y), Rect2(hole.end.x, hole.position.y, whole - hole.end.x, hole.size.y)]:
 		var at := part.get_center()
-		Build.box(self, Vector3(at.x, -1.5, at.y), Vector3(part.size.x, 3.0, part.size.y), STONE)
-	Build.box(self, Vector3(hole.get_center().x, -3.0, hole.get_center().y), Vector3(hole.size.x, 3.0, hole.size.y), STONE)
+		_box(Vector3(at.x, -1.5, at.y), Vector3(part.size.x, 3.0, part.size.y), "floor")
+	_box(Vector3(hole.get_center().x, -3.0, hole.get_center().y), Vector3(hole.size.x, 3.0, hole.size.y), "floor")
 	for turn in 4:
 		var angle := turn * PI / 2.0
 		var way := Basis(Vector3.UP, angle)
@@ -358,13 +367,12 @@ func _room(green: Array) -> void:
 		wall.rotation.y = angle
 		add_child(wall)
 		Build.collision(wall, Build.box_shape(Vector3(ROOM * 2.0 + 6.0, ROOF, 3.0)))
-		_quad(_walls, way * Vector3(-ROOM, 0, ROOM), way * Vector3(ROOM, 0, ROOM), way * Vector3(-ROOM, ROOF, ROOM), way * Vector3(ROOM, ROOF, ROOM))
-		# Two tall windows a side, up where the bells are.
-		for x: float in [-4.6, 4.6]:
-			var pane := QuadMesh.new()
-			pane.size = Vector2(3.6, 10.0)
-			var glass := Build.mesh(self, pane, way * Vector3(x, TOP + 6.5, ROOM - 0.03), Build.material(Color("5f7fb8"), 0.7))
-			glass.rotation.y = angle + PI
+		# In small pieces, because the lanterns light the corners of them.
+		for x in 14:
+			for y in 44:
+				var from := Vector2(x / 14.0 * 2.0 - 1.0, y / 44.0) * Vector2(ROOM, ROOF)
+				var to := Vector2((x + 1) / 14.0 * 2.0 - 1.0, (y + 1) / 44.0) * Vector2(ROOM, ROOF)
+				_quad(_walls, way * Vector3(from.x, from.y, ROOM), way * Vector3(to.x, from.y, ROOM), way * Vector3(from.x, to.y, ROOM), way * Vector3(to.x, to.y, ROOM))
 		# The stair turret in this corner. Nothing falls down behind the run.
 		# Above the green it only comes down as far as the run does, and it stops under the tee.
 		var low := LANDING - 1.0 if turn == 2 else 0.0
@@ -383,22 +391,19 @@ func _room(green: Array) -> void:
 			solid.append(edge + Vector3.UP * low)
 			solid.append(edge + Vector3.UP * high)
 			_lump(solid)
-			_quad(_turrets, face[0], face[1], face[2], face[3])
+			var parts := ceili((high - low) / 1.5)
+			for part in parts:
+				var a := float(part) / parts
+				var b := float(part + 1) / parts
+				_quad(_turrets, face[0].lerp(face[1], a), face[0].lerp(face[1], b), face[2].lerp(face[3], a), face[2].lerp(face[3], b))
 			_quad(_turrets, face[0], face[2], edge + Vector3.UP * low, edge + Vector3.UP * low)
-	_show_inside(_turrets, STONE.darkened(0.05))
-	_show_inside(_walls, STONE.darkened(0.12))
+	_show_inside(_turrets, "stone")
+	_show_inside(_walls, "stone")
 	Build.collision(_body, Build.box_shape(Vector3(ROOM * 2.0 + 6.0, 2.0, ROOM * 2.0 + 6.0)), Vector3(0, ROOF + 1.0, 0))
 	var lid := PlaneMesh.new()
 	lid.size = Vector2.ONE * ROOM * 2.0
 	lid.flip_faces = true
-	Build.mesh(self, lid, Vector3(0, ROOF, 0), Build.grid_material(DARK))
-	for lamp: Array in [[Vector3(-7, TOP + 4.0, 7), 20.0], [Vector3(8, TOP, -8), 22.0], [Vector3(-6, 40, -6), 18.0], [Vector3(6, 35, 7), 18.0], [Vector3(-7, 24, -6), 18.0], [Vector3(6, 20, 6), 18.0], [Vector3(-7, 5, 6), 15.0], [Vector3(-3, 5, -9), 15.0]]:
-		var light := OmniLight3D.new()
-		light.position = lamp[0]
-		light.omni_range = lamp[1]
-		light.light_energy = 2.0
-		light.light_color = Color("ffc98a")
-		add_child(light)
+	Build.mesh(self, lid, Vector3(0, ROOF, 0), _look.surface("beam"))
 
 
 func _lump(corners: Array[Vector3]) -> void:
@@ -407,25 +412,51 @@ func _lump(corners: Array[Vector3]) -> void:
 	Build.collision(_body, shape)
 
 
+## The places on the boards of the last four corners put in the deck. Anything without them has
+## its boards laid by clock_look.gd, whichever way it faces.
+func _board(a: float, b: float, from: float, to: float) -> void:
+	while _boards.size() < _deck.size() - 6:
+		_boards.append(Vector2(0, -999))
+	_boards.append_array([Vector2(from, a), Vector2(to, a), Vector2(from, b), Vector2(from, b), Vector2(to, a), Vector2(to, b)])
+
+
+func _box(at: Vector3, size: Vector3, kind: String) -> void:
+	_paint(Build.box(self, at, size, Color.WHITE), kind)
+	# A big slab gets more corners, for the lanterns to light.
+	if kind == "floor":
+		var shown := get_child(-1).find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		var fine := shown.mesh.duplicate() as BoxMesh
+		fine.subdivide_width = int(size.x)
+		fine.subdivide_depth = int(size.z)
+		shown.mesh = fine
+
+
+func _paint(body: Node, kind: String) -> void:
+	for shown: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
+		shown.material_override = _look.surface(kind)
+
+
 func _quad(faces: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 	faces.append_array([a, b, c, c, b, d])
 
 
-func _show(faces: PackedVector3Array, color: Color) -> void:
+func _show(faces: PackedVector3Array, kind: String) -> void:
 	for flip: bool in [false, true]:
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 		tool.set_smooth_group(-1)
 		for i in range(0, faces.size(), 3):
 			for k: int in ([0, 2, 1] if flip else [0, 1, 2]):
+				var known := kind == "boards" and i + k < _boards.size()
+				tool.set_uv(_boards[i + k] if known else Vector2(0, -999))
 				tool.add_vertex(faces[i + k])
 		tool.generate_normals()
-		Build.mesh(self, tool.commit(), Vector3.ZERO, Build.grid_material(color))
+		Build.mesh(self, tool.commit(), Vector3.ZERO, _look.surface(kind))
 
 
 ## Walls that only show from inside. The ball goes right round the tower, and the camera often
 ## ends up beyond a wall, so from out there you look in as if the near side was cut away.
-func _show_inside(faces: PackedVector3Array, color: Color) -> void:
+func _show_inside(faces: PackedVector3Array, kind: String) -> void:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	tool.set_smooth_group(-1)
@@ -447,6 +478,6 @@ func _show_inside(faces: PackedVector3Array, color: Color) -> void:
 	many.set_instance_transform(0, Transform3D.IDENTITY)
 	var shown := MultiMeshInstance3D.new()
 	shown.multimesh = many
-	shown.material_override = Build.grid_material(color)
+	shown.material_override = _look.surface(kind)
 	shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	add_child(shown)

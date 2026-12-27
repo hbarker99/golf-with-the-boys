@@ -8,7 +8,8 @@ const TALL := 2.7
 ## How fast a ball leaves that one of them has nudged out of the way.
 const TOE := 7.0
 const ROOMY := 0.45
-const COATS: Array[Color] = [Color("1f8a86"), Color("c23b32"), Color("7a4fa0"), Color("2f5fae"), Color("d9a62e"), Color("4e7a3a")]
+const WHO: Array[String] = ["tourist_map", "man_climbing", "woman_shopping", "student", "shopkeeper"]
+const YELLOW := Color("f5cf1b")
 
 var _course: Course
 var _run: GDScript
@@ -16,6 +17,7 @@ var _from := 58.0
 var _to := 7.0
 var _speed := 1.3
 var _party: Array[AnimatableBody3D] = []
+var _legs: Array[ShaderMaterial] = []
 
 
 func setup(piece: Piece) -> void:
@@ -29,12 +31,35 @@ func setup(piece: Piece) -> void:
 		body.sync_to_physics = false
 		add_child(body)
 		Build.collision(body, Build.cone_shape(ROOMY, TALL, ROOMY * 0.8), Vector3.UP * TALL / 2.0)
-		Build.mesh(body, Build.cylinder_mesh(0.45, 1.9, 0.38), Vector3.UP * 0.95, Build.material(COATS[i % COATS.size()]))
-		Build.mesh(body, Build.sphere_mesh(0.36), Vector3.UP * 2.25, Build.material(Color("d9a37e")))
-		for x: float in [-0.36, 0.36]:
-			Build.mesh(body, Build.sphere_mesh(0.17), Vector3(x, 2.27, 0), Build.material(Color("f5cf1b")))
+		_dress(body, WHO[i % WHO.size()])
 		_party.append(body)
 	_move()
+
+
+## One of Lincoln's own people, from models/lincoln-people.glb, in ear defenders.
+func _dress(body: Node3D, who: String) -> void:
+	var folk: Dictionary = _course.gadget("yard_models.gd").meshes(_course, "lincoln-people.glb")
+	var look := ShaderMaterial.new()
+	look.shader = Shader.new()
+	look.shader.code = _course.gadget("lincoln_guests.gd").WALK
+	_legs.append(look)
+	if not folk.has(who):
+		Build.mesh(body, Build.cylinder_mesh(0.45, 1.9, 0.38), Vector3.UP * 0.95, Build.material(Color("1f8a86")))
+		Build.mesh(body, Build.sphere_mesh(0.36), Vector3.UP * 2.25, Build.material(Color("d9a37e")))
+		return
+	var shape: Mesh = folk[who]
+	var tall := shape.get_aabb().end.y
+	look.set_shader_parameter("tall", tall)
+	var shown := Build.mesh(body, shape, Vector3.ZERO, look)
+	shown.scale = Vector3.ONE * TALL / tall
+	for x: float in [-0.21, 0.21]:
+		Build.mesh(body, Build.sphere_mesh(0.13, 10), Vector3(x, TALL * 0.925, 0.03), Build.material(YELLOW))
+	var band := TorusMesh.new()
+	band.inner_radius = 0.215
+	band.outer_radius = 0.265
+	band.rings = 20
+	band.ring_segments = 6
+	Build.mesh(body, band, Vector3(0, TALL * 0.93, 0.03), Build.material(YELLOW)).rotation.x = PI / 2.0
 
 
 func _move() -> void:
@@ -54,7 +79,8 @@ func _move() -> void:
 		var side := 0.85 if i % 2 else -0.85
 		body.position = _run.place(s, side + 0.15 * sin(gone * 0.9 + i))
 		var way: Vector2 = _run.along(s)[1]
-		body.rotation = Vector3(0, atan2(way.x, way.y), 0.05 * sin(gone * 5.0 + i))
+		body.rotation = Vector3(0, atan2(way.x, way.y), 0)
+		_legs[i].set_shader_parameter("stride", gone * 2.6 + i)
 
 
 func _physics_process(_delta: float) -> void:
