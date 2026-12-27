@@ -1,6 +1,6 @@
 // A flat drawing of a ball in its outfit. The game has the real thing in 3D.
 "use strict";
-function drawBall(canvas, look) {
+function drawBall(canvas, look, shadow = true) {
 	const wide = 150, tall = 160, sharp = Math.min(3, window.devicePixelRatio || 1);
 	canvas.width = wide * sharp;
 	canvas.height = tall * sharp;
@@ -9,8 +9,7 @@ function drawBall(canvas, look) {
 	const x = 75, y = 104, r = 46, one = "#" + look.color, two = "#" + look.second, ink = "#22262d";
 	const dot = (dx, dy, size, color) => { c.fillStyle = color; c.beginPath(); c.arc(x + dx, y + dy, size, 0, 7); c.fill(); };
 	const shape = (color, points) => { c.fillStyle = color; c.beginPath(); points.forEach((p, i) => c[i ? "lineTo" : "moveTo"](x + p[0], y + p[1])); c.closePath(); c.fill(); };
-	c.fillStyle = "#0004";
-	c.beginPath(); c.ellipse(x, y + r + 2, r * .8, 6, 0, 0, 7); c.fill();
+	if (shadow) { c.fillStyle = "#0004"; c.beginPath(); c.ellipse(x, y + r + 2, r * .8, 6, 0, 0, 7); c.fill(); }
 	c.save();
 	c.beginPath(); c.arc(x, y, r, 0, 7); c.clip();
 	c.fillStyle = one; c.fillRect(0, 0, wide, tall);

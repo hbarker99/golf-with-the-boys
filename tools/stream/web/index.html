@@ -19,32 +19,54 @@
 </head>
 <body>
 <main id="join">
-	<header>
+	<div id="scene">
+		<img id="island" src="island.jpg" alt="">
 		<h1>Golf with<br>the Gang</h1>
-		<p id="greeting">Somebody has asked you to play golf. Too late to say no.</p>
-	</header>
-	<form id="form" autocomplete="off">
-		<section id="code-part">
-			<label for="code">Code</label>
-			<input id="code" maxlength="8" autocapitalize="characters" spellcheck="false" placeholder="On the host's screen">
-		</section>
-		<section>
-			<div class="row">
-				<h2>Who&rsquo;s here?</h2>
-				<div class="count">
-					<button type="button" id="fewer" aria-label="One fewer">&minus;</button>
-					<output id="count">1</output>
-					<button type="button" id="more" aria-label="One more">+</button>
+		<div id="balls"></div>
+	</div>
+	<div id="sheet">
+		<form id="form" autocomplete="off">
+			<div class="roll">
+				<p id="greeting">Somebody has asked you to play golf. Too late to say no.</p>
+				<section id="code-part">
+					<label for="code">Code</label>
+					<input id="code" maxlength="8" autocapitalize="characters" spellcheck="false" placeholder="On the host's screen">
+				</section>
+				<section>
+					<h2 id="names">Your name</h2>
+					<ul id="players"></ul>
+				</section>
+				<div class="row">
+					<span id="here">Playing from here</span>
+					<div class="count">
+						<button type="button" id="fewer" aria-label="One fewer">&minus;</button>
+						<output id="count">1</output>
+						<button type="button" id="more" aria-label="One more">+</button>
+					</div>
 				</div>
 			</div>
-			<ul id="players"></ul>
+			<p id="problem" role="alert" hidden></p>
+			<div id="ends">
+				<button type="button" id="customise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20c3.5 0 5-1.2 5-3.2A2.6 2.6 0 0 0 6.4 14.2C4.2 14.2 4.8 17.8 4 20z" fill="currentColor"/><path d="M9.5 14L18.5 4.5l1.5 1.5L10.8 15.2"/></svg><span>Customise your ball</span></button>
+				<button id="go" class="main">Join the game</button>
+			</div>
+		</form>
+		<section id="dress" hidden>
+			<div id="kinds"></div>
+			<div id="choices" class="roll"></div>
+			<button type="button" class="main" id="dressed">Looks good</button>
 		</section>
-		<p id="problem" role="alert" hidden></p>
-		<div id="ends">
-			<button type="button" id="customise">Customise</button>
-			<button id="go" class="main">Join the game</button>
-		</div>
-	</form>
+		<section id="going" hidden>
+			<h2>Getting you in</h2>
+			<ol id="steps"><li id="found">Finding the game</li><li id="fetched">Getting the picture</li></ol>
+			<p id="meanwhile" role="status"></p>
+		</section>
+		<section id="trouble" hidden>
+			<h2 id="trouble-title"></h2>
+			<p id="trouble-text" role="alert"></p>
+			<button type="button" class="main" id="retry">Try again</button>
+		</section>
+	</div>
 </main>
 
 <div id="play" hidden>
@@ -72,11 +94,5 @@
 	<p id="help"></p>
 </div>
 
-<dialog id="dress">
-	<div id="dress-who"></div>
-	<div id="dress-ball"></div>
-	<div id="dress-rows"></div>
-	<button type="button" class="main" id="dressed">Looks good</button>
-</dialog>
 </body>
 </html>

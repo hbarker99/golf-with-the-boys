@@ -161,6 +161,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", h.serve)
 	mux.HandleFunc("/film", h.serveFilm)
+	mux.HandleFunc("/stock", h.serveStock)
 	mux.Handle("/", http.FileServer(http.FS(files)))
 	port, err := net.Listen("tcp", *listen)
 	fail(err)

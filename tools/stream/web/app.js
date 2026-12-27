@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const MOST = 12;
 const touchy = matchMedia("(pointer: coarse)").matches;
-const ROWS = { pattern: "Pattern", trail: "Trail", hat: "Hat", sink: "When it goes in" };
+const ROWS = ["pattern", "trail", "hat", "sink"];
 // Until the game says what there is. It has the last word either way.
 let stock = {
 	colors: { Bone: "fbfaf5", Mustard: "f0b429", Sky: "5aa2e8", Pink: "ee6fa8", Grass: "62c274", Lilac: "a98be0", Orange: "ef7d3c", Teal: "4fd0c5", Red: "dd4b3e", Coal: "2b2f37" },
@@ -34,28 +34,67 @@ function newPlayer(i) {
 }
 if (!players.length) players.push(newPlayer(0));
 
+// Which part of the opening page shows: form, dress, going or trouble. With none of them the
+// game shows, which carries on underneath meanwhile.
+let part = "form";
+function show(now) {
+	part = now;
+	$("join").hidden = !now;
+	$("join").dataset.part = now;
+	for (const each of ["form", "dress", "going", "trouble"]) $(each).hidden = each !== now;
+	Pads.on = joined && !now;
+	drawScene();
+}
+
+// Everybody's ball, on the mat in the picture.
+function drawScene() {
+	const scene = $("scene"), W = scene.clientWidth, H = scene.clientHeight;
+	if (!W) return;
+	// Where the mat is in island.jpg, which covers the whole scene.
+	const wide = 1200, high = 990, mat = 0.775, scale = Math.max(W / wide, H / high), all = high * scale;
+	const top = Math.min(0, Math.max(H - all, H * 0.79 - mat * all));
+	$("island").style.objectPosition = `50% ${top}px`;
+	const n = players.length, room = Math.min(W * 0.94, wide * scale * 0.72);
+	const size = Math.min(150, Math.max(64, Math.min(W, H) * 0.24), room / n);
+	Object.assign($("balls").style, { top: top + mat * all + "px", maxWidth: room + "px" });
+	$("balls").style.setProperty("--ball", size + "px");
+	$("balls").style.setProperty("--fall", H - (top + mat * all) - 8 + "px");
+	const names = tidy();
+	$("balls").replaceChildren(...players.map((player, i) => {
+		const ball = document.createElement("button");
+		ball.type = "button";
+		ball.className = "ball";
+		ball.disabled = part !== "form" && part !== "dress";
+		ball.setAttribute("aria-label", "Dress up " + names[i].name);
+		ball.setAttribute("aria-pressed", part === "dress" && i === dressing);
+		ball.style.setProperty("--i", i);
+		const canvas = document.createElement("canvas"), name = document.createElement("span");
+		drawBall(canvas, player.look, false);
+		name.textContent = names[i].name;
+		// No room for everybody's.
+		name.hidden = size < 76 && n > 1 && !(part === "dress" && i === dressing);
+		ball.append(canvas, name);
+		ball.onclick = () => dress(i);
+		return ball;
+	}));
+}
+addEventListener("resize", drawScene);
+
 function showPlayers() {
 	$("count").textContent = players.length;
 	$("fewer").disabled = players.length < 2;
 	$("more").disabled = players.length >= MOST;
+	$("names").textContent = players.length > 1 ? "Your names" : "Your name";
 	$("players").replaceChildren(...players.map((player, i) => {
-		const line = document.createElement("li");
-		const ball = document.createElement("button");
-		ball.type = "button";
-		ball.className = "ball";
-		ball.setAttribute("aria-label", "Dress up this ball");
-		const canvas = document.createElement("canvas");
-		ball.append(canvas);
-		drawBall(canvas, player.look);
-		ball.onclick = () => dress(i);
-		const name = document.createElement("input");
+		const line = document.createElement("li"), name = document.createElement("input");
 		name.maxLength = 14;
 		name.value = player.name;
 		name.setAttribute("aria-label", "Name of player " + (i + 1));
-		name.oninput = () => { player.name = name.value; savePlayers(); };
-		line.append(ball, name);
+		name.oninput = () => { player.name = name.value; savePlayers(); drawScene(); };
+		line.append(name);
 		return line;
 	}));
+	drawScene();
 }
 
 function savePlayers() {
@@ -67,89 +106,95 @@ const tidy = () => players.map((each, i) => ({ name: each.name.trim() || "Player
 $("more").onclick = () => { players.push(newPlayer(players.length)); savePlayers(); showPlayers(); };
 $("fewer").onclick = () => { players.pop(); savePlayers(); showPlayers(); };
 
+// --- Dressing up ----------------------------------------------------------
+
+const KINDS = { color: "Colour", pattern: "Pattern", trail: "Trail", hat: "Hat", sink: "Party" };
+let kindNow = "color", coat = "color";
 function dress(i) {
-	dressing = i;
+	dressing = Math.min(i, players.length - 1);
+	show("dress");
 	showDress();
-	$("dress").showModal();
+}
+
+function choice(words, on, does, className = "") {
+	const made = document.createElement("button");
+	made.type = "button";
+	made.textContent = words;
+	made.className = className;
+	made.setAttribute("aria-pressed", on);
+	made.onclick = does;
+	return made;
 }
 
 function showDress() {
 	const look = players[dressing].look;
-	// Somebody else on this device to dress up as well.
-	$("dress-who").hidden = players.length < 2;
-	$("dress-who").replaceChildren(...tidy().map((player, i) => {
-		const made = document.createElement("button");
-		made.type = "button";
-		made.textContent = player.name;
-		made.setAttribute("aria-pressed", i === dressing);
-		made.onclick = () => { dressing = i; showDress(); };
-		return made;
-	}));
-	const canvas = document.createElement("canvas");
-	drawBall(canvas, look);
-	$("dress-ball").replaceChildren(canvas);
 	const change = (key, value) => { look[key] = value; savePlayers(); showDress(); };
-	const rows = [["color", "Colour"], ["second", "Second colour"]].map(([key, words]) => {
-		const row = document.createElement("div");
-		row.className = "colors";
-		const title = document.createElement("p");
-		title.textContent = words;
-		row.append(title, ...Object.entries(stock.colors).map(([name, code]) => {
-			const made = document.createElement("button");
-			made.type = "button";
-			made.style.background = "#" + code;
-			made.setAttribute("aria-label", name);
-			made.setAttribute("aria-pressed", look[key] === code);
-			made.onclick = () => change(key, code);
-			return made;
+	$("kinds").replaceChildren(...Object.entries(KINDS).map(([kind, words]) =>
+		choice(words, kind === kindNow, () => { kindNow = kind; $("choices").scrollTop = 0; showDress(); })));
+	const made = [];
+	if (kindNow === "color") {
+		const coats = document.createElement("div"), dots = document.createElement("div");
+		coats.className = "coats";
+		dots.className = "dots";
+		coats.append(...[["color", "Main"], ["second", "Second"]].map(([key, words]) => {
+			const one = choice(words, key === coat, () => { coat = key; showDress(); });
+			const dot = document.createElement("i");
+			dot.style.background = "#" + look[key];
+			one.prepend(dot);
+			return one;
 		}));
-		return row;
-	});
-	for (const kind in ROWS) {
-		const row = document.createElement("div");
-		row.className = "pick";
-		const title = document.createElement("b"), now = document.createElement("span");
-		title.textContent = ROWS[kind];
-		now.textContent = look[kind];
-		const step = (by, sign, label) => {
-			const made = document.createElement("button");
-			made.type = "button";
-			made.textContent = sign;
-			made.setAttribute("aria-label", label + " " + ROWS[kind].toLowerCase());
-			made.onclick = () => { const all = stock[kind]; change(kind, all[(all.indexOf(look[kind]) + by + all.length) % all.length]); };
-			return made;
-		};
-		row.append(title, step(-1, "\u2039", "Previous"), now, step(1, "\u203a", "Next"));
-		rows.push(row);
+		dots.append(...Object.entries(stock.colors).map(([name, code]) => {
+			const one = choice("", look[coat] === code, () => change(coat, code));
+			one.style.background = "#" + code;
+			one.setAttribute("aria-label", name);
+			one.title = name;
+			return one;
+		}));
+		made.push(coats, dots);
+		if (look.pattern === "Plain" && coat === "second") made.push(aside("Plain balls don\u2019t show this one. Pick a pattern first."));
+	} else {
+		const all = document.createElement("div");
+		all.className = "chips";
+		all.append(...stock[kindNow].map(what => choice(what, look[kindNow] === what, () => change(kindNow, what))));
+		made.push(all);
+		if (kindNow === "trail") made.push(aside("What follows your ball around."));
+		if (kindNow === "sink") made.push(aside("What happens when it finally goes in."));
 	}
-	$("dress-rows").replaceChildren(...rows);
+	$("choices").replaceChildren(...made);
+	$("dressed").textContent = joined && mine() ? "Looks good, it\u2019s my go" : "Looks good";
+	drawScene();
 }
-$("customise").onclick = () => dress(0);
-$("dressed").onclick = () => $("dress").close();
-$("dress").onclose = showPlayers;
+function aside(words) {
+	const made = document.createElement("p");
+	made.textContent = words;
+	return made;
+}
+$("customise").onclick = () => dress(dressing);
+$("dressed").onclick = () => { show(!joined ? "form" : seen ? "" : "going"); showPlayers(); };
+$("here").textContent = touchy && Math.min(screen.width, screen.height) < 600 ? "Playing on this phone" : "Playing from here";
 
 // The game's list: what the host's computer owns, everybody there may wear.
 function learn(list) {
 	if (list.colors) stock.colors = list.colors;
 	if (Array.isArray(list.names) && list.names.length) stock.names = list.names;
-	for (const kind in ROWS) {
+	for (const kind of ROWS) {
 		const all = ((list.stock || {})[kind] || []).filter(each => typeof each === "string" || each.owned).map(each => each.name || each);
 		if (all.length) stock[kind] = all;
 	}
-	for (const player of players) for (const kind in ROWS) if (!stock[kind].includes(player.look[kind])) player.look[kind] = stock[kind][0];
+	for (const player of players) for (const kind of ROWS) if (!stock[kind].includes(player.look[kind])) player.look[kind] = stock[kind][0];
 	showPlayers();
-	if ($("dress").open) showDress();
+	if (part === "dress") showDress();
 }
 
 // --- Joining --------------------------------------------------------------
 
 const NO = {
-	code: "That code isn\u2019t right. Have another look at the host\u2019s screen.",
-	guesses: "Too many wrong codes. Give it five minutes and ask the host properly.",
-	full: "There\u2019s no room left. Take it up with the host.",
-	kicked: "The host has taken you out of the game. Nothing personal, probably.",
-	elsewhere: "This device is already playing in another tab.",
-	gone: "The host isn\u2019t answering. The game may be over, or the link may be an old one."
+	code: ["", "That code isn\u2019t right. Have another look at the host\u2019s screen."],
+	guesses: ["", "Too many wrong codes. Give it five minutes and ask the host properly."],
+	full: ["There\u2019s no room left", "Take it up with the host."],
+	kicked: ["You\u2019ve been sent home", "The host has taken you out of the game. Nothing personal, probably."],
+	elsewhere: ["You\u2019re already in", "This device is playing in another tab. Use that one, or close it and try again."],
+	gone: ["The host isn\u2019t answering", "The game may be over, or the link may be an old one. Ask them for a new link, or have another go."]
 };
 
 function complain(why) {
@@ -158,14 +203,16 @@ function complain(why) {
 	hangUp();
 	Film.stop();
 	if (socket) socket.close();
-	$("join").hidden = false;
 	$("play").hidden = true;
-	$("problem").textContent = NO[why] || NO.gone;
-	$("problem").hidden = false;
-	$("code-part").hidden = why !== "code" && !!$("code").value;
-	$("go").disabled = false;
-	$("go").textContent = "Join the game";
-	Pads.on = false;
+	const [title, words] = NO[why] || NO.gone;
+	// A wrong code has to be typed again, so that one goes back to the start.
+	$("problem").textContent = title ? "" : words;
+	$("problem").hidden = !!title;
+	$("trouble-title").textContent = title;
+	$("trouble-text").textContent = words;
+	$("code-part").hidden = !!title && !!$("code").value;
+	show(title && $("code").value ? "trouble" : "form");
+	if (title && !$("code").value) { $("problem").textContent = words; $("problem").hidden = false; }
 	if (hold) hold.release().catch(() => { });
 }
 
@@ -189,8 +236,9 @@ if (link.get("c")) {
 $("form").onsubmit = event => {
 	event.preventDefault();
 	$("problem").hidden = true;
-	$("go").disabled = true;
-	$("go").textContent = "Joining\u2026";
+	seen = false;
+	step(0);
+	show("going");
 	leaving = false;
 	tries = 0;
 	// Browsers only play sound after a press like this one, and an iPhone only from something
@@ -201,6 +249,23 @@ $("form").onsubmit = event => {
 	if (touchy) fillScreen();
 	connect();
 };
+
+$("retry").onclick = () => $("form").requestSubmit();
+
+// How far it has got: finding the game, then waiting for its picture.
+function step(at, words = "") {
+	[...$("steps").children].forEach((each, i) => each.className = i < at ? "done" : i === at ? "now" : "");
+	$("found").textContent = at ? "Found the game" : "Finding the game";
+	$("meanwhile").textContent = words || "Put your sound on. You\u2019ll want to hear people miss.";
+}
+// The first picture is here.
+function arrived() {
+	seen = true;
+	clearTimeout(patience);
+	wait("");
+	if (part === "going") show("");
+	place();
+}
 
 function connect() {
 	const made = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
@@ -223,12 +288,11 @@ function hear(message) {
 		tries = 0;
 		joined = true;
 		pass = message.pass || "";
-		$("join").hidden = true;
 		$("play").hidden = false;
-		wait("Ringing the host");
+		wait(seen ? "Ringing the host" : "");
 		last = "";
 		showTurn();
-		Pads.on = true;
+		Pads.on = !part;
 		stayAwake();
 		if (!ticking) requestAnimationFrame(tick);
 		ticking = true;
@@ -260,10 +324,11 @@ function hear(message) {
 	}
 }
 
+// What is up with the picture. Before there has been one, the opening page says so.
 function wait(words) {
-	$("wait").hidden = !words;
-	$("play").classList.toggle("connecting", !seen);
+	$("wait").hidden = !words || !seen;
 	$("wait-text").textContent = words || "";
+	if (!seen && joined) step(1, words);
 }
 
 // --- The picture ----------------------------------------------------------
@@ -280,7 +345,7 @@ let early = [], patience = 0, detour = 0, pass = "";
 // comes the way this page did, a little later.
 function goRound() {
 	if (!joined || !pass || !Film.able()) return;
-	Film.start(pass, me, () => { seen = true; clearTimeout(patience); wait(""); place(); });
+	Film.start(pass, me, arrived);
 }
 // Newer browsers only let a page talk to something on the same WiFi after asking, and some ask
 // only when a page loads something from there. The host's computer has nothing to load, but
@@ -332,7 +397,7 @@ async function answer(message) {
 	patience = setTimeout(() => { if (peer === made && made.connectionState !== "connected") again(HARD); }, 25000);
 	made.onconnectionstatechange = () => {
 		if (peer !== made) return;
-		if (made.connectionState === "connected") { clearTimeout(patience); clearTimeout(detour); Film.stop(); wait(seen ? "" : "Waiting for the picture"); }
+		if (made.connectionState === "connected") { clearTimeout(patience); clearTimeout(detour); Film.stop(); wait(""); }
 		if (made.connectionState === "disconnected" && !Film.on()) { wait("The line\u2019s gone quiet"); detour = setTimeout(goRound, 2000); }
 		if (made.connectionState === "failed" || made.connectionState === "closed") clearTimeout(nudge);
 		if (made.connectionState === "failed") setTimeout(() => { if (peer === made) again(seen ? "Ringing the host again" : HARD); }, 1000);
@@ -343,7 +408,7 @@ async function answer(message) {
 	say({ t: "answer", sdp: made.localDescription.sdp });
 }
 const HARD = "This network is being difficult about the picture. Still trying. If it never comes, try another network, such as your phone\u2019s.";
-$("picture").onplaying = () => { seen = true; wait(""); place(); };
+$("picture").onplaying = arrived;
 
 // A phone is wider than the host's screen. The whole picture shows, with the controls in the
 // empty strips beside it. Or it fills the screen while playing, if they like: the top stays,
@@ -522,6 +587,7 @@ function showTurn() {
 	if (mine()) goes++;
 	// So that the game shows the right hints from the start.
 	if (mine()) last = "";
+	if (part === "dress") showDress();
 	pressed(false);
 	showHelp();
 	if (mine() && navigator.vibrate) navigator.vibrate(60);
@@ -632,4 +698,7 @@ const stir = event => {
 for (const each of ["pointermove", "pointerdown", "keydown"]) addEventListener(each, stir);
 for (const each of $("tools").children) each.addEventListener("click", () => each.blur());
 
+// What the host's computer owns, before joining. Without it there is only the plain stuff.
+fetch("stock").then(reply => reply.status === 200 ? reply.json() : null).then(news => { if (news && !joined) learn(news.list); }).catch(() => { });
+show("form");
 showPlayers();

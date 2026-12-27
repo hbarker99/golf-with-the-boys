@@ -14,7 +14,7 @@ const Pads = (() => {
 	let kind = "keys";
 	let on = false;
 
-	const typing = () => /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName) || document.querySelector("dialog[open]");
+	const typing = () => /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName);
 	addEventListener("keydown", event => {
 		if (!on || typing() || !(event.code in KEYS || event.code in AXES) || event.ctrlKey || event.metaKey) return;
 		event.preventDefault();

@@ -631,6 +631,19 @@ func (h *house) spread(kind string, whole json.RawMessage, to string) {
 	}
 }
 
+// What balls can wear, for a page that hasn't joined yet. Nothing in it says who is playing.
+func (h *house) serveStock(w http.ResponseWriter, _ *http.Request) {
+	h.lock.Lock()
+	now := h.news["catalogue"]
+	h.lock.Unlock()
+	if now == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(now)
+}
+
 func (h *house) kick(id string) {
 	h.lock.Lock()
 	found := h.devices[id]
