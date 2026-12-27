@@ -14,7 +14,7 @@ One `.json` file per course. The game reads it again within half a second of it 
 | `clubs` | Such as `["putter"]`. Both clubs if left out |
 | `clock` | `false` for no shot clock on this course. Otherwise you get 2:30 of thinking time for the hole, then 5 seconds a shot, and 15 extra strokes if you miss that |
 | `tour` | What the camera shows before you play: a list of shots, each with a `path` it flies through and where to `look` on the way, both lists of `[x, y, z]`, and `seconds`. They cut from one to the next and always end with a swoop down to the ball. Left out, the game makes some up from the spots and the flag |
-| `testing` | `true` leaves the course out of rounds |
+| `testing` | `true` leaves the course out of rounds, apart from those with their own card and a fixed list of holes: `ROUNDS` in `scripts/main_menu.gd` |
 | `lost_above` | The same for balls that fall up. 300 if left out |
 | `rooms` | Rooms under the ground, each `[x, y, z, width, height, depth]` from its lowest corner. When the camera is behind one of their walls, you see earth out there instead of the other side. Leave it out for anywhere else |
 | `earth` | The colour of that earth, such as `2a1c13`. `earth_dots` is how many dots it has to a metre, for a place that looks like an old console, `"earth_stones": 0` leaves the stones out, and `"earth_beyond": true` also fills any gaps in the far walls |

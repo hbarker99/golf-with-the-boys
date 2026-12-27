@@ -44,6 +44,13 @@ const WORLDS := [
 	["water", "Underwater", ["underwater"]],
 	["lincoln", "Lincoln", ["lincoln_"]],
 	["other", "Everything else", [""]]]
+## Rounds with their own card: which picture it has, and exactly these holes in this
+## order. They can have holes that are left out of the worlds. Picking one lets go of
+## everything else. Without all of its holes there is no card.
+const ROUNDS := [
+	["lincoln-full", "Full Lincoln", "lincoln", ["lincoln_1b-steep-hill-pinball", "lincoln_2-castle-square",
+		"lincoln_3-castle-yard", "lincoln_4-prison-chapel", "lincoln_5b-castle-dungeon-moonlight",
+		"lincoln_6-castle-walls", "lincoln_7-cathedral-tower", "lincoln_6b-nave-boss"]]]
 const ROWS := {"pattern": "Pattern", "trail": "Trail", "hat": "Hat", "sink": "When it goes in"}
 const DETAIL: Array[String] = ["Low", "Medium", "High"]
 const TOURS: Array[String] = ["Every hole", "Never"]
@@ -169,6 +176,21 @@ func open(courses: Array[Dictionary], current: String, playing: bool, new_versio
 		var old: Array = _options.get("names", [])
 		for i in mini(old.size(), Purse.PLAYERS):
 			purse.names[i] = str(old[i]).left(LETTERS)
+	if not _whole().is_empty():
+		_options.holes = _files(_whole())
+	else:
+		_options.erase("whole")
+		_keep_playable()
+	_options.get_or_add("clock", true)
+	_options.get_or_add("bump", true)
+	var first := _isle == null
+	isle().wake(true)
+	_isle.picked = 0
+	_show_page("splash" if first and not playing else "menu")
+
+
+## Lets go of holes that aren't there any more. With none left, it's a whole world.
+func _keep_playable() -> void:
 	var picked: Array = _options.get("holes", [])
 	_options.holes = picked.filter(func(file: Variant) -> bool:
 		return _courses.any(func(each: Dictionary) -> bool: return each.file == file and each.title and not each.testing))
@@ -177,12 +199,6 @@ func open(courses: Array[Dictionary], current: String, playing: bool, new_versio
 			_options.holes = _playable(each)
 			if not _options.holes.is_empty():
 				break
-	_options.get_or_add("clock", true)
-	_options.get_or_add("bump", true)
-	var first := _isle == null
-	isle().wake(true)
-	_isle.picked = 0
-	_show_page("splash" if first and not playing else "menu")
 
 
 func close() -> void:
@@ -797,7 +813,17 @@ func _sort_worlds() -> void:
 			return a.order < b.order if a.order != b.order else a.file.naturalnocasecmp_to(b.file) < 0)
 	_worlds = _worlds.filter(func(each: Dictionary) -> bool: return not each.holes.is_empty())
 	_world = 0
+	for made: Array in ROUNDS:
+		var holes := []
+		for file: String in made[3]:
+			holes.append_array(_courses.filter(func(each: Dictionary) -> bool: return each.file == file and each.title))
+		if holes.size() == made[3].size():
+			var beside := _worlds.find_custom(func(each: Dictionary) -> bool: return each.key == made[2])
+			_worlds.insert(beside + 1 if beside >= 0 else _worlds.size(),
+				{"key": made[0], "title": made[1], "picture": made[2], "holes": holes, "whole": true})
 	for w in _worlds.size():
+		if _worlds[w].has("whole"):
+			continue
 		if _worlds[w].holes.any(func(each: Dictionary) -> bool: return each.file == _current):
 			_world = w
 
@@ -808,8 +834,37 @@ static func short(title: String) -> String:
 	return made.left(1).to_upper() + made.substr(1)
 
 
+func _files(world: Dictionary) -> Array:
+	return world.holes.map(func(each: Dictionary) -> String: return each.file)
+
+
+## The round with its own card that is picked, or nothing.
+func _whole() -> Dictionary:
+	for each in _worlds:
+		if each.has("whole") and each.key == _options.get("whole", ""):
+			return each
+	return {}
+
+
+## Holes picked one at a time or by the world don't go with a whole round.
+func _drop_whole() -> void:
+	if _options.erase("whole"):
+		_options.holes = []
+
+
+## How many of these are picked, of the ones that belong to this card.
+func _picked_of(world: Dictionary) -> int:
+	if world.has("whole"):
+		return world.holes.size() if _whole() == world else 0
+	if not _whole().is_empty():
+		return 0
+	return _playable(world).filter(func(file: String) -> bool: return file in _options.holes).size()
+
+
 ## The files of a world that can be part of a round.
 func _playable(world: Dictionary) -> Array:
+	if world.has("whole"):
+		return _files(world)
 	return world.holes.filter(func(each: Dictionary) -> bool: return not each.testing and each.title).map(
 		func(each: Dictionary) -> String: return each.file)
 
@@ -817,7 +872,7 @@ func _playable(world: Dictionary) -> Array:
 func _page_where() -> void:
 	var alone := _alone()
 	_header("Where to?", "Pick a hole and it starts." if alone else "Pick whole worlds, or just the holes you like.")
-	var shown := _worlds.filter(func(each: Dictionary) -> bool: return alone or not _playable(each).is_empty())
+	var shown := _worlds.filter(func(each: Dictionary) -> bool: return not each.has("whole") if alone else not _playable(each).is_empty())
 	var plate := S.panel(_holder, Color(S.INK, 0.96), 18, 22, 20)
 	plate.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	plate.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -870,7 +925,7 @@ func _card(parent: Node, world: Dictionary, alone: bool) -> void:
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	picture.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var path := "res://menu/worlds/%s.jpg" % world.key
+	var path := "res://menu/worlds/%s.jpg" % world.get("picture", world.key)
 	if ResourceLoader.exists(path):
 		picture.texture = load(path)
 	inside.add_child(picture)
@@ -888,25 +943,37 @@ func _card(parent: Node, world: Dictionary, alone: bool) -> void:
 			_show_holes())
 
 
-## Fills in what changes when holes are picked, without building the page again.
-func _show_holes() -> void:
+func _show_cards() -> void:
 	var alone := _alone()
 	for w in _worlds.size():
 		var card: Button = _parts.get("world%d" % w)
 		if card == null:
 			continue
 		var all := _playable(_worlds[w])
-		var on := all.filter(func(file: String) -> bool: return file in _options.holes).size()
+		var on := _picked_of(_worlds[w])
 		var many := (_worlds[w].holes as Array).size() if alone else all.size()
 		var words := "%d hole%s" % [many, "" if many == 1 else "s"]
 		if not alone and on:
 			words = "%d of %d picked" % [on, many] if on < many else ("Picked" if many == 1 else "All %d picked" % many)
 		(card.get_meta("small") as Label).text = words
 		(card.get_meta("picture") as Control).modulate = Color.WHITE if alone or on else Color(0.45, 0.47, 0.52)
+
+
+## Fills in what changes when holes are picked, without building the page again.
+func _show_holes() -> void:
+	var alone := _alone()
+	_show_cards()
 	for old: Node in _parts.holes.get_children():
 		_parts.erase(old.get_meta("key", ""))
 		_parts.holes.remove_child(old)
 		old.queue_free()
+	if _worlds[_world].has("whole"):
+		# These go together, so there is nothing to pick. Only what is coming.
+		for each: Dictionary in _worlds[_world].holes:
+			var plate := S.panel(_parts.holes, S.SLATE, 10, 14, 8)
+			S.text(plate, short(each.title), 19)
+		_count_holes(false)
+		return
 	for each: Dictionary in _worlds[_world].holes:
 		var file: String = each.file
 		if each.title.is_empty():
@@ -920,7 +987,11 @@ func _show_holes() -> void:
 			made.custom_minimum_size.y = 44
 			_name(made, "hole:" + file)
 		elif not each.testing:
-			_name(S.toggle(_parts.holes, short(each.title), file in _options.holes, func(on: bool) -> void:
+			_name(S.toggle(_parts.holes, short(each.title), _whole().is_empty() and file in _options.holes, func(on: bool) -> void:
+				var had := not _whole().is_empty()
+				_drop_whole()
+				if had:
+					_show_cards()
 				if on:
 					_options.holes.append(file)
 				else:
@@ -933,7 +1004,7 @@ func _count_holes(cards := true) -> void:
 	if cards:
 		var card: Button = _parts.get("world%d" % _world)
 		var all := _playable(_worlds[_world])
-		var on := all.filter(func(file: String) -> bool: return file in _options.holes).size()
+		var on := _picked_of(_worlds[_world])
 		(card.get_meta("small") as Label).text = "%d of %d picked" % [on, all.size()]
 		(card.get_meta("picture") as Control).modulate = Color.WHITE if on else Color(0.45, 0.47, 0.52)
 	if _parts.has("tee"):
@@ -952,6 +1023,15 @@ func _pick_world(at: int) -> void:
 				each.grab_focus()
 				return
 		return
+	if _worlds[at].has("whole"):
+		var on := _whole() == _worlds[at]
+		_options.erase("whole")
+		_options.holes = [] if on else _files(_worlds[at])
+		if not on:
+			_options.whole = _worlds[at].key
+		_show_holes()
+		return
+	_drop_whole()
 	var all := _playable(_worlds[at])
 	var had := all.all(func(file: String) -> bool: return file in _options.holes)
 	for file: String in all:
@@ -969,7 +1049,11 @@ func _practise(file: String) -> void:
 func _tee_off() -> void:
 	# In the order of the worlds, whatever order they were picked in.
 	var holes := []
+	if not _whole().is_empty():
+		holes = _files(_whole())
 	for world in _worlds:
+		if world.has("whole") or not _whole().is_empty():
+			continue
 		for file: String in _playable(world):
 			if file in _options.holes:
 				holes.append(file)
