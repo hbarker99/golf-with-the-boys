@@ -81,6 +81,16 @@ func setup(piece: Piece) -> void:
 	_turf()
 
 
+func _ready() -> void:
+	# After the course has cleared out the last hole's zones.
+	_add_zone.call_deferred()
+
+
+func _add_zone() -> void:
+	if is_inside_tree():
+		Surfaces.add_zone(name + "-stone", "stone", global_transform.translated_local(Vector3(0, 0, -50)), Vector3(60, 30, 140))
+
+
 func _read() -> bool:
 	var folder := _course.gadget_folder.path_join("../models")
 	var document := GLTFDocument.new()
@@ -144,7 +154,6 @@ func _put_up() -> void:
 func _solids() -> void:
 	var body := StaticBody3D.new()
 	add_child(body)
-	Surfaces.add_zone(name + "-stone", "stone", global_transform.translated_local(Vector3(0, 0, -50)), Vector3(60, 30, 140))
 	var box := func(from: Vector2, to: Vector2, low: float, high: float) -> void:
 		var a := spot(from.x, from.y, low)
 		var b := spot(to.x, to.y, high)
