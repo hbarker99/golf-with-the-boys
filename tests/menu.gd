@@ -30,6 +30,7 @@ func _ready() -> void:
 	await _ticks(120)
 	await _picture("start")
 
+	_check("the window has the game's name", get_window().title == "Golf with the Gang", get_window().title)
 	_check("the game opens on the menu", game.menu.active and not game.hud.visible)
 	_check("on the title screen", game.menu._page == "splash" and _chosen() == "Press A to start" or _chosen() == "Press Enter to start", _chosen())
 	await _press(JOY_BUTTON_B)

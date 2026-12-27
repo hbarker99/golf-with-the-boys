@@ -17,11 +17,14 @@ signal settings_changed
 signal isle_made(isle: Isle)
 
 const S := preload("res://scripts/menu/style.gd")
+## What players see. The name in project.godot stays as it was, because Windows keeps
+## the coins, the results and the settings in a folder of that name.
+const TITLE := "Golf with the Gang"
 const FLAGS: Array[String] = ["Local", "Online", "Your ball", "Results", "Settings", "Quit"]
 const PAGES: Array[String] = ["who", "online", "ball", "results", "settings", "quit"]
 const ABOUT: Array[String] = [
 	"Everyone on one sofa, passing one controller. Somebody will be blamed.",
-	"Play with the boys from separate sofas, all blaming the same internet.",
+	"Play with the gang from separate sofas, all blaming the same internet.",
 	"Dress it up and spend your winnings. It won\u2019t play any better.",
 	"Who won, who didn\u2019t, and how long ago you should have let it go.",
 	"Sound and picture. Your golf can\u2019t be adjusted here.",
@@ -491,7 +494,7 @@ func _move(way: Vector2) -> void:
 func _page_splash() -> void:
 	var column := S.column(_holder, -28)
 	column.position = Vector2(100, 60)
-	for words: String in ["Golf with", "the boys"]:
+	for words: String in ["Golf with", "the Gang"]:
 		var big := S.title(column, words, 112)
 		big.custom_minimum_size.y = 112
 		big.add_theme_color_override("font_outline_color", S.INK)
@@ -516,7 +519,7 @@ func _page_menu() -> void:
 	corner.position = Vector2(44, 34)
 	var name_plate := S.panel(corner, S.INK, 14, 22, 8)
 	name_plate.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	S.title(name_plate, "Golf with the boys", 26)
+	S.title(name_plate, TITLE, 26)
 	if _new_version:
 		_name(S.button(corner, "Restart into the new version", func() -> void: restart_pressed.emit(), S.CORAL), "restart")
 	if _playing:
@@ -604,7 +607,7 @@ func _ask(words: String, small: String) -> HBoxContainer:
 func _page_online() -> void:
 	var foot := _footer()
 	if guests.host_wanted.get_connections().is_empty():
-		_header("Online", "Nobody\u2019s up here yet. For now, the boys will have to come round.")
+		_header("Online", "Nobody\u2019s up here yet. For now, the gang will have to come round.")
 		_name(_main(foot, "Back to the ground", _go.bind("menu")), "first")
 		return
 	if not guests.hosting:

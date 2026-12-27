@@ -1,4 +1,4 @@
-# Golf with the boys
+# Golf with the Gang
 
 A pass-and-play golf game for about four friends on a sofa, made in [Godot](https://godotengine.org) 4.8.
 

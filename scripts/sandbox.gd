@@ -151,6 +151,7 @@ var _aimed := false
 
 
 func _ready() -> void:
+	get_window().title = MainMenu.TITLE
 	Controls.setup()
 	_using_pad = not Input.get_connected_joypads().is_empty()
 	_light()
