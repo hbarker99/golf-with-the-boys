@@ -572,7 +572,6 @@ var road_ice: Array[MeshInstance3D] = []
 var beams: Array[MeshInstance3D] = []
 var spots: Array[SpotLight3D] = []
 var hunter: SpotLight3D
-var zap: OmniLight3D
 
 var _nave: GDScript
 var _tiles: MultiMesh
@@ -624,6 +623,10 @@ func paint(code: String, settings := {}) -> ShaderMaterial:
 	if not _shaders.has(code):
 		_shaders[code] = Shader.new()
 		_shaders[code].code = code.replace("GLOWS", GLOWS).replace("NOISE", NOISE)
+		if not code in [ROCK, MOON]:
+			# Peek leaves alone what has its name in it. Only the road's stone and the moon ever hide
+			# the ball, and every see-through look takes the graphics card seconds to learn.
+			_shaders[code].code += "// peek_ball: always solid.\n"
 	var made := ShaderMaterial.new()
 	made.shader = _shaders[code]
 	if "NOISE" in code:
@@ -647,7 +650,7 @@ func moon_paint() -> ShaderMaterial:
 
 func picture(called: String) -> Texture2D:
 	if not _pictures.has(called):
-		var file: String = show_.course.gadget_folder.path_join("../models/lincoln-boss-mist.png" if called == "mist" else "../models/lincoln-nave_%s.jpg" % called).simplify_path()
+		var file: String = show_.course.gadget_folder.path_join("../models/lincoln-boss-%s.png" % called if called in ["mist", "hymn"] else "../models/lincoln-nave_%s.jpg" % called).simplify_path()
 		var image := Image.new()
 		if FileAccess.file_exists(file) and image.load(file) == OK:
 			image.generate_mipmaps()
@@ -863,6 +866,9 @@ func _make_fire() -> void:
 		var a := i * 2.4 + 0.4
 		var r := 19.2 - ring * 1.75 + 0.5
 		_fire_at.append({"at": Vector3(cos(a) * r, -7.0 - ring * 4.0, -5.0 + sin(a) * r), "high": 8.0, "wide": 3.4, "kind": 2})
+	for g: Dictionary in show_.giants.all:
+		for k in show_.giants.FLAMES:
+			_fire_at.append({"at": Vector3.ZERO, "high": 0.0, "wide": 0.0, "kind": 3, "who": g, "k": k})
 	var card := QuadMesh.new()
 	card.center_offset = Vector3(0, 0.5, 0)
 	var look := paint(FIRE)
@@ -934,13 +940,6 @@ func _make_lamps() -> void:
 	_flag_beam = _beam(Vector3(0, 46, -3), 44.0, 0.1, Color("dfe8ff"))
 	for each: Array in [[-15.0, "ff3a2a"], [-5.0, "3a62ff"], [5.0, "ffb52a"], [15.0, "8a3aff"]]:
 		_sweeps.append(_beam(Vector3(each[0], 38, -22), 56.0, 0.07, Color(each[1])))
-	zap = OmniLight3D.new()
-	zap.light_color = Color("c4d6ff")
-	zap.omni_range = 90.0
-	zap.omni_attenuation = 0.4
-	zap.position = Vector3(0, 30, -24)
-	zap.light_energy = 0.0
-	add_child(zap)
 	_shafts = Node3D.new()
 	add_child(_shafts)
 	# From each round window and the great one at the end, down across the road.
@@ -1048,7 +1047,7 @@ func draw(delta: float) -> void:
 	var dark: float = s.dark
 	var swapped: bool = s.swapped
 	var organ: float = s.organ_low
-	light("boss_lights", Vector4(s.foot, s.fire, s.back, s.flash * 0.8))
+	light("boss_lights", Vector4(s.foot, s.fire, s.back, s.flash * 1.25))
 	light("boss_more", Vector4(s.house, s.thump, fmod(t, 4096.0), minf(1.3, s.thump * 0.5 + s.blast * 0.5)))
 	var ball: Vector3 = s.ball_at()
 	if s.fin.on > 0.01:
@@ -1071,7 +1070,7 @@ func draw(delta: float) -> void:
 	_cracks.visible = swapped and t > s.CRASH and t < up[3] + 2.0
 	if _cracks.visible:
 		var look: ShaderMaterial = _cracks.material_override
-		look.set_shader_parameter("reach", 34.0 * sqrt(smoothstep(s.CRASH, up[0] + 1.0, t)))
+		look.set_shader_parameter("reach", _cracked(t))
 		look.set_shader_parameter("glow", (0.55 + 0.8 * s.thump) * smoothstep(s.CRASH, s.CRASH + 0.3, t))
 		look.set_shader_parameter("gone", gone)
 	_draw_ice(delta, t, up, gone, ball)
@@ -1102,9 +1101,7 @@ func draw(delta: float) -> void:
 	for i in 4:
 		var on := maxf(smoothstep(s.CHORD, s.CHORD + 0.5, t), smoothstep(up[i], up[i] + 0.5, t) * 0.55) * dark
 		var from := Vector3(-15.0 + 10.0 * i, 38, -22)
-		point(_sweeps[i], from, from + Vector3(sin(t * 0.8 + i * 1.7) * 0.55, -1.0, 0.35 + 0.3 * sin(t * 0.6 + i)), on * (0.55 + s.high_now * 0.6 + s.thump * 1.2))
-	zap.visible = s.flash > 0.02
-	zap.light_energy = s.flash * 1.1
+		point(_sweeps[i], from, from + Vector3(sin((s.bar_now + i * 0.25) * TAU) * 0.55, -1.0, 0.35 + 0.3 * sin(t * 0.6 + i)), on * (0.55 + s.brass * 0.8 + s.beat_now * 0.7 + s.thump * 0.6))
 	for i in _bolts.size():
 		_bolts[i].visible = s.strike > 0.02 and (i == s.pick if s.pick < 2 else i > 1)
 		if _bolts[i].visible:
@@ -1117,6 +1114,14 @@ func draw(delta: float) -> void:
 	_breathed.visible = t > up[0]
 	_paper.visible = s.won > 0.4 and s.won < 24.0
 	(_paper.material_override as ShaderMaterial).set_shader_parameter("since", s.won - 0.4)
+
+
+## How far the cracks have got. They jump whenever something knocks from below.
+func _cracked(t: float) -> float:
+	var reach := 9.0 * smoothstep(show_.CRASH, show_.CRASH + 0.5, t)
+	for at: float in show_.KNOCKS:
+		reach += 6.3 * smoothstep(at, at + 0.35, t)
+	return reach
 
 
 ## The floor goes in, quarter by quarter, and something swims about under it first.
@@ -1136,8 +1141,7 @@ func _draw_floor(t: float, up: Array) -> void:
 			lift += 0.9 * smoothstep(up[near] - 2.2, up[near] - 1.9, t) * exp(-off.length_squared() / 9.0)
 			if t > s.CRASH:
 				lift += 0.03 * sin(t * 38.0 + i)
-			if t > s.BOOM:
-				lift += s.thump * 0.06
+			lift += s.thump * (0.06 + 0.16 * float(t > s.KNOCKS[0]) * float(i % 5 == 0))
 		_tiles.set_instance_transform(i, Transform3D(Basis(each.spin, minf(u, 2.0) * 1.7 * (1.0 - back)), Vector3(each.x, -0.25 - drop + lift, each.z)))
 
 
@@ -1176,7 +1180,7 @@ func _draw_ice(delta: float, t: float, up: Array, gone: Vector4, ball: Vector3) 
 		look.set_shader_parameter("lit", lit)
 		look.set_shader_parameter("swept", s.swept)
 	for k in 5:
-		var there := smoothstep(up[mini(k, 3)] + 5.0, up[mini(k, 3)] + 9.0, t) if k < 4 else smoothstep(s.CHORD + 1.5, s.CHORD + 5.0, t)
+		var there := smoothstep(s.ROADS[k] + 1.0, s.ROADS[k] + 4.5, t) if k < 4 else smoothstep(s.CHORD + 1.5, s.CHORD + 5.0, t)
 		if k < s.road.gone:
 			there *= 1.0 - smoothstep(0.2, 1.4, s.course.clock - float(s.road._gone_at[k]))
 		there *= 1.0 - smoothstep(5.0, 7.0, s.won)
@@ -1193,7 +1197,16 @@ func _draw_fire(t: float, open: float, organ: float) -> void:
 	for i in _fire_at.size():
 		var each: Dictionary = _fire_at[i]
 		var k: float
-		if each.kind == 2:
+		if each.kind == 3:
+			# On their robes. Lower when the camera is right beside them.
+			var g: Dictionary = each.who
+			k = 0.0 if not g.root.visible or g.rise < 0.05 else clampf(g.heat * 1.15 * (0.75 + 0.25 * sin(t * 2.1 + i * 1.9)), 0.0, 1.2) * (1.0 - 0.6 * g.beside)
+			if k > 0.04:
+				var stands: Array = s.giants.flame(g, each.k)
+				_fires.set_instance_transform(i, Transform3D(Basis(), to_local(stands[0])))
+				each.wide = stands[1] * g.size
+				each.high = stands[2] * g.size
+		elif each.kind == 2:
 			k = open * (0.34 + 0.22 * sin(t * 1.3 + i * 2.4) + 0.5 * minf(1.0, blast))
 		else:
 			var jet: float = clampf(blast * (1.05 if each.kind == 0 else 0.8) - (0.04 * (i % 3) if each.kind == 0 else 0.25), 0.0, 1.0) * (0.88 + 0.12 * sin(t * 27.0 + i * 9.0))

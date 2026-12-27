@@ -3,36 +3,45 @@ extends Node3D
 ## lights go, the floor falls in, and four giant singers come up round a new course in the air.
 ## The holes from stage 1 don't count as finished until the flag in stage 2.
 ##
-## The way in is cut to sounds/private-music-boss.ogg, which is kept out of the repository. Every
-## time in CUES is a second of that song, measured from the file. Without it the show runs by the
-## clock, in silence but for its own noises. sounds/boss-hits.json has where its drums land.
+## The way in is cut to sounds/private-music-boss-2.ogg, which is kept out of the repository. Every
+## time below is a second of that song, measured from the file. Without it the show runs by the
+## clock, in silence but for its own noises. sounds/boss-hits.json has where its drums and bars land.
 ##
 ## boss_road.gd is the course and what pushes balls about, boss_giants.gd the singers, and
 ## boss_look.gd everything else you see. `skip_first` starts straight away with stage 2.
 
 const MID := -103.1
-const BOOM := 4.53
-const CRASH := 8.37
-const UP := [16.07, 23.66, 31.31, 38.24]
-const HUSH := 45.2
-const CHORD := 45.79
-const TITLE := 49.55
-const TOUR := 53.74
-const PLAY := 60.85
+## The first drums put the lamps out, one each.
+const LAMPS := [0.36, 0.99, 1.80, 3.20]
+const CRASH := 5.25
+## Something hits the floor from below, and the cracks jump further every time.
+const KNOCKS := [10.65, 14.06, 15.80, 17.51]
+const UP := [22.64, 26.08, 29.50, 32.95]
+## When each stretch of road comes up.
+const ROADS := [36.08, 39.88, 43.25, 52.0]
+const HUSH := 50.0
+const CHORD := 51.70
+const TITLE := 55.13
+const TOUR := 59.42
+const PLAY := 66.94
 ## Seconds after the last ball drops before anything happens.
 const CALM := 3.3
 ## The singers' round: who sings in each of its six phrases. In the last they turn the page.
 const SINGS := [[0, 2], [1, 3], [2], [1, 3], [0, 1, 2, 3], []]
-const PHRASE := 67.07 / 27.0
-## The song's first nine phrases after PLAY are a touch slower than the rest.
-const SLOW := 22.88
-## Where the song goes round while people play, where it goes for the last leg, and how it ends.
-const LOOP := [83.73, 150.80]
-const LAST := [143.45, 173.25]
-const END := 184.6
+## Two bars. The song speeds up all the time, so this is only what they come to on average, and
+## `round_time` runs a little slower or faster than the clock to stay with it.
+const PHRASE := 3.295
+## Where the song goes round while people play, where it goes round for the last leg, and how it ends.
+const LOOP := [66.94, 131.21]
+const LAST := [131.21, 156.77]
+const END := 156.77
+## The last two drums, counted from END.
+const LAST_HITS := [1.66, 3.22]
 const FADE := 0.08
-const VOLUME := -9.0
+const VOLUME := -12.0
 const FINALE := 21.0
+## How far a mouth opens for each vowel.
+const MOUTHS := {"ah": 1.0, "a": 1.0, "aw": 0.85, "oh": 0.75, "o": 0.75, "eh": 0.7, "e": 0.7, "ay": 0.6, "ee": 0.45, "i": 0.5, "oo": 0.4, "u": 0.4}
 ## The most lines the picture has during all this. There's a lot of fog to get through for each one.
 const LINES := 1000.0
 const TEE := Vector3(0, 0.03, 26)
@@ -81,11 +90,23 @@ var _once := {}
 var _hits: Array = []
 var _low: Array = []
 var _high: Array = []
+## Where every bar begins, from the first of them coming up.
+var _bars_begin: Array = []
+## What each part of the song does, from sounds/boss-voices.json: loudness 20 times a second, from
+## 0 to 99, as "choir", "voices" (one for each singer) and "brass", and "words" as [from, to, the
+## word, its vowel]. Whatever is missing goes by the whole song.
+var _parts := {}
+var _next_word := 0
+## The beat just now: 1 when it lands, gone before the next. And how far through its bar it is.
+var beat_now := 0.0
+var bar_now := 0.0
+var brass := 0.0
 var _next_hit := 0
 var _song: Array[AudioStreamPlayer] = []
 var _on := -1
 var _loop: Array = LOOP
 var _last_leg := INF
+var _last_bars := 0.0
 var _ending := false
 var _camera: Camera3D
 var _bars: Letterbox
@@ -109,6 +130,7 @@ var _storms := 0
 var _storm_at := -9.0
 var _crumbles := 0
 var _last_beat := -1
+var _rehearsal: Warmup
 
 
 func setup(piece: Piece) -> void:
@@ -124,9 +146,6 @@ func setup(piece: Piece) -> void:
 	road.stone = look.paint(look.ROCK, {"paint": Color("8d7a5c")})
 	road.kerb = look.paint(look.ROCK, {"paint": Color("d8c7a0")})
 	road.ember = look.paint(look.EMBER)
-	add_child(road)
-	add_child(giants)
-	add_child(look)
 	road.build()
 	giants.build()
 	for each: VisualInstance3D in giants.find_children("*", "VisualInstance3D", true, false):
@@ -156,6 +175,44 @@ func setup(piece: Piece) -> void:
 
 func _ready() -> void:
 	game = course.get_parent() as Sandbox
+	if game and game.cover and game.cover.can_draw():
+		game.cover.warmup.finished.connect(_rehearse)
+	else:
+		_bring()
+
+
+## Stage 2 stays out of the game until it is rehearsed or begins. The course is drawn once before
+## that, in daylight, and this would be drawn in ways that nobody will ever see.
+func _bring() -> void:
+	for each: Node3D in [road, giants, look]:
+		if each.get_parent() == null:
+			add_child(each)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for each: Variant in [road, giants, look]:
+			if is_instance_valid(each) and each.get_parent() == null:
+				each.free()
+
+
+## The course has been drawn once behind the black cover. Now the show, before anyone sees it.
+func _rehearse() -> void:
+	if stage != 1 or _rehearsal or not game.cover.down() or not is_inside_tree():
+		return
+	_bring()
+	_rehearsal = course.gadget("boss_rehearsal.gd").new()
+	_rehearsal.show_ = self
+	_rehearsal.finished.connect(_rehearsed)
+	add_child(_rehearsal)
+	_rehearsal.rehearse()
+	game.cover.wait_for(_rehearsal)
+
+
+func _rehearsed() -> void:
+	if is_instance_valid(game) and game.cover._other == _rehearsal:
+		game.cover._other = null
+		game.cover._words.visible = false
 
 
 func cups() -> Array[Vector3]:
@@ -173,7 +230,11 @@ func _read_tune() -> void:
 		_hits = data.hits
 		_low = data.low
 		_high = data.high
-	var song := folder.path_join("private-music-boss.ogg")
+		_bars_begin = data.get("bars", [])
+	var parts: Variant = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("boss-voices.json"))) if FileAccess.file_exists(folder.path_join("boss-voices.json")) else null
+	if parts is Dictionary:
+		_parts = parts
+	var song := folder.path_join("private-music-boss-2.ogg")
 	if FileAccess.file_exists(song):
 		var stream := AudioStreamOggVorbis.load_from_file(song)
 		for i in 2 if stream else 0:
@@ -269,6 +330,7 @@ func _wait_for_all() -> void:
 # The way in ------------------------------------------------------------------
 
 func begin() -> void:
+	_bring()
 	stage = 0
 	_started = course.clock
 	_was = {"orbit": game.camera.orbit, "distance": game.camera.distance, "pitch": game.camera.pitch}
@@ -335,19 +397,38 @@ func _run_song(delta: float) -> void:
 			_song[i].stop()
 	if not playing or _ending:
 		return
-	if course.clock >= _last_leg:
+	if course.clock >= _last_leg and _loop == LOOP:
 		_loop = LAST
 		_sing(LAST[0] + course.clock - _last_leg)
-		_last_leg = INF
 		return
 	var at := _song_at()
 	if at > _loop[1] - 0.02:
 		_sing(_loop[0] + at - _loop[1])
 
 
-## Four singers, a flag and a phrase: seconds of play turned into how far on the round is.
+## Seconds of play turned into how far on the singers' round is. By the clock alone, since the
+## round pushes balls.
 func _round_at(seconds: float) -> float:
-	return seconds * 9.0 * PHRASE / SLOW if seconds < SLOW else 9.0 * PHRASE + seconds - SLOW
+	return _bars_by(seconds) * PHRASE / 2.0
+
+
+func _bars_by(seconds: float) -> float:
+	var last := _last_leg - _played
+	return _last_bars + _going_round(LAST, seconds - last) if seconds >= last else _going_round(LOOP, seconds)
+
+
+## How many bars go by in that time, in a stretch of song that starts again when it ends.
+func _going_round(stretch: Array, seconds: float) -> float:
+	var long: float = stretch[1] - stretch[0]
+	var first := _bar_at(stretch[0])
+	return floorf(seconds / long) * roundf(_bar_at(stretch[1]) - first) + _bar_at(stretch[0] + fposmod(seconds, long)) - first
+
+
+func _bar_at(at: float) -> float:
+	if _bars_begin.size() < 2:
+		return (at - PLAY) / PHRASE * 2.0
+	var i := clampi(_bars_begin.bsearch(at, false) - 1, 0, _bars_begin.size() - 2)
+	return i + (at - _bars_begin[i]) / (_bars_begin[i + 1] - _bars_begin[i])
 
 
 func phrase_now() -> int:
@@ -600,9 +681,15 @@ func rested(ball: Ball, on: Dictionary) -> void:
 		var player := game.game_round._owner(ball)
 		if player:
 			player.yaw = yaw
-	if where == 3 and _last_leg == INF and _loop == LOOP:
-		# On to the biggest part of the song, at the end of these three phrases.
-		_last_leg = course.clock + PHRASE * 3.0 - fposmod(round_time, PHRASE * 3.0)
+	if where == 3 and _last_leg == INF:
+		# On to the biggest part of the song, at the end of these four bars.
+		var now := course.clock - _played
+		var bars := ceilf(_bars_by(now) / 4.0 + 0.05) * 4.0
+		var wait := 0.0
+		while _bars_by(now + wait) < bars:
+			wait += 0.01
+		_last_bars = bars
+		_last_leg = course.clock + wait
 
 
 ## The road behind has gone, so nobody can be put back there.
@@ -693,7 +780,7 @@ func _afresh() -> void:
 
 ## With no song there still has to be a pulse, or nobody could time a shot.
 func _beat_without() -> void:
-	var beat := floori(round_time / PHRASE * 4.0)
+	var beat := floori(round_time / PHRASE * 8.0)
 	if beat == _last_beat:
 		return
 	_last_beat = beat
@@ -728,7 +815,7 @@ func _process(delta: float) -> void:
 			leg_now = on.leg
 	var down := smoothstep(6.0, 8.6, won)
 	_draw_moon(down)
-	road.draw(t, UP, CHORD, HUSH, down)
+	road.draw(t, ROADS, CHORD, down)
 	giants.draw(delta, global_transform * _bridge, _watched())
 	giants.small.visible = won > 10.0 and won < 19.0
 	swept = -99.0
@@ -750,14 +837,49 @@ func _watched() -> Vector3:
 	return ball_at()
 
 
+## Which second of the song everyone is on, whether it can be heard or not.
+func song_time() -> float:
+	var at := _song_at()
+	if at >= 0.0:
+		return at
+	if stage == 0 or _played == INF:
+		return t
+	if won > 0.0:
+		return END + won
+	var seconds := course.clock - _played
+	var last := _last_leg - _played
+	var stretch: Array = LAST if seconds >= last else LOOP
+	return stretch[0] + fposmod(seconds - (last if seconds >= last else 0.0), stretch[1] - stretch[0])
+
+
+## How loud singer `i` is in the song, from 0 to 1.
+func voice(i: int) -> float:
+	var at := song_time()
+	var voices: Array = _parts.get("voices", [])
+	var loud := _curve(voices[i % voices.size()] if voices else _parts.get("choir", _high), at)
+	var words: Array = _parts.get("words", [])
+	if words.is_empty():
+		return smoothstep(0.15, 0.9, loud)
+	# The mouth shuts between the words.
+	while _next_word > 0 and float(words[_next_word][0]) > at:
+		_next_word -= 1
+	while _next_word < words.size() - 1 and float(words[_next_word + 1][0]) <= at:
+		_next_word += 1
+	var word: Array = words[_next_word]
+	var says := smoothstep(float(word[0]) - 0.04, float(word[0]) + 0.05, at) * (1.0 - smoothstep(float(word[1]) - 0.06, float(word[1]) + 0.03, at))
+	return says * float(MOUTHS.get(str(word[3]) if word.size() > 3 else "ah", 0.85)) * (0.55 + 0.45 * loud)
+
+
 ## Every measured drum lands as a thump, and the big ones feed the fire.
 func _listen() -> void:
-	var at := _song_at()
-	if at < 0.0:
-		at = t if stage == 0 else -1.0
-	if at < 0.0:
-		return
+	var at := song_time()
 	high_now = smoothstep(0.35, 1.0, _curve(_high, at))
+	brass = smoothstep(0.25, 0.95, _curve(_parts.get("brass", _high), at))
+	var bar := _bar_at(at)
+	bar_now = fposmod(bar, 1.0)
+	beat_now = exp(-fposmod(bar * 4.0, 1.0) * 3.5) * smoothstep(-0.1, 0.0, bar)
+	if stage != 0 and won <= 0.0 and _on < 0:
+		return
 	if _next_hit > 0 and _next_hit <= _hits.size() and float(_hits[_next_hit - 1][0]) > at + 0.3:
 		# It went round.
 		_next_hit = 0
@@ -793,9 +915,9 @@ func _boom(size: float) -> void:
 
 func _events(_before: float) -> void:
 	for i in 4:
-		if _now("lamp%d" % i, i * 0.45 + 0.05):
+		if _now("lamp%d" % i, LAMPS[i]):
 			play("lincoln-slam.ogg", -14.0 - i, 1.0 - 0.05 * i)
-	for each: Array in [[2.2, 0.26], [BOOM, 0.4], [lerpf(BOOM, CRASH, 0.6), 0.26]]:
+	for each: Array in [[2.3, 0.26], [4.1, 0.4]]:
 		if _now("far%s" % each[0], each[0]):
 			flash = each[1]
 			thump = maxf(thump, each[1] * 2.0)
@@ -813,6 +935,12 @@ func _events(_before: float) -> void:
 		flash = maxf(flash, 0.75)
 		strike = 1.0
 		pick = 1
+	for i in KNOCKS.size():
+		if _now("knock%d" % i, KNOCKS[i]):
+			thump = 1.0
+			flash = maxf(flash, 0.2 + 0.07 * i)
+			play("lincoln-crumble.ogg", -8.0 + i, 0.75 - 0.05 * i)
+			game._rumble(0.5 + 0.12 * i, 0.35)
 	for i in 4:
 		if _now("hand%d" % i, UP[i] - 2.0):
 			thump = 1.0
@@ -822,7 +950,7 @@ func _events(_before: float) -> void:
 			flash = 0.35
 			play("lincoln-crumble.ogg", -3.0, 0.8)
 			game._rumble(0.8, 0.5)
-		if _now("road%d" % i, UP[i] + 4.05 if i < 3 else CHORD + 0.3):
+		if _now("road%d" % i, ROADS[i] + 0.05):
 			play("lincoln-crumble.ogg", -10.0, 1.4)
 	if _now("chord", CHORD):
 		_boom(2.2)
@@ -859,6 +987,13 @@ func _events(_before: float) -> void:
 			flash = 1.0
 			strike = 1.0
 			pick = 2
+		for at: float in LAST_HITS:
+			if _now("last%s" % at, at, 0):
+				_boom(1.7)
+				flash = 0.5
+				strike = 1.0
+				pick = 2 if at > 2.0 else 0
+				game._rumble(1.0, 0.5)
 		if _now("down", 4.7, 0):
 			play("lincoln-crumble.ogg", -4.0, 0.7)
 		if _now("hoover", 10.0, 0):
@@ -872,7 +1007,7 @@ func _levels(delta: float) -> void:
 	strike *= exp(-delta * 9.0)
 	var out := 0
 	for i in 4:
-		out += int(t > i * 0.45)
+		out += int(t > LAMPS[i])
 	house = maxf(1.0 - out / 4.0 * 0.985, back_to_day * 0.85)
 	dark = 1.0 - house
 	sung = 0.0
@@ -891,14 +1026,16 @@ func _levels(delta: float) -> void:
 	fin.on = 0.0
 	if t > from and t < to + 0.6:
 		var k := clampf((t - from) / (to - from), 0.0, 1.0)
-		var a := atan2(g.home.z + 3.0, g.home.x) - PI * 2.6 * (1.0 - pow(k, 1.35))
+		var a := atan2(g.home.z + 3.0, g.home.x) - PI * 5.0 * (1.0 - pow(k, 1.2))
 		var q := lerpf(13.0, Vector2(g.home.x, g.home.z + 3.0).length(), k * k * k)
 		fin.on = smoothstep(from, from + 0.5, t) * (1.0 - smoothstep(to, to + 0.5, t))
 		fin.x = cos(a) * q
 		fin.z = -3.0 + sin(a) * q
 		fin.turn = atan2(-sin(a), cos(a))
 	# The game's own daylight.
-	game._sun.visible = house > 0.02
+	# Afterwards as well, everything here makes its own daylight. A sun would be one more way to draw
+	# it all, which takes the graphics card seconds the first time.
+	game._sun.visible = house > 0.02 and not swapped
 	# The lamps hang so high that their shadows come out in stripes without the finer kind.
 	var root := game.get_viewport()
 	root.positional_shadow_atlas_16_bits = false
@@ -918,7 +1055,7 @@ func _draw_moon(down: float) -> void:
 	moon.visible = swapped
 	if not swapped:
 		return
-	var k := smoothstep(UP[2] + 3.7, UP[2] + 5.6, t) * (1.0 - down)
+	var k := smoothstep(ROADS[2] - 0.4, ROADS[2] + 1.5, t) * (1.0 - down)
 	var at: Vector4 = road.moon_at(round_time if playing else t - PLAY, PHRASE)
 	var z := -14.5 + (at.z + 14.5) * smoothstep(CHORD, CHORD + 3.0, t)
 	var hat := maxf(4.2, (float(g.get("shown_up", 0.0)) - 1.0) * g.size * 5.9 + g.size * 5.35 + 4.0)
@@ -954,42 +1091,49 @@ func _set_views() -> void:
 	var v := func(when: float, x: float, y: float, z: float, lx: float, ly: float, lz: float) -> void:
 		_views.append([when, Vector3(x, y, z), Vector3(lx, ly, lz)])
 	# A shot that watches one of them come up: from in front, low, pulling back.
-	var close := func(i: int, at: float, far: float, up: float, side := 0.0) -> void:
+	var close := func(i: int, at: float, far: float, up: float, side := 0.0, lead := 0.9) -> void:
 		var home: Vector3 = giants.all[i].home
 		var way: Vector3 = giants.all[i].face_way
 		var beside := Vector3(-way.z, 0, way.x)
 		var from := func(k: float, y: float, q := 0.0) -> Vector3: return home + way * k + beside * (side + q) + Vector3.UP * y
 		var bass := i == 2
-		_views.append([at - 2.35, from.call(18.0 if bass else 9.0, 3.6 if bass else 2.4), home + Vector3.UP * 0.8])
+		_views.append([at - lead, from.call(18.0 if bass else 9.0, 3.6 if bass else 2.4), home + Vector3.UP * 0.8])
 		_views.append([at - 0.1, from.call(16.0 if bass else 8.0, 2.0), home + Vector3.UP * 2.0])
 		_views.append([at + 0.55, from.call(far * 0.8, up * 0.7), home + Vector3.UP * 12.5])
-		_views.append([at + 3.9, from.call(far, up, 2.5), home + Vector3.UP * 11.5])
+		_views.append([at + 2.5, from.call(far, up, 2.5), home + Vector3.UP * 11.5])
 	v.call(0.0, 0.8, 3.0, 22, 0, 6.5, -8)
-	v.call(BOOM, 0.4, 2.6, 26, 0, 7, -6)
 	v.call(CRASH - 0.5, 0, 3.2, 31, 0, 8, -5)
-	v.call(CRASH + 1.5, 0, 3.2, 32, 0, 9.5, -5)
-	v.call(CRASH + 2.4, 0, 10, 23, 0, 0, -2)
-	v.call(a - 2.4, -5, 8, 17, 5, 0, 0)
-	close.call(0, a, 15.0, 4.0)
-	v.call(a + 3.95, -7, 6, 30, 5, 5, -3)
-	v.call(b - 2.4, -4, 5, 27, 6, 6, -8)
+	v.call(CRASH + 2.4, 0, 3.6, 33, 0, 9.5, -5)
+	v.call(CRASH + 2.45, 0, 10, 24, 0, 0, -2)
+	v.call(KNOCKS[0] - 0.05, 2, 8, 20, 0, 0, -3)
+	v.call(KNOCKS[0], -8.5, 1.6, 13, 2, 0.4, -4)
+	v.call(KNOCKS[1] - 0.05, -6.0, 1.3, 11.5, 3, 0.4, -4)
+	v.call(KNOCKS[1], 1, 25, 4, 0, 0, -4)
+	v.call(KNOCKS[3] - 0.05, 0.5, 20, 3, 0, 0, -4)
+	v.call(KNOCKS[3], -3, 5, 18, 4, 0, -1)
+	v.call(a - 2.4, -4, 3.6, 15.5, 5, 0.3, 0)
+	close.call(0, a, 15.0, 4.0, 0.0, 2.35)
 	close.call(1, b, 16.0, 4.5, 2.0)
-	v.call(b + 3.95, 0, 14, 27, 5, 3, -8)
-	v.call(c - 2.4, -2, 10, 24, 0, 4, -14)
 	close.call(2, c, 20.0, 6.0, -2.0)
-	v.call(c + 3.95, 4, 6, 14, -5, 13, -16)
-	v.call(d - 2.4, 3, 7, 17, -4, 10, -16)
 	close.call(3, d, 12.5, 9.5)
-	v.call(d + 3.95, 0.5, 34, -3.5, 0, 0, -5)
-	v.call(HUSH - 0.1, 0.5, 19, -3.8, 0, 0, -5)
+	# Then the road, a stretch at a time, among all four of them.
+	v.call(ROADS[0] - 0.55, -7, 6, 30, 5, 5, -3)
+	v.call(ROADS[1] - 0.6, -4, 5, 27, 6, 6, -8)
+	v.call(ROADS[1] - 0.55, 0, 14, 27, 5, 3, -8)
+	v.call(ROADS[2] - 0.6, -2, 10, 24, 0, 4, -14)
+	v.call(ROADS[2] - 0.55, 4, 6, 14, -5, 13, -16)
+	v.call(ROADS[2] + 3.45, 3, 7, 17, -4, 10, -16)
+	v.call(ROADS[2] + 3.5, 0.5, 34, -3.5, 0, 0, -5)
+	v.call(HUSH, 0.5, 21, -3.8, 0, 0, -5)
+	v.call(CHORD - 0.07, 0.5, 18.5, -3.8, 0, 0, -5)
 	v.call(CHORD - 0.02, 0, 4.4, 27, 0, 10, -5)
 	v.call(CHORD + 0.5, 0, 6, 33.5, 0, 9.5, -5)
 	v.call(TITLE, 0, 7.4, 37, 0, 9.5, -5)
 	v.call(TOUR - 0.05, 0, 6, 34, 0, 10, -5)
 	v.call(TOUR, 3.5, 10, 6, 0, 7.5, -4)
-	v.call(TOUR + 1.7, 1, 13, 1, -7, 5, -14)
-	v.call(TOUR + 3.4, -1, 14, 4, 7, 3.5, -11)
-	v.call(PLAY - 2.0, 2, 11, 19, 7, 1.5, 5)
+	v.call(TOUR + 2.0, 1, 13, 1, -7, 5, -14)
+	v.call(TOUR + 4.0, -1, 14, 4, 7, 3.5, -11)
+	v.call(PLAY - 1.8, 2, 11, 19, 7, 1.5, 5)
 	v.call(PLAY - 0.2, -3.4, 6.2, 37.5, 2.6, 2.4, 14)
 
 
@@ -1032,6 +1176,9 @@ func _film(delta: float) -> void:
 	var shake: float = flash * 0.10 * float(t > CRASH) + fin.on * 0.03 + maxf(0.0, blast - 1.0) * 0.05
 	if stage == 0:
 		shake += smoothstep(3.0, HUSH, t) * thump * 0.06
+		for at: float in KNOCKS:
+			if t > at and t < at + 0.7:
+				shake += 0.10 * (1.0 - (t - at) / 0.7)
 		for at: float in UP:
 			if t > at - 0.8 and t < at + 1.6:
 				shake += 0.07 * (1.0 - absf(t - at - 0.3) / 1.4)
@@ -1097,7 +1244,7 @@ func _say_words() -> void:
 	var under := ""
 	if stage == 0:
 		for i in 4:
-			if t > UP[i] + 0.75 and t < UP[i] + 3.9:
+			if t > UP[i] + 0.55 and t < UP[i] + 2.45:
 				big = "The %s" % giants.CAST[i].name
 				under = giants.CAST[i].line
 		if t > TITLE and t < TOUR - 0.3:

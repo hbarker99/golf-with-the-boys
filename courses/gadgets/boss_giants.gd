@@ -1,7 +1,9 @@
 extends Node3D
 ## Not a gadget: the four singers of the boss hole, each some 16 m tall. boss_show.gd puts them
 ## up. Their heads come from models/private-boss-henry.glb, which is kept out of the repository.
-## Without it they get plain heads, and everything still works.
+## Without it they get plain heads, and everything still works. Their robes, hands and hymn books
+## are in models/lincoln-boss-robes.glb, in the singer's own space: x across, y up, z the way he
+## faces. The robes are on fire, from the hem up. boss_look.gd has the flames.
 
 const CAST := [
 	{"name": "Alto", "line": "Came up for air.", "at": [15.6, 8.8], "size": 2.95, "words": "Abide with me, it's still my go", "job": "The Alto needs his hymn book to sing. Cross while it's down."},
@@ -16,10 +18,16 @@ uniform float mouth = 0.1;
 uniform float face = 0.0;
 uniform float glare = 0.0;
 uniform float bright = 1.0;
+// How hard the robe burns. It lights him from below, and the fire is inside him as well.
+uniform float heat = 0.0;
+// 1 for eyes with fire behind them.
+uniform float ember = 0.0;
 varying vec3 here;
 varying vec3 facing;
+varying vec3 plain;
 GLOWS
 void vertex() {
+	plain = VERTEX;
 	if (face > 0.5) {
 		// The jaw drops, and what's below it goes along.
 		vec3 p = VERTEX;
@@ -37,20 +45,130 @@ void vertex() {
 void fragment() {
 	vec3 own = COLOR.rgb * COLOR.rgb * bright;
 	ALBEDO = own;
-	EMISSION = own * boss_glow(here, normalize(facing)) + own * vec3(1.0, 0.56, 0.2) * glare;
+	vec3 n = normalize(facing);
+	float below = clamp(0.45 - n.y * 0.75, 0.0, 1.0) * smoothstep(0.9, -2.2, plain.y);
+	EMISSION = own * boss_glow(here, n) + own * vec3(1.0, 0.56, 0.2) * glare + own * vec3(1.0, 0.30, 0.05) * heat * below * 1.6;
+	// Down his throat.
+	float inside = face * smoothstep(0.30, 0.12, COLOR.g) * smoothstep(-0.30, -0.46, plain.y) * smoothstep(-1.30, -1.12, plain.y) * smoothstep(0.52, 0.38, abs(plain.x)) * smoothstep(0.0, 0.3, plain.z);
+	EMISSION += vec3(1.0, 0.24, 0.03) * inside * mouth * (0.5 + heat) * 1.8;
+	ALBEDO *= 1.0 - ember;
+	EMISSION = mix(EMISSION, mix(vec3(1.0, 0.30, 0.03), vec3(1.0, 0.80, 0.48), smoothstep(0.55, 0.98, dot(NORMAL, VIEW))) * min(1.0, 0.55 + heat), ember);
 	ROUGHNESS = 0.7;
 	SPECULAR = 0.25;
 }
 """
 
+## Cloth, hands and books: burnt away from the bottom, with an edge that glows. A sleeve is made
+## straight and one long, and bent here.
+const ROBE := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 cloth : source_color = vec3(0.95, 0.90, 0.80);
+uniform vec3 under : source_color = vec3(0.24, 0.02, 0.03);
+uniform float heat = 0.0;
+// Where the fire has got to: all burnt, and untouched.
+uniform float low = -4.75;
+uniform float high = -2.2;
+uniform float bend = 0.0;
+uniform vec3 from;
+uniform vec3 by;
+uniform vec3 to;
+varying vec3 here;
+varying vec3 facing;
+varying vec3 plain;
+varying float outer;
+// A cuff burns as well, however high he lifts it.
+varying float cuff;
+GLOWS
+NOISE
+void vertex() {
+	outer = COLOR.r;
+	cuff = bend * smoothstep(0.35, 1.0, VERTEX.y);
+	if (bend > 0.5) {
+		float u = VERTEX.y;
+		vec3 at = mix(mix(from, by, u), mix(by, to, u), u);
+		vec3 along = normalize(mix(by - from, to - by, clamp(u, 0.02, 0.98)));
+		vec3 across = normalize(cross(along, vec3(0.0, 1.0, 0.02)));
+		vec3 over = cross(across, along);
+		NORMAL = normalize(across * NORMAL.x + along * NORMAL.y + over * NORMAL.z);
+		VERTEX = at + across * VERTEX.x + over * VERTEX.z;
+	}
+	plain = VERTEX;
+	here = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	facing = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+}
+void fragment() {
+	vec3 n = normalize(facing) * (FRONT_FACING ? 1.0 : -1.0);
+	float t = boss_more.z;
+	vec2 p = vec2(plain.x + plain.z * 0.8, plain.y);
+	float a = cloud(p * 2.3) * 0.65 + lumps(p * 5.0 + vec2(0.0, -t * 0.6)) * 0.35;
+	float q = (plain.y - low) / (high - low) + (a - 0.5) * 1.4 - heat * 0.16;
+	q = min(q, 1.25 - cuff * 1.0 + (a - 0.5) * 1.4 - heat * 0.16);
+	vec3 own = mix(under, cloth, outer);
+	own = mix(vec3(0.008, 0.006, 0.006), mix(own * 0.30, own, smoothstep(0.62, 0.95, q)), smoothstep(0.27, 0.60, q));
+	float edge = smoothstep(0.22, 0.31, q) * smoothstep(0.47, 0.33, q);
+	float vein = smoothstep(0.07, 0.0, to_crack(p * 1.6 + a * 2.0)) * smoothstep(-0.7, 0.2, q) * smoothstep(0.34, 0.15, q);
+	float hot = (edge + vein * 0.4) * (0.55 + 0.45 * lumps(p * 3.0 + vec2(1.7, -t * 2.2))) * (0.35 + 1.1 * heat);
+	ALBEDO = own;
+	float below = clamp(0.5 - n.y * 0.6, 0.0, 1.0) * smoothstep(1.1, 0.35, q);
+	EMISSION = own * boss_glow(here, n) + own * vec3(1.0, 0.30, 0.05) * heat * below * 1.5
+		+ mix(vec3(0.95, 0.13, 0.01), vec3(1.0, 0.62, 0.20), smoothstep(0.35, 1.0, hot)) * hot * 2.0;
+	ROUGHNESS = 0.9;
+	SPECULAR = 0.15;
+}
+"""
+const BOOK := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D music : source_color, filter_linear_mipmap_anisotropic, hint_default_white;
+uniform float glare = 0.0;
+uniform float heat = 0.0;
+// 1 presses the pages flat, for when it lies across the gap.
+uniform float flat_ = 0.0;
+varying vec3 here;
+varying vec3 facing;
+varying float paper;
+varying vec2 place;
+GLOWS
+NOISE
+void vertex() {
+	paper = COLOR.r;
+	if (VERTEX.z < -0.08) {
+		VERTEX.z = mix(VERTEX.z, -0.08, flat_);
+	}
+	place = VERTEX.xy;
+	here = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	facing = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+}
+void fragment() {
+	vec3 n = normalize(facing) * (FRONT_FACING ? 1.0 : -1.0);
+	vec3 own = vec3(0.34, 0.016, 0.026);
+	vec2 rim = abs(vec2(abs(place.x) - 0.37, place.y)) - vec2(0.31, 0.45);
+	float gold = smoothstep(0.016, 0.006, abs(max(rim.x, rim.y)));
+	own = mix(own, vec3(0.70, 0.42, 0.10), gold);
+	if (paper > 0.4) {
+		own = vec3(0.86, 0.78, 0.60) * (paper > 0.9 ? texture(music, UV).rgb : vec3(0.8));
+	}
+	// Its corners have caught.
+	float q = length(max(abs(vec2(abs(place.x) - 0.37, place.y)) - vec2(0.27, 0.41), 0.0)) * 5.5 + (lumps(place * 9.0) - 0.5) * 1.0;
+	own = mix(own, vec3(0.012, 0.008, 0.006), smoothstep(0.55, 0.95, q));
+	float edge = smoothstep(0.55, 0.72, q) * smoothstep(1.02, 0.80, q) * (0.4 + 0.6 * lumps(place * 9.0 - vec2(0.0, boss_more.z * 1.8)));
+	ALBEDO = own;
+	EMISSION = own * boss_glow(here, n) + own * vec3(1.0, 0.56, 0.2) * glare + vec3(1.0, 0.32, 0.05) * edge * (0.4 + 1.4 * heat);
+	ROUGHNESS = 0.8;
+	SPECULAR = 0.2;
+}
+"""
+## Where flames stand on each of them, in his own space, with how wide and how high: round the
+## hem, and two on each sleeve that go along with it.
+const FLAMES := 12
+
 static var _heads := {}
+static var _robes := {}
 
 var show_: Node3D
 var all: Array[Dictionary] = []
 var small: Node3D
-var _linen: Color = Color("f0ebdf")
-var _red: Color = Color("8c0f1a")
-var _flesh: Color = Color("cf9a80")
 
 
 func setup(from: Node3D) -> void:
@@ -60,13 +178,8 @@ func setup(from: Node3D) -> void:
 func build() -> void:
 	if _heads.is_empty():
 		_read()
-	var torso := _torso()
-	var hand := _hand()
-	var ball := _tinted([[_ball(0.46, 14), Transform3D.IDENTITY, _linen]])
-	var bits := [_tinted([[_tube(0.44, 0.44), Transform3D.IDENTITY, _linen]]), _tinted([[_tube(0.52, 0.44), Transform3D.IDENTITY, _linen]]), _tinted([[_tube(0.2, 0.17), Transform3D.IDENTITY, _red]])]
-	var leaf := [_leaf(-1.0), _leaf(1.0)]
 	for i in 4:
-		all.append(_make(i, torso, hand, ball, bits, leaf))
+		all.append(_make(i))
 	small = Node3D.new()
 	small.scale = Vector3.ONE * 2.0
 	small.visible = false
@@ -76,15 +189,20 @@ func build() -> void:
 		(small.get_child(0) as MeshInstance3D).material_override.set_shader_parameter("bright", 1.6)
 
 
-func _read() -> void:
-	var path: String = show_.course.gadget_folder.path_join("../models/private-boss-henry.glb").simplify_path()
+func _open(file: String, into: Dictionary) -> void:
+	var path: String = show_.course.gadget_folder.path_join("../models").path_join(file).simplify_path()
 	var document := GLTFDocument.new()
 	var state := GLTFState.new()
 	if FileAccess.file_exists(path) and document.append_from_file(path, state) == OK:
 		var made := document.generate_scene(state)
 		for each: MeshInstance3D in made.find_children("*", "MeshInstance3D", true, false):
-			_heads[str(each.name)] = each.mesh
+			into[str(each.name)] = each.mesh
 		made.free()
+
+
+func _read() -> void:
+	_open("lincoln-boss-robes.glb", _robes)
+	_open("private-boss-henry.glb", _heads)
 	if _heads.has("face"):
 		return
 	# Somebody to stand in for them.
@@ -145,65 +263,11 @@ static func _tinted(parts: Array) -> ArrayMesh:
 	return made
 
 
-## A sheet of points, `across` by `down`, as arrays with its normals worked out.
-static func _sheet(across: int, down: int, where: Callable) -> Array:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for j in down + 1:
-		for i in across + 1:
-			tool.set_smooth_group(0)
-			tool.add_vertex(where.call(float(i) / across, float(j) / down))
-	for j in down:
-		for i in across:
-			var a := j * (across + 1) + i
-			var b := a + across + 1
-			for k: int in [a, a + 1, b, a + 1, b + 1, b]:
-				tool.add_index(k)
-	tool.generate_normals()
-	return tool.commit_to_arrays()
+func _robe(settings := {}) -> ShaderMaterial:
+	return show_.look.paint(ROBE, settings)
 
 
-## The surplice, the red collar and two ruffs.
-func _torso() -> ArrayMesh:
-	var robe := [[1.62, -9.0], [1.62, -4.4], [1.56, -3.4], [1.48, -2.5], [1.3, -2.05], [0.95, -1.78], [0.5, -1.55], [0.3, -1.4]]
-	var collar := [[0.72, -1.85], [0.62, -1.5], [0.56, -1.25]]
-	var lathe := func(outline: Array, folds: float, deep: float) -> Array:
-		return _sheet(96, outline.size() - 1, func(u: float, v: float) -> Vector3:
-			var at: Array = outline[roundi(v * (outline.size() - 1))]
-			var a := u * TAU
-			var k: float = 1.0 + deep * sin(a * folds + at[1]) * smoothstep(1.9, 3.4, -at[1])
-			return Vector3(cos(a) * at[0] * k, at[1], sin(a) * at[0] * k * 0.72))
-	var ruff := _sheet(260, 5, func(u: float, v: float) -> Vector3:
-		var a := u * TAU
-		var r := lerpf(0.52, 1.14, v)
-		return Vector3(cos(a) * r, -1.38 + sin(a * 26.0) * 0.13 * v + 0.05 * v, sin(a) * r * 0.92))
-	var parts: Array = [[lathe.call(robe, 17.0, 0.035), Transform3D.IDENTITY, _linen], [lathe.call(collar, 1.0, 0.0), Transform3D.IDENTITY, _red],
-		[ruff, Transform3D(Basis(), Vector3(0, 0.03, 0)), _linen], [ruff, Transform3D(Basis(Vector3.UP, 0.12), Vector3(0, -0.12, 0)), _linen]]
-	for s: float in [-1.0, 1.0]:
-		parts.append([_ball(0.42, 16), Transform3D(Basis(), Vector3(s * 1.22, -2.12, 0)), _linen])
-	return _tinted(parts)
-
-
-func _hand() -> ArrayMesh:
-	var parts: Array = [[_ball(0.2, 14), Transform3D(Basis(), Vector3(0, 0, 0.1)), _flesh]]
-	for k in 4:
-		var finger := CapsuleMesh.new()
-		finger.radius = 0.058
-		finger.height = 0.36
-		finger.radial_segments = 8
-		finger.rings = 3
-		parts.append([finger, Transform3D(Basis(Vector3.BACK, PI / 2.0), Vector3(-0.1, 0.17 - k * 0.115, 0.28)), _flesh])
-	return _tinted(parts)
-
-
-## Half of an open hymn book: the cover on the outside and the pages in front.
-func _leaf(s: float) -> ArrayMesh:
-	return _tinted([[Build.box_mesh(Vector3(0.74, 1.02, 0.05)), Transform3D(Basis(), Vector3(s * 0.37, 0, 0.02)), Color("6c0f1b")],
-		[Build.box_mesh(Vector3(0.7, 0.96, 0.07)), Transform3D(Basis(), Vector3(s * 0.36, 0, -0.04)), Color("f3ead2")],
-		[Build.box_mesh(Vector3(0.6, 0.03, 0.01)), Transform3D(Basis(), Vector3(s * 0.37, 0.44, 0.05)), Color("d9b04a")], [Build.box_mesh(Vector3(0.6, 0.03, 0.01)), Transform3D(Basis(), Vector3(s * 0.37, -0.44, 0.05)), Color("d9b04a")]])
-
-
-func _make(i: int, torso: Mesh, hand: Mesh, ball: Mesh, bits: Array, leaf: Array) -> Dictionary:
+func _make(i: int) -> Dictionary:
 	var plain := _paint()
 	var home := Vector3(CAST[i].at[0], 0, CAST[i].at[1])
 	var root := Node3D.new()
@@ -213,17 +277,21 @@ func _make(i: int, torso: Mesh, hand: Mesh, ball: Mesh, bits: Array, leaf: Array
 	var chest := Node3D.new()
 	chest.position.y = 4.15
 	root.add_child(chest)
-	_put(chest, torso, plain)
+	var cloth := _robe()
+	_put(chest, _robes.robe, cloth)
+	_put(chest, _robes.ruff, cloth)
+	var skin := _robe({"cloth": Color("cf9a80"), "low": -9.0, "high": -7.0})
 	var book := Node3D.new()
 	chest.add_child(book)
 	# Lying in the gap it has to show up in the dark, as it's the way across.
-	var lit_page: ShaderMaterial = plain.duplicate()
+	var lit_page: ShaderMaterial = show_.look.paint(BOOK, {"music": show_.look.picture("hymn")})
 	var arms: Array = []
 	for side in 2:
 		var s := side * 2.0 - 1.0
-		var arm := {"s": s, "elbow": _put(chest, ball, plain), "bits": [], "hand": _put(chest, hand, plain), "leaf": _put(book, leaf[side], lit_page)}
-		for bit: Mesh in bits:
-			arm.bits.append(_put(chest, bit, plain))
+		var sleeve := _robe({"bend": 1.0})
+		var arm := {"s": s, "sleeve": _put(chest, _robes.sleeve, sleeve), "look": sleeve, "hand": _put(chest, _robes.hand, skin), "leaf": _put(book, _robes.leaf_l if side == 0 else _robes.leaf_r, lit_page), "wrist": Vector3.ZERO, "elbow": Vector3.ZERO}
+		# It is bent in its shader, so the engine can't know where it is.
+		(arm.sleeve as MeshInstance3D).custom_aabb = AABB(Vector3(-5, -6, -3), Vector3(10, 10, 8))
 		if s > 0.0:
 			var title := Label3D.new()
 			title.text = "HYMNS\n\nLoud"
@@ -232,7 +300,7 @@ func _make(i: int, torso: Mesh, hand: Mesh, ball: Mesh, bits: Array, leaf: Array
 			title.outline_size = 0
 			title.modulate = Color("caa24a")
 			title.shaded = true
-			title.position = Vector3(0.37, 0.05, 0.047)
+			title.position = Vector3(0.37, 0.05, 0.056)
 			arm.leaf.add_child(title)
 		arms.append(arm)
 	var head := Node3D.new()
@@ -241,6 +309,7 @@ func _make(i: int, torso: Mesh, hand: Mesh, ball: Mesh, bits: Array, leaf: Array
 	face.set_shader_parameter("face", 1.0 if _heads.has("tache") else 0.0)
 	_put(head, _heads.face, face)
 	var stare := _paint()
+	stare.set_shader_parameter("ember", 1.0)
 	var eyes: Array = []
 	for called: String in ["eye_a", "eye_b"]:
 		var box: AABB = _heads[called].get_aabb()
@@ -251,18 +320,12 @@ func _make(i: int, torso: Mesh, hand: Mesh, ball: Mesh, bits: Array, leaf: Array
 		_put(turns, _heads[called], stare, -middle)
 		eyes.append(turns)
 	var made := {"i": i, "home": home, "face_way": (MIDDLE - home).normalized(), "size": float(CAST[i].size), "root": root, "chest": chest, "book": book, "arms": arms, "head": head,
-		"look": face, "page": lit_page, "stare": stare, "eyes": eyes, "brows": null, "tache": null,
-		"amp": 0.0, "wide": 0.0, "down": 0.0, "beside": 0.0, "yaw": 0.0, "breath": 0.0, "loom": 0.0, "reach": 0.0, "shown": 0.0, "rise": 0.0}
+		"look": face, "cloth": cloth, "plain": plain, "page": lit_page, "heat": 0.0, "stare": stare, "eyes": eyes, "brows": null, "tache": null,
+		"amp": 0.0, "loud": 0.0, "wide": 0.0, "down": 0.0, "beside": 0.0, "yaw": 0.0, "breath": 0.0, "loom": 0.0, "reach": 0.0, "shown": 0.0, "rise": 0.0}
 	for called: String in ["brows", "tache"]:
 		if _heads.has(called):
 			made[called] = _put(head, _heads[called], plain)
 	return made
-
-
-func _stretch(shown: MeshInstance3D, a: Vector3, b: Vector3) -> void:
-	var off := b - a
-	var long := maxf(off.length(), 0.001)
-	shown.transform = Transform3D(Basis(Quaternion(Vector3.UP, off / long)) * Basis.from_scale(Vector3(1, long, 1)), (a + b) / 2.0)
 
 
 ## Moves everyone. `bridge` is where the Alto's book lies when it's down, `watch` what they look at.
@@ -296,7 +359,17 @@ func draw(delta: float, bridge: Transform3D, watch: Vector3) -> void:
 		g.reach = smoothstep(-2.1, -1.8, u) * (1.0 - smoothstep(0.1, 0.5, u))
 		var bow := smoothstep(3.2, 4.2, won)
 		var sway := sin(t * 1.6 + i * 1.7)
-		var wobble := 0.5 + 0.5 * sin(t * 9.0 + i * 2.0)
+		# Singing, he goes by his own part of the song. A little of the old wobble keeps long notes alive.
+		var loud: float = show_.voice(i)
+		if sings and (play or chord or u < 1.9):
+			# Whoever is pushing balls about has to look like it, also where the song has no choir.
+			loud = maxf(loud, 0.45 + 0.35 * show_.brass)
+		var wobble := clampf(loud * 0.88 + 0.12 * sin(t * 19.0 + i * 2.0), 0.0, 1.0)
+		g.loud += (loud - g.loud) * minf(1.0, delta * 18.0)
+		# They sway with the bars, and nod to the beat.
+		var bar: float = show_.bar_now
+		sway = sin((bar + (0.5 if i % 2 else 0.0)) * TAU) * (0.4 + 0.6 * g.amp)
+		var nod: float = show_.beat_now * (0.35 + 0.65 * g.amp)
 		# For as long as the crash lights the place, they're already there.
 		var ghost: bool = t >= show_.CRASH and t < show_.CRASH + 0.45
 		var fin: float = show_.fin.on if i == 0 else 0.0
@@ -314,21 +387,24 @@ func draw(delta: float, bridge: Transform3D, watch: Vector3) -> void:
 		if not root.visible:
 			continue
 		var chest: Node3D = g.chest
-		chest.rotation = Vector3(bow * 0.42 - 0.05 * g.amp + 0.16 * g.down + 0.2 * g.loom, 0, sway * 0.025)
+		chest.rotation = Vector3(0.03 * nod + bow * 0.42 - 0.05 * g.amp + 0.16 * g.down + 0.2 * g.loom, 0, sway * 0.025)
 		chest.scale = Vector3.ONE * (1.0 + 0.012 * g.amp * wobble + 0.05 * g.breath)
 		var gasp: float = 0.35 + 0.55 * absf(sin(t * 13.0 + i)) if show_.gasping() else 0.0
-		(g.look as ShaderMaterial).set_shader_parameter("mouth", maxf(maxf(0.06, g.amp * (0.55 + 0.45 * wobble)), maxf(gasp, g.breath * 0.4)))
+		(g.look as ShaderMaterial).set_shader_parameter("mouth", maxf(maxf(0.06, g.amp * (0.18 + 0.82 * wobble)), maxf(gasp, g.breath * 0.4)))
 		if g.brows:
-			g.brows.position = Vector3(0, 0.05 * g.amp - 0.02, 0)
+			g.brows.position = Vector3(0, 0.02 + 0.07 * g.amp * g.loud - 0.02, 0)
 		if g.tache:
 			g.tache.rotation.z = sin(t * 17.0) * 0.025 * g.amp
 			g.tache.position.z = 0.02 * g.amp
-		# In the dark their eyes are all you see.
-		(g.stare as ShaderMaterial).set_shader_parameter("glare", show_.dark * float(u > 0.0 or g.reach > 0.0) * lerpf(2.4, 0.3, g.shown))
+		# In the dark their eyes and their hems are all you see.
+		var burns: float = show_.dark * (0.45 + 0.45 * g.amp * (0.5 + 0.5 * wobble) + 0.30 * show_.thump + 0.25 * show_.brass + 0.2 * minf(show_.blast, 1.5))
+		g.heat += (burns - g.heat) * minf(1.0, delta * 14.0)
+		for look: ShaderMaterial in [g.look, g.cloth, g.plain, g.stare, g.page, g.arms[0].look, g.arms[1].look]:
+			look.set_shader_parameter("heat", g.heat)
 		_pose(g, bridge)
 		var see: Vector3 = chest.global_transform.affine_inverse() * watch
 		g.yaw += (clampf(atan2(see.x, maxf(0.3, see.z)), -0.75, 0.75) - g.yaw) * minf(1.0, delta * 4.0)
-		(g.head as Node3D).rotation = Vector3(0.12 - 0.25 * g.amp, g.yaw * 0.85, sway * 0.06)
+		(g.head as Node3D).rotation = Vector3(0.12 + 0.07 * nod - (0.10 + 0.22 * g.loud) * g.amp, g.yaw * 0.85, sway * 0.06)
 		var from_head: Vector3 = (g.head as Node3D).global_transform.affine_inverse() * watch
 		for eye: Node3D in g.eyes:
 			var way := (from_head - eye.position).normalized()
@@ -347,9 +423,10 @@ func _pose(g: Dictionary, bridge: Transform3D) -> void:
 	var inside := chest.global_transform.affine_inverse()
 	var wrists: Array[Vector3] = []
 	for s: float in [-1.0, 1.0]:
-		wrists.append(Vector3(s * 0.72, -2.92, 1.64).lerp(Vector3(s * 2.95, -1.25 + 0.12 * sin(t * 7.0 + s) + 0.5 * show_.thump, 0.7), g.wide).lerp(Vector3(s * 1.25, 1.55, 0.5), g.reach).lerp(Vector3(s * 1.7, 1.3, -0.3), g.beside))
+		wrists.append(Vector3(s * 0.72, -2.92, 1.64).lerp(Vector3(s * 2.95, -1.25 + 0.35 * show_.brass + 0.4 * show_.thump, 0.7), g.wide).lerp(Vector3(s * 1.25, 1.55, 0.5), g.reach).lerp(Vector3(s * 1.7, 1.3, -0.3), g.beside))
 	book.visible = g.reach <= 0.3
 	(g.page as ShaderMaterial).set_shader_parameter("glare", 0.5 * float(g.down))
+	(g.page as ShaderMaterial).set_shader_parameter("flat_", float(g.down))
 	var at := Vector3(0, -2.72, 1.75).lerp(wrists[1] + Vector3(0.25, 0.45, 0.25), maxf(g.wide, g.beside))
 	var turn := Quaternion(Vector3.RIGHT, 0.5)
 	var down: float = g.down
@@ -365,13 +442,30 @@ func _pose(g: Dictionary, bridge: Transform3D) -> void:
 		var shoulder := Vector3(arm.s * 1.22, -2.12, 0)
 		var wrist := wrists[k]
 		var elbow := shoulder.lerp(wrist, 0.48) + Vector3(arm.s * 0.6, -0.62, 0.1) * (1.0 - 0.75 * maxf(down, g.wide * 0.6))
-		arm.elbow.position = elbow
-		_stretch(arm.bits[0], shoulder, elbow)
-		_stretch(arm.bits[1], elbow, wrist.lerp(elbow, 0.16))
-		_stretch(arm.bits[2], elbow, wrist)
-		arm.hand.position = wrist
-		arm.hand.scale.x = arm.s
+		# A sleeve hangs a long way down, so he holds it behind him while you're there.
+		elbow = elbow.lerp(shoulder + Vector3(arm.s * 0.35, 0.75, -1.0), g.beside)
+		wrist = wrist.lerp(Vector3(arm.s * 1.35, 0.9, -1.1), g.beside * (0.0 if k == 1 else 1.0))
+		arm.wrist = wrist
+		arm.elbow = elbow
+		var look: ShaderMaterial = arm.look
+		look.set_shader_parameter("from", shoulder + Vector3(-arm.s * 0.22, 0.05, 0))
+		look.set_shader_parameter("by", elbow * 1.5 - (shoulder + wrist) * 0.25)
+		look.set_shader_parameter("to", wrist)
+		# Palms to the book, or to you when there's nothing in them.
+		var free: float = maxf(g.reach, g.wide if k == 0 else 0.0)
+		arm.hand.transform = Transform3D(Basis(Vector3.UP, PI * free * arm.s) * Basis(Vector3.RIGHT, 0.45 * (1.0 - free)) * Basis.from_scale(Vector3(arm.s, 1, 1)), wrist)
 		arm.leaf.rotation.y = -arm.s * 0.34 * (1.0 - down)
+
+
+## Where flame `k` stands on a singer: [the place, how wide, how high].
+func flame(g: Dictionary, k: int) -> Array:
+	var chest: Transform3D = (g.chest as Node3D).global_transform
+	if k < 4:
+		var arm: Dictionary = g.arms[k % 2]
+		var at: Vector3 = (arm.wrist as Vector3).lerp(arm.elbow, 0.12 if k < 2 else 0.75) + Vector3(0, -0.75, 0)
+		return [chest * at, 1.5, 2.3]
+	var a := (k - 4 + 0.5 * (int(g.i) % 2)) / (FLAMES - 4.0) * TAU
+	return [chest * Vector3(cos(a) * 1.85, -4.3 + 0.25 * sin(k * 2.3), sin(a) * 1.4), 2.0, 3.0]
 
 
 ## Where a singer's breath comes from.

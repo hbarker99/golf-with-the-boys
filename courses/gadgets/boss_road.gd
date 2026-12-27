@@ -601,9 +601,9 @@ func mend(to: int) -> void:
 
 
 ## Puts every stone where it is `t` seconds into the show. `down` is how much of it has sunk at the end.
-func draw(t: float, up: Array, all_up: float, hush: float, down: float) -> void:
+func draw(t: float, roads: Array, all_up: float, down: float) -> void:
 	for k in 4:
-		var starts: float = all_up + 0.2 if k == 3 else minf(up[k] + 4.0, (up[k + 1] if k < 3 else hush) - 0.8)
+		var starts: float = roads[k]
 		var u := t - starts
 		var falling: float = show_.course.clock - _gone_at[k] - 0.35 if k < gone else -1.0
 		for each: Dictionary in _chunks[k]:
@@ -622,7 +622,7 @@ func draw(t: float, up: Array, all_up: float, hush: float, down: float) -> void:
 			shown.position = each.home + Vector3.DOWN * drop
 			shown.rotation.z = turn
 	for k in 5:
-		var starts: float = all_up + 0.2 if k == 4 else up[maxi(0, k - 1)] + (3.6 if k == 0 else 4.0 + 2.3)
+		var starts: float = all_up + 0.2 if k == 4 else roads[maxi(0, k - 1)] + (-0.4 if k == 0 else 2.0)
 		if k == 3:
 			starts = all_up - 0.4
 		var u := t - starts
