@@ -124,11 +124,16 @@ func crowd(what: String, chance := 1.0, wait := 0.0) -> bool:
 	_crowd.stream = _clips[clip]
 	if wait > 0.0:
 		get_tree().create_timer(wait).timeout.connect(func() -> void:
-			if _crowd.stream == _clips[clip]:
+			if _crowd.stream == _clips[clip] and not _crowd.playing:
 				_crowd.play())
 	else:
 		_crowd.play()
 	return true
+
+
+## Whether the crowd has been quiet for long enough. `shots_left` lets it speak that much sooner.
+func rested(shots_left := 0) -> bool:
+	return _quiet_for <= shots_left
 
 
 ## A shot has been hit, so the crowd has rested a little.

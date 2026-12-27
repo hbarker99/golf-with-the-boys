@@ -57,8 +57,6 @@ const HURRY := 10.0
 ## Once that is gone you get this long for each shot. Miss it, and the hole is over
 ## for you with some extra strokes.
 const PANIC_TIME := 5.0
-## Rolling this close to the middle of the cup without going in is a near miss.
-const NEAR_MISS := 1.6
 const TOO_SLOW := 15
 
 var state := State.AIMING
@@ -120,9 +118,7 @@ var _mouse_look := Vector2.ZERO
 var _mouse_zoom := 0.0
 var _using_pad := false
 var _bounce_quiet := 0.0
-## How far the cup was when the ball was hit, and the closest it has been since.
-var _from_cup := INF
-var _nearest_cup := INF
+var crowd := Crowd.new(self)
 ## The last place you hit from that is sure to still be there.
 var _firm := {}
 ## Losing the ball again without hitting it costs nothing more.
@@ -309,6 +305,7 @@ func _build_world() -> void:
 		add_child(course)
 		course.apply(data)
 	sounds.enter(files.current)
+	crowd.forget()
 	_light_course()
 	_check_club()
 
@@ -924,8 +921,7 @@ func hit_ball() -> void:
 	camera.orbit = 0.0
 	sounds.putt(speed / full)
 	sounds.shot()
-	_from_cup = _cup_distance()
-	_nearest_cup = _from_cup
+	crowd.hit()
 	_rumble(0.2 + 0.6 * speed / full, 0.12)
 	if game_round:
 		game_round.live = true
@@ -954,45 +950,9 @@ func repeat_shot() -> void:
 	hit_ball()
 
 
-## The nearest cup to the ball. INF on a course whose cup is part of a gadget.
-func _cup_distance() -> float:
-	var nearest := INF
-	for piece: Piece in course.pieces.values():
-		if piece.data.get("type") == "green" and is_instance_valid(piece):
-			var where: Array = piece.data.get("cup", [0, 0])
-			var up: float = piece.data.get("size", [0, 0, 0])[1]
-			nearest = minf(nearest, ball.global_position.distance_to(piece.to_global(Vector3(where[0], up, where[1]))))
-	return nearest
-
-
-## The notes, and sometimes the crowd. `far` is how long the last putt was.
-func in_the_cup(taken: int, far := INF) -> void:
-	sounds.cup(taken)
-	if taken == 1:
-		sounds.crowd("crowd-wild", 1.0, 0.5)
-	elif taken >= Sounds.MANY:
-		sounds.crowd("crowd-clap", 0.6, 1.8)
-	elif far > 25.0 and far < INF:
-		sounds.crowd("crowd-cheer", 0.6, 0.4)
-
-
-## Rolling past the cup gets an "ohh" as it goes by.
-func _watch_cup() -> void:
-	if _nearest_cup == INF or state != State.ROLLING:
-		return
-	var now := _cup_distance()
-	if now < _nearest_cup:
-		_nearest_cup = now
-	elif _nearest_cup < NEAR_MISS and _from_cup > 3.0 and now > _nearest_cup + 0.6:
-		_nearest_cup = INF
-		sounds.crowd("crowd-miss", 0.4)
-
-
 func _finish_shot() -> void:
 	state = State.AIMING
-	# From close by, and now further off than before.
-	if _nearest_cup < INF and _from_cup < 10.0 and _cup_distance() > _from_cup + 2.0:
-		sounds.crowd("crowd-groan", 0.4)
+	crowd.forget()
 	var flat := ball.global_position - _from
 	flat.y = 0.0
 	_last_numbers = "Last shot: %.1f m in %.1f s" % [flat.length(), _time]
@@ -1014,7 +974,7 @@ func _lost_ball(which: Ball, why := "Gone. One stroke penalty.") -> void:
 		return
 	sounds.play("lost", 0.8)
 	if which == ball and state == State.ROLLING:
-		sounds.crowd("crowd-oof", 0.3, 0.3)
+		crowd.lost()
 	if state == State.PLACING:
 		return
 	# If the place you hit from has gone too, go back to one that is still there.
@@ -1062,7 +1022,8 @@ func _on_holed(which: Ball) -> void:
 	# End the ball's motion after the cup's physics callback has finished.
 	which.hold.call_deferred()
 	ball_holed.emit(which.look, which.global_position, which.up)
-	in_the_cup(shots, _from_cup)
+	sounds.cup(shots)
+	crowd.holed(shots, true)
 	_rumble(0.6, 0.5)
 	var line := Verdicts.score(shots)
 	var say := Verdicts.holed(shots, shots > 0)
@@ -1327,8 +1288,8 @@ func _physics_process(delta: float) -> void:
 	_run_clock(delta)
 	_run_departure(delta)
 	sounds.roll(ball.rest_speed if ball.grounded and state == State.ROLLING and not ball.held else 0.0, delta)
-	_watch_cup()
 	if state == State.ROLLING:
+		crowd.step(delta)
 		_time += delta
 		_peak = maxf(_peak, (ball.global_position - _from).dot(ball.up))
 		if ball.settled and _time > 0.3:
@@ -1357,6 +1318,11 @@ func _is_lost(which: Ball) -> bool:
 	var at := which.global_position
 	if which.adrift > course.lost_after() and not which.held:
 		return true
+	return is_out(at)
+
+
+## Whether a ball there is off the course.
+func is_out(at: Vector3) -> bool:
 	return not course.area().grow(8.0).has_point(Vector2(at.x, at.z)) or at.y < course.lost_below() or at.y > course.lost_above()
 
 

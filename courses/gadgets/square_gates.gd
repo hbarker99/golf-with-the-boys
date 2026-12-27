@@ -86,6 +86,14 @@ func setup(piece: Piece) -> void:
 	_imp.visible = false
 
 
+## Where the holes are, for the crowd.
+func cups() -> Array[Vector3]:
+	var found: Array[Vector3] = []
+	for flag in _flags:
+		found.append((flag.get_parent() as Node3D).global_position)
+	return found
+
+
 ## A slab of turf with a cup in it, level, and just proud of the setts round it.
 func _green(from: Array) -> Node3D:
 	var half := float(from[3]) * _scale

@@ -150,6 +150,11 @@ func air_at(at: Vector3) -> float:
 	return air * clampf(1.0 - (at.distance_to(global_position) - radius) / (radius * SKY), 0.0, 1.0)
 
 
+## Where its cup is, for the crowd.
+func cups() -> Array[Vector3]:
+	return [] if _cup == Vector3.ZERO else [to_global(_cup * radius)]
+
+
 func over_cup(at: Vector3) -> bool:
 	if _cup == Vector3.ZERO:
 		return false

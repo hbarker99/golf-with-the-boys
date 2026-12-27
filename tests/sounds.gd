@@ -36,11 +36,9 @@ func _ready() -> void:
 	await _ticks(120)
 	_check("and a still one can't", not sounds._roll.playing)
 
-	# Putts near a cup, on the seaside pier's flat green or wherever there is one.
-	_check("the cup is found", game._cup_distance() < INF, game._cup_distance())
-	game._nearest_cup = 0.0
 	sounds._crowd.stop()
-	game.in_the_cup(1)
+	sounds.cup(1)
+	game.crowd.holed(1, true)
 	_check("a hole in one always gets the big cheer", sounds._crowd.stream == sounds._clips["crowd-wild"])
 	_check("and its own notes", _last_clip(sounds) == sounds._clips["golf-cup-ace"])
 	var spoke := 0
@@ -50,9 +48,9 @@ func _ready() -> void:
 	for i in Sounds.CROWD_REST + 1:
 		sounds.shot()
 	_check("for a shot or two", sounds.crowd("crowd-miss", 0.9999))
-	game.in_the_cup(4, 5.0)
+	sounds.cup(4)
 	_check("an ordinary score gets the four notes", _last_clip(sounds) == sounds._clips["golf-cup"])
-	game.in_the_cup(Sounds.MANY)
+	sounds.cup(Sounds.MANY)
 	_check("too many gets the glum ones", _last_clip(sounds) == sounds._clips["golf-cup-many"])
 	var oofs := []
 	for i in 12:
@@ -61,6 +59,7 @@ func _ready() -> void:
 	_check("never the same oof twice running", range(1, 12).all(func(i: int) -> bool: return oofs[i] != oofs[i - 1]))
 	game.sounds.enter("sandbox")
 	_check("a new course is quiet", not sounds._crowd.playing and not sounds._roll.playing)
+	await _timing()
 	var bare := Sounds.new()
 	add_child(bare)
 	bare.setup("user://nothing-here")
@@ -124,3 +123,57 @@ func _gadget(line: Dictionary) -> Node:
 	piece.free()
 	add_child(made)
 	return made
+
+
+## Putts on the sandbox's flat green, and one off the end of the world.
+func _timing() -> void:
+	game._open_course("sandbox")
+	await _ticks(30)
+	var cup: Vector3 = game.crowd._cups()[0]
+	var slow := await _putt(cup + Vector3(-0.85, 0, 6), cup + Vector3(-0.85, 0, 0), 5.1)
+	_check("a slow near miss gets its ohh as the ball goes by", slow.said == "crowd-miss" and absf(slow.said_at - slow.near_at) < 0.2, slow)
+	var short := await _putt(cup + Vector3(0, 0, 6), cup, 4.75)
+	_check("one that dies at the lip gets it just before it stops", short.said == "crowd-miss" and short.near_at - short.said_at > 0.1 and short.near_at - short.said_at < 0.7, short)
+	var fast := await _putt(cup + Vector3(-1.0, 0, 6), cup + Vector3(-1.0, 0, 0), 9.0)
+	_check("a fast one doesn't", fast.said != "crowd-miss", fast)
+	var good := 0
+	for i in 8:
+		var one := await _putt(cup + Vector3(i * 0.5 - 2.0, 0, 6), cup + Vector3(i * 0.1 - 0.35, 0, 0), 5.5 + i * 0.2)
+		good += int(one.holed and one.said == "")
+	_check("nobody groans at a putt that drops", good == 8, good)
+	var off := await _putt(Vector3(0, 0.1, 47), Vector3(0, 0.1, 60), 20.0, 8.0)
+	_check("off the edge gets its oof while the ball is still falling", off.said.begins_with("crowd-oof") and off.lost_at > off.said_at + 0.1, off)
+
+
+## What was said about a putt, and when the ball was nearest to the cup.
+func _putt(from: Vector3, to: Vector3, speed: float, lift := 0.0) -> Dictionary:
+	var ball := game.ball
+	var cup: Vector3 = game.crowd._cups()[0]
+	# A holed ball is only put away once the step is over.
+	await _ticks(2)
+	game._drop_ball(from + Vector3.UP * (Ball.RADIUS + 0.02))
+	await _until(func() -> bool: return ball.settled, 3.0)
+	game.sounds._quiet_for = 0
+	game.sounds._crowd.stop()
+	game.sounds._crowd.stream = null
+	game.slider = 0.1
+	# Not a hole in one, which always gets a cheer.
+	game.shots = 3
+	game.hit_ball()
+	game.crowd._luck = 0.0 if from.z > 40.0 else 0.9
+	ball.launch((to - from).slide(Vector3.UP).normalized() * speed + Vector3.UP * lift, speed)
+	var out := {"said": "", "said_at": INF, "near_at": 0.0, "lost_at": INF, "holed": false}
+	var near := INF
+	for i in 600:
+		await _ticks(1)
+		if out.said == "" and game.sounds._crowd.stream:
+			out.said = game.sounds._clips.find_key(game.sounds._crowd.stream)
+			out.said_at = i / 120.0
+		if game.state != Sandbox.State.ROLLING:
+			out.holed = game.state == Sandbox.State.HOLED
+			out.lost_at = i / 120.0
+			break
+		if ball.global_position.distance_to(cup) < near - 0.001:
+			near = ball.global_position.distance_to(cup)
+			out.near_at = i / 120.0
+	return out
