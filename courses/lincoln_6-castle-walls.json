@@ -467,6 +467,46 @@
 ]
 ],
 "locked": true
+},
+{
+"id": "ride",
+"type": "script",
+"file": "lincoln_ride.gd",
+"at": [
+0,
+0,
+0
+],
+"kind": "catapult",
+"ahead": true,
+"to": "lincoln_7-cathedral-tower",
+"cup": [
+-125.4,
+36.2,
+-68.5
+],
+"window": [
+256.5,
+117,
+-86.5
+],
+"way_in": [
+-4.6,
+121,
+-84.2
+],
+"bell": [
+0,
+119.6,
+-96.5
+],
+"tee": [
+-7.6,
+114.73,
+-86.0,
+-85
+],
+"locked": true
 }
 ]
 }

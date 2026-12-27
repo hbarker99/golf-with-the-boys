@@ -7,6 +7,10 @@ extends Node3D
 ##   sentence a judge comes out of `door`, [x, y, z, degrees], and sends them to chapel
 ##   hoover   a hoover comes down through the ceiling and gets the lot
 ##   hound    the dungeon's hound fetches them, and takes them upstairs past the guard
+##   catapult the trebuchet throws them at `window`, [x, y, z], and in the next hole's own place
+##            they come in at `way_in` and hit the bell at `bell`, both [x, y, z]
+##   basket   a workmen's basket takes them down through the trapdoor, and then along `route` in
+##            the next hole's own place, a list of [x, y, z]
 ## `cup` is the top of the hole and `to` the next course. `tee` is [x, y, z, degrees], where the
 ## picture comes out over there, looking the way a player does. Put the piece at 0, 0, 0.
 ##
@@ -15,7 +19,7 @@ extends Node3D
 ## All of it is only to look at, and nothing is made until the ride leaves.
 
 signal arrived
-## The jets are right overhead and nobody is looking down, so the next hole can take the place of this one.
+## Nobody can see much just now, so the next hole can take the place of this one.
 signal halfway
 
 ## Smoke behind a jet, or the inside of a hose. UV.y runs from the front to the back.
@@ -110,6 +114,20 @@ var _tower: GDScript
 var _hound_from := Vector3.ZERO
 var _hound_turn := 0.0
 
+var _engine: Node3D
+var _pouch: MeshInstance3D
+var _rest := Vector3.ZERO
+var _loose := Vector3.ZERO
+var _window := Vector3.ZERO
+var _way_in := Vector3.ZERO
+var _bell := Vector3.ZERO
+var _glass: Array[MeshInstance3D] = []
+var _next: Course
+
+var _basket: Node3D
+var _rope: MeshInstance3D
+var _trap: MeshInstance3D
+
 
 func setup(piece: Piece) -> void:
 	_course = piece.course
@@ -117,7 +135,7 @@ func setup(piece: Piece) -> void:
 	to = str(piece.data.get("to", ""))
 	ahead = piece.data.get("ahead", false)
 	_kind = str(piece.data.get("kind", _kind))
-	changes_over = ahead and _kind == "flock"
+	changes_over = ahead and _kind in ["flock", "catapult", "basket"]
 	_cup = _place(piece.data.get("cup", [0, 0, 0]))
 	var tee: Array = piece.data.get("tee", [0, 0, 0, 0])
 	_tee = _place(tee)
@@ -183,6 +201,10 @@ func leave(camera: Camera3D) -> void:
 			_begin_hoover()
 		"hound":
 			_begin_hound()
+		"catapult":
+			_begin_catapult()
+		"basket":
+			_begin_basket()
 	set_process(true)
 	_process(0.0)
 
@@ -204,6 +226,10 @@ func _process(delta: float) -> void:
 			_suck()
 		"hound":
 			_fetch()
+		"catapult":
+			_hurl()
+		"basket":
+			_lower()
 	if _time >= _over:
 		set_process(false)
 		_camera.fov = 65.0
@@ -214,7 +240,9 @@ func _process(delta: float) -> void:
 ## Where a player looks from at the next tee, near enough for the game to glide in from.
 func _behind_tee() -> Transform3D:
 	var way := Vector3.FORWARD.rotated(Vector3.UP, _yaw)
-	return Transform3D(Basis(), _tee - way * 8.0 + Vector3.UP * 3.6).looking_at(_tee + way * 6.0, Vector3.UP)
+	# Those two end with a wall behind the tee.
+	var room := _kind in ["catapult", "basket"]
+	return Transform3D(Basis(), _tee - way * (4.4 if room else 8.0) + Vector3.UP * (2.6 if room else 3.6)).looking_at(_tee + way * 6.0, Vector3.UP)
 
 
 ## Moves the camera to a place, from wherever it was when the ride left.
@@ -836,3 +864,301 @@ func _upstairs(now: float) -> void:
 	var eye := _by_the_hole()
 	var look := Vector3(-1.4, 5.0, 8.0).lerp(_hound.global_position + Vector3.UP * 2.0, 0.35 * smoothstep(0.6, 1.4, now) + 0.3 * smoothstep(4.1, 4.6, now))
 	_film(eye + _kit.shake(_time, 0.08 * smoothstep(4.4, 4.8, now)), look, 58.0)
+
+
+# --- In the next hole's own place ----------------------------------------
+
+## Changes the holes over, with the next one's light. Without a next hole, because it wasn't
+## ready, the picture just goes dark and that's the end of the ride.
+func _swap() -> void:
+	halfway.emit()
+	var game := _course.get_parent() as Sandbox
+	if game and game._changed and game._ahead:
+		_next = game._ahead
+		game.course = _next
+		game._light_course()
+		game.course = _course
+
+
+# --- The trebuchet -------------------------------------------------------
+
+## When the arm goes, when it lets them loose, and when they're at the window.
+const PULLED := 4.4
+const LOOSE := 5.2
+const WINDOW := 10.2
+const TO_BELL := 0.4
+const LEAN := 1.55
+
+func _begin_catapult() -> void:
+	_window = _place(_piece.data.get("window", [0, 0, 0]))
+	_way_in = _place(_piece.data.get("way_in", [0, 0, 0]))
+	_bell = _place(_piece.data.get("bell", [0, 0, 0]))
+	var engine := _course.pieces.get("trebuchet") as Piece
+	if engine and engine.get_child_count():
+		_engine = engine.get_child(0)
+		_rest = _engine.leather.position
+	var hide_ := Color("7a4630")
+	_pouch = Build.mesh(self, Build.cylinder_mesh(1.0, 1.0, 0.8), Vector3.ZERO, Build.material(hide_))
+	_pouch.scale = Vector3(1.9, 0.22, 3.2)
+	_pouch.visible = false
+	_loose = _cup + Vector3.UP * 20.0
+	if _engine:
+		_loose = _sling(1.0)
+		_sling(0.0)
+	# The last guard on the wall works it.
+	var watch := _course.pieces.get("guards") as Piece
+	if watch and watch.get_child_count():
+		var all: Array = watch.get_child(0).get("_all")
+		watch.get_child(0).set_physics_process(false)
+		if all and not all.is_empty():
+			var guard: Dictionary = all[-1]
+			_guard = guard.turns.get_parent()
+			# On his feet, even if a barrel has just knocked him flat.
+			guard.turns.rotation = Vector3.ZERO
+			if guard.has("warm"):
+				guard.warm.visible = true
+			guard.words.visible = false
+			if guard.has("beam"):
+				guard.beam.visible = false
+	for i in 16:
+		var pane := Build.mesh(self, Build.box_mesh(Vector3(0.5 + 0.06 * (i % 5), 0.7 - 0.07 * (i % 4), 0.04)), Vector3.ZERO, Build.material(Color("9db7e6"), 0.8))
+		pane.visible = false
+		_glass.append(pane)
+	_over = WINDOW + TO_BELL + 2.0 + 0.06 * _balls.size()
+	_cues = [[PULLED, _course.whoosh.emit.bind(_cup)], [LOOSE, _sound.bind("lincoln-slam.ogg")], [WINDOW, _swap], [WINDOW + 0.02, _course.boom.emit.bind(_way_in, false)], [WINDOW + TO_BELL, _ring]]
+	if _guard:
+		_cues.push_front([3.4, _say.bind(_guard, "Mind the bell.", 4.6)])
+		_cues.push_front([1.3, _say.bind(_guard, "Single to the cathedral?", 4.6)])
+
+
+func _ring() -> void:
+	var works := _next.pieces.get("works") as Piece if _next else null
+	if works and works.get_child_count() and works.get_child(0).has_method("bong"):
+		works.get_child(0).call("bong")
+
+
+## Leans the arm for `part` of the throw, and more than 1 is after it. Where the leather is, in the world.
+func _sling(part: float) -> Vector3:
+	var ready_: float = _engine.READY
+	var long: float = _engine.LONG
+	var lean := lerpf(ready_, LEAN, pow(minf(part, 1.0), 1.9))
+	var after := maxf(0.0, part - 1.0) * (LOOSE - PULLED)
+	lean += 0.5 * sin(after * 5.0) * exp(-after * 1.3)
+	var axle: Vector3 = _engine.arm.position
+	var tip0 := axle + Vector3(-long, 0, 0).rotated(Vector3.BACK, -ready_)
+	var tip := axle + Vector3(-long, 0, 0).rotated(Vector3.BACK, -lean)
+	var rope := _rest - tip0
+	var angle := fposmod(atan2(rope.y, rope.x), TAU)
+	# It drags behind the arm first, and then whips round over the top.
+	var now := angle + 0.55 * sin(PI * minf(part, 1.0))
+	now = lerpf(now, 1.75, smoothstep(0.3, 1.0, part))
+	now = lerpf(now, -PI / 2.0, smoothstep(0.0, 1.3, after))
+	var at := tip + Vector3(cos(now), sin(now), 0) * rope.length()
+	at.y = maxf(at.y, _rest.y)
+	_engine.leather.position = at
+	_engine.aim(lean)
+	return _engine.to_global(at)
+
+
+## Where they are on the way over, from 0 to 1.
+func _throw(part: float) -> Vector3:
+	return _loose.lerp(_window, part) + Vector3.UP * 180.0 * part * (1.0 - part)
+
+
+func _hurl() -> void:
+	if _time < WINDOW:
+		_over_the_roofs()
+	elif _next:
+		_into_the_tower(_time - WINDOW)
+	else:
+		_time = maxf(_time, _over)
+	_kit.veil(self, _camera, DARK, smoothstep(0.16, 0.03, absf(_time - WINDOW)) if _time < WINDOW or _next else 1.0)
+
+
+func _over_the_roofs() -> void:
+	_lower_flag()
+	_kit.hop_out(_balls, _cup, _time)
+	var part := (_time - PULLED) / (LOOSE - PULLED)
+	var gone := clampf((_time - LOOSE) / (WINDOW - LOOSE), 0.0, 1.0)
+	if part > 0.0 and _engine:
+		var at := _sling(part)
+		_pouch.visible = true
+		_pouch.global_position = at
+		for i in _balls.size():
+			_balls[i].global_position = at + (_kit.place(i, _balls.size(), Vector3.ZERO) as Vector3) + Vector3.UP * 0.1
+	if gone > 0.0:
+		for i in _balls.size():
+			var beside: Vector3 = _kit.place(i, _balls.size(), Vector3.ZERO)
+			var spot := Vector3(-0.4 * i, 0.9 * cos(i * 1.7), sin(i * 2.4) * (0.5 + 0.35 * sqrt(i)))
+			spot += Vector3(0, sin(_time * 2.7 + i * 2.0), cos(_time * 2.1 + i)) * 0.3
+			_balls[i].global_position = _throw(gone) + beside.lerp(spot, smoothstep(0.0, 0.25, gone)) * (1.0 - 0.4 * smoothstep(0.85, 1.0, gone))
+	if _guard:
+		_guard.global_position = _cup + Vector3(3.6, 0.0, -5.0)
+		_guard.rotation.y = PI * 0.92
+	# Next to it, then from behind to see where it's going, and then after them.
+	var near := _cup + Vector3(-9.0, 4.2, 4.5)
+	var behind := _cup + Vector3(-19.0, 7.5, 9.0)
+	var back := smoothstep(3.7, 4.7, _time)
+	var from := near.lerp(behind, back)
+	var look := (_cup + Vector3(1.6, 2.2, -1.5)).lerp(_cup + Vector3(14.0, 10.0, -1.0), back)
+	var chase := smoothstep(LOOSE - 0.35, LOOSE + 0.65, _time)
+	var follow := _throw(maxf(0.0, gone - 0.021)) + Vector3(0, 2.2, 0)
+	if gone <= 0.0:
+		follow = _loose + Vector3(-8.0, -1.0, 0)
+	from = from.lerp(follow, chase)
+	look = look.lerp(_throw(gone).lerp(_window, 0.12 + 0.25 * gone), smoothstep(LOOSE - 0.25, LOOSE + 0.4, _time))
+	_film(from + _kit.shake(_time, 0.10 * smoothstep(0.25, 0.0, absf(_time - LOOSE))), look, 65.0 + 8.0 * chase)
+
+
+func _into_the_tower(now: float) -> void:
+	if _guard:
+		_guard.visible = false
+	_pouch.visible = false
+	var off := Vector3(_way_in.x - _bell.x, 0, _way_in.z - _bell.z).normalized()
+	var clang := _bell + off * 1.9
+	for i in _balls.size():
+		var late := now - 0.06 * i
+		var ball := _balls[i]
+		ball.visible = late > 0.0
+		var home: Vector3 = _kit.place(i, _balls.size(), _tee, 0.95 if _balls.size() > 1 else 0.0)
+		var struck := clang + Vector3(0.35 * sin(i * 2.4), 0.45 * cos(i * 1.7), 0)
+		if late < TO_BELL:
+			ball.global_position = (_way_in + Vector3(0.5 * sin(i * 2.4), 0.8 * cos(i * 1.7), 0)).lerp(struck, clampf(late / TO_BELL, 0.0, 1.0))
+			continue
+		var part := clampf((late - TO_BELL) / 0.8, 0.0, 1.0)
+		var again := clampf((late - TO_BELL - 0.8) / 0.4, 0.0, 1.0)
+		ball.global_position = struck.lerp(home, part) + Vector3.UP * (2.6 * 4.0 * part * (1.0 - part) + 0.5 * 4.0 * again * (1.0 - again))
+	for i in _glass.size():
+		var pane := _glass[i]
+		pane.visible = now < 1.5
+		var way := Vector3(sin(i * 2.4) * 2.2, 1.5 + 2.0 * cos(i * 1.7), -3.0 - (i % 4) * 1.6)
+		pane.global_position = _way_in + Vector3(sin(i * 5.1) * 1.4, cos(i * 3.7) * 2.6, -0.2) + way * now + Vector3.DOWN * 7.0 * now * now
+		pane.rotation = Vector3(i + now * 7.0, i * 2.0 + now * 5.0, now * 4.0)
+	var from := _tee + Vector3(-4.3, 4.6, -1.6)
+	var look := Vector3(_bell.x, _tee.y + 3.9, lerpf(_tee.z, _bell.z, 0.42))
+	_camera.global_transform = Transform3D(Basis(), from + _kit.shake(_time, 0.35 * exp(-3.0 * maxf(0.0, now - TO_BELL)) * float(now > TO_BELL))).looking_at(look, Vector3.UP)
+	var end := smoothstep(_over - WINDOW - 1.25, _over - WINDOW - 0.05, now)
+	_camera.fov = lerpf(76.0, 65.0, end)
+	_camera.global_transform = _camera.global_transform.interpolate_with(_behind_tee(), end)
+
+
+# --- The basket ----------------------------------------------------------
+
+## When it swings out over the hole, when it's through, and when it's down at the other end.
+const SWING_OUT := 3.4
+const THROUGH := 5.6
+const DOWN_THERE := 18.6
+const FLOOR_ := 0.32
+
+func _begin_basket() -> void:
+	var points: Array = _piece.data.get("route", [])
+	for i in points.size():
+		var lean := (_place(points[mini(points.size() - 1, i + 1)]) - _place(points[maxi(0, i - 1)])) / 6.0
+		_route.add_point(_place(points[i]), -lean, lean)
+	_basket = Node3D.new()
+	add_child(_basket)
+	var wicker := Build.material(Color("a9793f"))
+	var dark := Build.material(Color("6f4b26"))
+	Build.mesh(_basket, Build.box_mesh(Vector3(3.2, 0.2, 2.6)), Vector3.UP * 0.1, dark)
+	for side: float in [-1.0, 1.0]:
+		for row in 4:
+			var paint := wicker if row % 2 else Build.material(Color("bd8d50"))
+			Build.mesh(_basket, Build.box_mesh(Vector3(3.3, 0.27, 0.14)), Vector3(0, 0.33 + row * 0.27, side * 1.3), paint)
+			Build.mesh(_basket, Build.box_mesh(Vector3(0.14, 0.27, 2.6)), Vector3(side * 1.6, 0.33 + row * 0.27, 0), paint)
+		Build.mesh(_basket, Build.box_mesh(Vector3(3.5, 0.14, 0.24)), Vector3(0, 1.36, side * 1.3), dark)
+		Build.mesh(_basket, Build.box_mesh(Vector3(0.24, 0.14, 2.8)), Vector3(side * 1.6, 1.36, 0), dark)
+	var hemp := Build.material(Color("d8c08a"))
+	for x: float in [-1.55, 1.55]:
+		for z: float in [-1.25, 1.25]:
+			var way := Vector3(0, 4.6, 0) - Vector3(x, 1.4, z)
+			var line := Build.mesh(_basket, Build.cylinder_mesh(0.045, way.length()), Vector3(x, 1.4, z) + way / 2.0, hemp)
+			line.basis = Basis(Quaternion(Vector3.UP, way.normalized()))
+	Build.mesh(_basket, Build.sphere_mesh(0.2, 8), Vector3.UP * 4.6, Build.material(Color("4b4d52")))
+	_rope = Build.mesh(_basket, Build.cylinder_mesh(0.06, 1.0), Vector3.ZERO, hemp)
+	Build.mesh(_basket, Build.box_mesh(Vector3(2.5, 0.62, 0.05)), Vector3(0, 0.78, 1.42), Build.material(Color("efe9d8")))
+	var words := Label3D.new()
+	words.text = "NOT FOR\nPASSENGERS"
+	words.font_size = 48
+	words.outline_size = 0
+	words.pixel_size = 0.0052
+	words.line_spacing = -10.0
+	words.modulate = Color("8c1c1c")
+	words.position = Vector3(0, 0.78, 1.46)
+	_basket.add_child(words)
+	var black := StandardMaterial3D.new()
+	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	black.albedo_color = Color("060504")
+	_trap = Build.mesh(self, Build.box_mesh(Vector3(4.2, 0.04, 3.6)), _cup + Vector3.UP * 0.03, black)
+	_trap.visible = false
+	_over = DOWN_THERE + 2.0
+	_cues = [[SWING_OUT - 0.2, _sound.bind("lincoln-bolt.ogg", -4.0)], [THROUGH, _swap]]
+
+
+## Where a ball sits in it: three rows, and then on top.
+func _seat(i: int) -> Vector3:
+	return _basket.global_transform * Vector3((i % 4 - 1.5) * 0.7, FLOOR_ + 0.25 + 0.42 * (i / 8), ((i / 4) % 2 - 0.5) * 0.9)
+
+
+func _lower() -> void:
+	if _time < THROUGH:
+		_through_the_floor()
+	elif _next and _route.point_count > 1:
+		_down_the_nave(_time - THROUGH)
+	else:
+		_time = maxf(_time, _over)
+	_kit.veil(self, _camera, DARK, maxf(smoothstep(THROUGH - 0.7, THROUGH - 0.1, _time) * (1.0 - smoothstep(THROUGH + 0.05, THROUGH + 0.9, _time)), 0.0) if _time < THROUGH or _next else 1.0)
+
+
+func _hang(at: Vector3, high: float, sway: float) -> void:
+	_basket.global_position = at
+	_basket.rotation = Vector3(sway * sin(_time * 1.5), 0.10 * sin(_time * 0.6), sway * cos(_time * 1.2))
+	var long := maxf(0.5, high - at.y - 4.6)
+	_rope.position = Vector3.UP * (4.6 + long / 2.0)
+	_rope.scale.y = long
+
+
+func _through_the_floor() -> void:
+	_lower_flag()
+	_kit.hop_out(_balls, _cup, _time)
+	var beside := _cup + Vector3(3.6, 0.05, -0.8)
+	var come := smoothstep(0.6, 1.9, _time)
+	var out := smoothstep(SWING_OUT, SWING_OUT + 0.8, _time)
+	var sink := pow(clampf((_time - SWING_OUT - 0.9) / 1.3, 0.0, 1.0), 1.6)
+	var at := beside.lerp(_cup, out) + Vector3.UP * (11.0 * (1.0 - come) + 1.0 * sin(out * PI) + 0.35 * out - 5.5 * sink)
+	_basket.visible = _time > 0.5
+	_hang(at, _cup.y + 40.0, 0.03 * come)
+	_trap.visible = _time > SWING_OUT
+	_trap.scale = Vector3(1, 1, smoothstep(SWING_OUT, SWING_OUT + 0.35, _time) + 0.01)
+	for i in _balls.size():
+		var part := clampf((_time - 2.1 - 0.7 * i / _balls.size()) / 0.45, 0.0, 1.0)
+		if part > 0.0:
+			_balls[i].global_position = (_kit.place(i, _balls.size(), _cup) as Vector3).lerp(_seat(i), part) + Vector3.UP * 1.7 * sin(part * PI)
+			_balls[i].visible = at.y > _cup.y - 1.6
+	var from := _cup + Vector3(-0.4, 3.7, 8.6)
+	var look := _cup + Vector3(1.4, 1.4, 0)
+	_film(from, look.lerp(_cup, out))
+
+
+func _down_the_nave(now: float) -> void:
+	_trap.visible = false
+	var long := _route.get_baked_length()
+	var part := clampf(now / (DOWN_THERE - THROUGH), 0.0, 1.0)
+	var at := _route.sample_baked(long * lerpf(part, smoothstep(0.0, 1.0, part), 0.8), true)
+	var out := _time - DOWN_THERE
+	# Empty, it goes back up the way it came.
+	var up := smoothstep(0.75, 2.0, out)
+	_hang(at + Vector3.UP * 16.0 * up * up, at.y + 60.0, 0.035)
+	for i in _balls.size():
+		var hop := clampf((out - 0.4 * i / _balls.size()) / 0.45, 0.0, 1.0)
+		var home: Vector3 = _kit.place(i, _balls.size(), _tee, 2.3 if _balls.size() > 1 else 0.0)
+		_balls[i].visible = true
+		_balls[i].global_position = _seat(i) if hop <= 0.0 else _balls[i].global_position.lerp(home, hop) + Vector3.UP * 0.5 * sin(hop * PI)
+	# Looking down on it first, and it's a long way. Then in front of it, looking back.
+	var round_ := smoothstep(1.6, 5.0, now)
+	var eye := at + Vector3(2.4, 8.5, 1.6).lerp(Vector3(0.6, 3.4, 9.5), round_)
+	# There's a wall behind the tee.
+	eye.z = minf(eye.z, _tee.z + 4.4)
+	var look := at + Vector3(0, 0, -0.4).lerp(Vector3(0, 1.6, -4.0), round_)
+	_camera.global_transform = Transform3D(Basis(), eye).looking_at(look, Vector3.UP)
+	_camera.fov = 65.0
+	_camera.global_transform = _camera.global_transform.interpolate_with(_behind_tee(), smoothstep(DOWN_THERE - THROUGH - 1.6, DOWN_THERE - THROUGH + 1.2, now))
