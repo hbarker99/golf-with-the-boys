@@ -53,7 +53,7 @@ func _ready() -> void:
 	game.in_the_cup(4, 5.0)
 	_check("an ordinary score gets the four notes", _last_clip(sounds) == sounds._clips["golf-cup"])
 	game.in_the_cup(Sounds.MANY)
-	_check("too many gets three glum ones", _last_clip(sounds) == sounds._clips["golf-cup-many"])
+	_check("too many gets the glum ones", _last_clip(sounds) == sounds._clips["golf-cup-many"])
 	var oofs := []
 	for i in 12:
 		sounds.crowd("crowd-oof")
