@@ -57,6 +57,7 @@ godot --headless --fixed-fps 120 res://tests/clock.tscn -- --courses=/tmp/golf-c
 godot --headless --fixed-fps 120 res://tests/round.tscn -- --courses=/tmp/golf-round/courses
 godot --headless --fixed-fps 120 res://tests/tour.tscn -- --courses=/tmp/golf-tour/courses
 godot --headless --fixed-fps 120 res://tests/ride.tscn -- --courses=/tmp/golf-ride/courses
+godot --headless --fixed-fps 120 res://tests/sounds.tscn -- --courses=/tmp/golf-sounds/courses
 godot --headless --fixed-fps 120 res://tests/planets.tscn -- --courses=/tmp/golf-planets/courses
 godot --fixed-fps 120 res://tests/see_through.tscn
 godot --headless --fixed-fps 120 res://tests/dungeon.tscn

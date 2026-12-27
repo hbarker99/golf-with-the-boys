@@ -255,7 +255,7 @@ func holed(which: Ball) -> void:
 		player.shots = game.shots
 	game.ball_holed.emit(player.look, which.global_position, which.up)
 	_finish(player)
-	game.sounds.play("holed", 0.9)
+	game.in_the_cup(player.shots, game._from_cup if mine else INF)
 	game._rumble(0.6, 0.5)
 	if game.state in [Sandbox.State.AIMING, Sandbox.State.PASSING] and not mine:
 		# Somebody is busy, so don't cover up their power.
