@@ -350,6 +350,31 @@
 0
 ],
 "locked": true
+},
+{
+"id": "ride",
+"locked": true,
+"type": "script",
+"file": "lincoln_ride.gd",
+"at": [
+0,
+0,
+0
+],
+"kind": "hound",
+"ahead": true,
+"to": "lincoln_6-castle-walls",
+"cup": [
+13.5,
+-16.95,
+-13.0
+],
+"tee": [
+-102,
+33.8,
+-237,
+180
+]
 }
 ]
 }

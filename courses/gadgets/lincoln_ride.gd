@@ -6,6 +6,7 @@ extends Node3D
 ##   knight   a knight rides out of `gate`, [x, z], spears them all on a lance and takes them in
 ##   sentence a judge comes out of `door`, [x, y, z, degrees], and sends them to chapel
 ##   hoover   a hoover comes down through the ceiling and gets the lot
+##   hound    the dungeon's hound fetches them, and takes them upstairs past the guard
 ## `cup` is the top of the hole and `to` the next course. `tee` is [x, y, z, degrees], where the
 ## picture comes out over there, looking the way a player does. Put the piece at 0, 0, 0.
 ##
@@ -102,6 +103,13 @@ var _guard: Node3D
 var _guard_home := Vector3.ZERO
 var _inside: MeshInstance3D
 
+var _folk: Node3D
+var _hound: Node3D
+var _snout: Node3D
+var _tower: GDScript
+var _hound_from := Vector3.ZERO
+var _hound_turn := 0.0
+
 
 func setup(piece: Piece) -> void:
 	_course = piece.course
@@ -173,6 +181,8 @@ func leave(camera: Camera3D) -> void:
 			_begin_sentence()
 		"hoover":
 			_begin_hoover()
+		"hound":
+			_begin_hound()
 	set_process(true)
 	_process(0.0)
 
@@ -192,6 +202,8 @@ func _process(delta: float) -> void:
 			_try()
 		"hoover":
 			_suck()
+		"hound":
+			_fetch()
 	if _time >= _over:
 		set_process(false)
 		_camera.fov = 65.0
@@ -704,3 +716,123 @@ func _suck() -> void:
 	var eye := middle + Vector3(0.4 * sin(gone * 5.0), -18.0, 0.4 * cos(gone * 4.0))
 	_camera.global_transform = Transform3D(Basis(Vector3.RIGHT, PI / 2.0) * Basis(Vector3.BACK, gone * 1.4), eye)
 	_kit.veil(self, _camera, DARK if gone < 0.8 else Color("fffbe9"), maxf(1.0 - smoothstep(0.02, 0.25, gone), smoothstep(_over - 0.75, _over - 0.1, _time)))
+
+
+# --- The hound -----------------------------------------------------------
+
+## When it has them all, when the picture goes upstairs, and when it's off again.
+const GOT := 4.0
+const UPSTAIRS := 4.9
+const OFF := 8.9
+
+func _begin_hound() -> void:
+	_tower = _course.gadget("tower_bowl.gd")
+	var folk := _course.pieces.get("folk") as Piece
+	if folk:
+		for each: Node in folk.get_children():
+			if "_hound" in each:
+				_folk = each
+	var look := _course.pieces.get("look") as Piece
+	if look and look.get_child_count():
+		_snout = look.get_child(0).get("_snout")
+	if _folk:
+		_folk.set_physics_process(false)
+		_folk.set_process(false)
+		_hound = _folk._hound
+		_guard = _folk._guard
+		_hound_from = _hound.global_position
+		_hound_turn = _hound.rotation.y
+	_over = OFF + 1.0
+	_cues = [[2.5, _course.whoosh.emit.bind(_cup)], [UPSTAIRS + 0.5, _course.whoosh.emit.bind(Vector3(0, 4, 0))]]
+	if _guard:
+		_cues.append_array([[UPSTAIRS + 1.0, _say.bind(_guard, "Drop it.", 5.8)], [UPSTAIRS + 3.05, _say.bind(_guard, "He never drops it.", 5.8)]])
+	_cues.append([OFF + 0.7, _course.whoosh.emit.bind(_by_the_hole())])
+
+
+## Where the picture is upstairs: a little way up the bowl, on the tee's side.
+func _by_the_hole() -> Vector3:
+	return _tower.place(23.5, 0.0, _tower.height(23.5) + 3.0)
+
+
+func _run_hound(at: Vector3, turn: float, lean: float, pace: float) -> void:
+	var beat := _time * 13.0
+	_hound.global_position = at + Vector3.UP * 0.22 * pace * absf(sin(beat))
+	_hound.rotation = Vector3(lean + 0.07 * pace * sin(beat * 2.0), turn, 0)
+	for i in _folk._legs.size():
+		_folk._legs[i].rotation.x = 0.75 * pace * sin(beat + (PI if i in [0, 3] else 0.0))
+
+
+## Where a ball sits in its mouth: the first in front, and then out at the sides.
+func _mouthful(i: int) -> Vector3:
+	var row := i / 3
+	var spot := Vector3([0.0, 0.42, -0.42][i % 3], -0.28 + 0.3 * (row % 2), -0.95 - (0.35 if i % 3 == 0 else 0.0) + 0.34 * (row / 2))
+	var on: Node3D = _snout if _snout else _hound
+	return on.global_transform * (spot if _snout else spot + Vector3(0, 2.2, -1.6))
+
+
+func _fetch() -> void:
+	_kit.hop_out(_balls, _cup, _time)
+	if _hound == null:
+		_film(_cup + Vector3(-5.0, 2.8, -3.0), _cup)
+		_kit.veil(self, _camera, DARK, smoothstep(2.0, 3.0, _time))
+		if _time > 3.0:
+			_time = maxf(_time, _over)
+		return
+	if _time < UPSTAIRS:
+		_downstairs()
+	else:
+		_upstairs(_time - UPSTAIRS)
+	var many := _balls.size()
+	for i in many:
+		# One after another, and then they go wherever it goes.
+		var part := clampf((_time - 2.5 - 1.2 * i / many) / 0.16, 0.0, 1.0)
+		if part > 0.0:
+			_balls[i].global_position = (_kit.place(i, many, _cup) as Vector3).lerp(_mouthful(i), part)
+	_kit.veil(self, _camera, DARK, maxf(smoothstep(0.22, 0.04, absf(_time - UPSTAIRS)), smoothstep(_over - 0.45, _over - 0.1, _time)))
+
+
+func _downstairs() -> void:
+	_lower_flag()
+	var stand := _cup + Vector3(-0.6, 0, 3.7)
+	var way := stand - _hound_from
+	var there := smoothstep(0.7, 2.2, _time)
+	var gone := maxf(0.0, _time - GOT - 0.2)
+	var facing := atan2(-way.x, -way.z)
+	var turn := lerp_angle(_hound_turn, facing, smoothstep(0.6, 0.9, _time))
+	turn = lerp_angle(turn, 0.0, smoothstep(1.7, 2.3, _time))
+	# Back the way it came, towards the ladder.
+	var home := Vector3(-stand.x, 0, -stand.z).normalized()
+	turn = lerp_angle(turn, atan2(-home.x, -home.z), smoothstep(0.0, 0.3, gone))
+	var at := _hound_from.lerp(stand, there) + home * 16.0 * gone * gone
+	# A nod for every ball.
+	var eating := smoothstep(2.3, 2.5, _time) * (1.0 - smoothstep(3.7, 3.95, _time))
+	var pace := (1.0 if there > 0.0 and there < 1.0 else 0.0) + smoothstep(0.0, 0.2, gone)
+	_run_hound(at, turn, -eating * (0.26 + 0.10 * sin(_time * 24.0)), pace)
+	_film(_cup + Vector3(-6.0, 2.9, -2.8), _cup + Vector3(0, 1.1, 1.8 + 3.0 * smoothstep(0.0, 0.7, gone)))
+
+
+func _upstairs(now: float) -> void:
+	var angle := 0.28
+	var out := 12.5
+	var floor_: float = _tower.height(out)
+	var stop: Vector3 = _tower.place(out, angle, floor_)
+	var slope := 0.40
+	if now < 1.2:
+		# Up out of the hole and over the rail.
+		var part := clampf((now - 0.25) / 0.85, 0.0, 1.0)
+		var at := Vector3(0, -7.0, 0).lerp(stop, part) + Vector3.UP * 7.5 * sin(part * PI)
+		_run_hound(at, angle + PI, lerpf(1.1, slope, part), 1.0)
+	else:
+		# It has a think, looks at the guard, and doesn't.
+		var gone := clampf((now - (OFF - UPSTAIRS)) / 1.15, 0.0, 1.0)
+		var far := lerpf(out, 36.0, gone * gone)
+		var pace := smoothstep(0.0, 0.1, gone)
+		var glance := smoothstep(1.5, 1.8, now) * (1.0 - smoothstep(3.6, 3.9, now))
+		_run_hound(_tower.place(far, lerpf(angle, 0.20, gone), _tower.height(far, true) if far > 30.0 else _tower.height(far)), angle + PI - 0.75 * glance, slope * (1.0 - 0.6 * glance), pace)
+	# The guard stops what he's doing.
+	_guard.global_position = _tower.place(13.5, -0.42, _tower.height(13.5) + 0.1)
+	var to := _hound.global_position - _guard.global_position
+	_guard.rotation = Vector3(0, atan2(-to.x, -to.z), 0)
+	var eye := _by_the_hole()
+	var look := Vector3(-1.4, 5.0, 8.0).lerp(_hound.global_position + Vector3.UP * 2.0, 0.35 * smoothstep(0.6, 1.4, now) + 0.3 * smoothstep(4.1, 4.6, now))
+	_film(eye + _kit.shake(_time, 0.08 * smoothstep(4.4, 4.8, now)), look, 58.0)
