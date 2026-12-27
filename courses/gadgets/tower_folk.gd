@@ -94,7 +94,7 @@ func _physics_process(_delta: float) -> void:
 			continue
 		_draw_in(ball)
 		var by := _guard.global_transform.affine_inverse() * ball.global_position
-		if absf(by.x) < BROOM / 2.0 + 0.2 and by.z < -2.6 and by.z > -4.3 and by.y < 1.6 and not _swept.has(ball):
+		if absf(by.x) < BROOM / 2.0 + 0.2 and by.z < -2.6 and by.z > -4.3 and by.y < 1.6 and by.y > -1.5 and not _swept.has(ball):
 			_swept[ball] = true
 			var going := _guard.global_basis.inverse() * ball.linear_velocity
 			var pace := maxf(14.0, going.length() * 1.05)

@@ -92,15 +92,9 @@ func setup(piece: Piece) -> void:
 
 
 func _stone(body: StaticBody3D, at: Vector2, size: Vector2, turn: float) -> void:
-	var shape := ConvexPolygonShape3D.new()
-	var points := PackedVector3Array()
-	for x: float in [-0.5, 0.5]:
-		for z: float in [-0.5, 0.5]:
-			points.append(Vector3(x * size.x, -0.3, z * size.y))
-			points.append(Vector3(x * size.x, _deep - 0.04, z * size.y))
-			points.append(Vector3(x * (size.x - 0.08), _deep, z * (size.y - 0.08)))
-	shape.points = points
-	Build.collision(body, shape, Vector3(at.x, 0, at.y)).rotation.y = turn
+	# Square edges: a ball rolls over a low step, but takes off from a sloping one.
+	var shape := Build.box_shape(Vector3(size.x, 0.3 + _deep, size.y))
+	Build.collision(body, shape, Vector3(at.x, (_deep - 0.3) / 2.0, at.y)).rotation.y = turn
 
 
 static func _arch(part: float) -> float:

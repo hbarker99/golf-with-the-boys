@@ -12,8 +12,8 @@ extends Node3D
 ##            "back": true, at `speed` metres a second. `at` gives the height to look for ground from
 ##   "van"    stands, and smokes from the back
 ## `size` makes somebody bigger or smaller than life. `near` is how close a ball has to come to be talked to.
-## `touch` is for walkers: how far from their middle they kick a ball, in metres, before `size`. Without
-## it they kick anything within CLOSE, which is well before it looks like it. 0.75 is a foot's swing.
+## `touch` is for walkers: how far from their middle they kick a ball, in metres, before `size`. Their
+## body takes up the first 0.64 of it, so much more than the usual 0.75 looks like kicking thin air.
 ## `lends` is a list of names whose models other gadgets on this hole use, through `lent`.
 ## Everyone finds the ground within 3 m of where they're put. Moving people go by the course's clock.
 
@@ -165,7 +165,7 @@ func _add(guest: Dictionary, shape: Mesh) -> void:
 	_all.append({"who": str(guest.who), "does": does, "body": body, "shown": shown, "look": look, "home": body.position, "turn": body.rotation.y,
 		"tall": size.end.y * big, "near": float(guest.get("near", maxf(size.size.x, 1.0) * big * 0.5 + 0.7)), "reach": float(guest.get("reach", 0.8)),
 		"loop": guest.get("loop", []), "back": bool(guest.get("back", false)), "speed": float(guest.get("speed", 3.6)),
-		"path": null, "big": float(guest.get("size", 1.0)), "touch": float(guest.get("touch", 0.0)), "hit": -9.0, "said": -99.0, "kicked": -9.0, "over": -9.0, "heard": 0})
+		"path": null, "big": float(guest.get("size", 1.0)), "touch": float(guest.get("touch", 0.75)), "hit": -9.0, "said": -99.0, "kicked": -9.0, "over": -9.0, "heard": 0})
 
 
 static func _cloth() -> StandardMaterial3D:
@@ -325,10 +325,8 @@ func _physics_process(_delta: float) -> void:
 				continue
 			if speed > 1.5:
 				_speak(each)
-			var touch := float(each.touch) * float(each.big)
-			if touch > 0.0 and apart.length() > touch + maxf(speed - FAST, 0.0) / 60.0:
-				continue
-			if each.does == "walk" and absf(_course.clock - float(each.kicked)) > 0.9:
+			var touch := float(each.touch) * float(each.big) + maxf(speed - FAST, 0.0) / 60.0
+			if each.does == "walk" and apart.length() < touch and absf(_course.clock - float(each.kicked)) > 0.9:
 				_kick(each, ball, apart, speed)
 		# Whoever moves steps over a ball that's lying still, so nobody's lie is spoiled.
 		if each.does in ["walk", "hoover"]:
