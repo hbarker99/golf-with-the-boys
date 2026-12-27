@@ -230,6 +230,33 @@
    "locked": true
   },
   {
+   "id": "guests",
+   "type": "script",
+   "file": "lincoln_guests.gd",
+   "at": [
+    0,
+    61,
+    -96.5
+   ],
+   "guests": [],
+   "lends": [
+    "power_walker"
+   ],
+   "locked": true
+  },
+  {
+   "id": "runner",
+   "type": "script",
+   "file": "clock_runner.gd",
+   "at": [
+    0,
+    61,
+    -96.5
+   ],
+   "who": "power_walker",
+   "locked": true
+  },
+  {
    "id": "green",
    "type": "green",
    "at": [
