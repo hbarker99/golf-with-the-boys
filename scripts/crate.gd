@@ -166,10 +166,13 @@ func _explode() -> void:
 		if body is Ball:
 			(body as Ball).unsettle()
 		elif body is Crate and near > 0.35:
+			# By its number, since it may be gone by then.
+			var other := body.get_instance_id()
 			get_tree().create_timer(randf_range(0.08, 0.2)).timeout.connect(
 				func() -> void:
-					if is_instance_valid(body):
-						body.shatter(here))
+					var crate := instance_from_id(other) as Crate
+					if crate:
+						crate.shatter(here))
 
 
 static func clear_pieces() -> void:
