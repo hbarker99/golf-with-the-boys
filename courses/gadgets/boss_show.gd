@@ -42,7 +42,7 @@ const END := 156.77
 const LAST_HITS := [1.66, 3.22]
 const FADE := 0.08
 ## About as loud as the thunder, and louder than a putt.
-const VOLUME := -6.5
+const VOLUME := -4.5
 const FINALE := 21.0
 ## How far a mouth opens for each vowel.
 const MOUTHS := {"ah": 1.0, "a": 1.0, "aw": 0.85, "oh": 0.75, "o": 0.75, "eh": 0.7, "e": 0.7, "ay": 0.6, "ee": 0.45, "i": 0.5, "oo": 0.4, "u": 0.4}
@@ -964,7 +964,7 @@ func _events(_before: float) -> void:
 		strike = 1.0
 		thump = 1.0
 		pick = 0
-		play("lincoln-thunder.ogg", -2.0)
+		play("lincoln-thunder.ogg", -4.0)
 		game._rumble(1.0, 0.6)
 	if t >= CRASH and not swapped:
 		_swap()
@@ -1009,11 +1009,11 @@ func _events(_before: float) -> void:
 		flash = 0.7
 		storm_side = -storm_side
 		_inside(12)
-		play("lincoln-thunder.ogg", -5.0, 0.8)
-		play("lincoln-crumble.ogg", -1.0, 0.55)
+		play("lincoln-thunder.ogg", -9.0, 0.8)
+		play("lincoln-crumble.ogg", -4.0, 0.55)
 		game._rumble(1.0, 1.0)
 	if _now("falling", FALL + 0.7):
-		play("lincoln-crumble.ogg", -4.0, 0.75)
+		play("lincoln-crumble.ogg", -7.0, 0.75)
 	if _now("chord", CHORD):
 		_inside(11)
 		_boom(2.2)
