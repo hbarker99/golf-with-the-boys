@@ -633,7 +633,7 @@ func _begin_hoover() -> void:
 		people.get_child(0).set_physics_process(false)
 		_guard_home = _guard.global_position
 	_over = 8.7
-	_cues = [[0.8, _sound.bind("lincoln-hoover.ogg")], [2.0, _course.whoosh.emit.bind(_cup)], [4.35, _course.whoosh.emit.bind(_cup)], [6.2, _course.whoosh.emit.bind(_cup)]]
+	_cues = [[0.8, _sound.bind("lincoln-hoover.ogg", -6.0)], [2.0, _course.whoosh.emit.bind(_cup)], [4.35, _course.whoosh.emit.bind(_cup)], [6.2, _course.whoosh.emit.bind(_cup)]]
 	if _guard:
 		_cues.insert(2, [2.5, _say.bind(_guard, "Oi. That's evidence.", 5.8)])
 
