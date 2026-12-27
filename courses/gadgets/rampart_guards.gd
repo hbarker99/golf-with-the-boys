@@ -2,7 +2,11 @@ extends Node3D
 ## The night watch. Each guard stands beside the walk and turns slowly round with a lantern. A
 ## ball that the light touches gets fetched with a very long ball retriever, looked at, and
 ## chucked back to the dark stretch before that guard. It costs no stroke, only the ground.
-## There is no light behind the barrels of rampart_walk.gd, and none beyond `reach`.
+## There is no light behind the barrels of rampart_barrels.gd, and none beyond `reach`.
+##
+## When something blows up, every guard swings the light round to look at it for a moment, so
+## the town side of the walk is dark. One that is too close gets knocked flat, light and all,
+## unless he has a ball to throw back.
 ##
 ## `guards` is a list of {"along", "reach", "every": seconds for a full turn, negative to turn
 ## the other way, "start": how much of a turn they begin with, "back": how far along the walk
@@ -12,8 +16,19 @@ extends Node3D
 const WIDE := 0.15
 const KIND := 0.02
 const OUT := 1.5
-const HIGH := 3.4
-const TALL := 4.6
+## How big they are, and how high the lantern and the top of the hat are.
+const SIZE := 0.68
+const HIGH := 2.4
+const TALL := 3.15
+## How much longer a barrel's shadow is than the way to the barrel.
+const SHADE := 2.0
+## Seconds to swing round to a bang, to stare at it and to go back to the round.
+const SWING := 0.35
+const STARE := 3.2
+const BACK := 1.1
+## How near a bang knocks a guard over, and for how long.
+const FLAT := 6.5
+const DOWN := 6.0
 const FETCH := 0.22
 const PULL := 0.38
 const LOOK := 0.75
@@ -23,6 +38,7 @@ const RED := Color("a8392f")
 const SKIN := Color("d9a37e")
 const STEEL := Color("8b9098")
 const LINES := ["Halt. Who goes there.", "Found another one.", "Is this yours?", "Back you go.", "Not tonight.", "We're closed.", "Third one this evening.", "Mind the wall."]
+const FELL := ["I'm fine.", "Nobody saw that.", "Not again.", "Still on duty."]
 
 var _course: Course
 var _walk: GDScript
@@ -37,6 +53,7 @@ func setup(piece: Piece) -> void:
 	_walk = _course.gadget("rampart_walk.gd")
 	for each: Dictionary in piece.data.get("guards", []):
 		_all.append(_guard(each))
+	_course.boom.connect(_hear)
 	_turn()
 
 
@@ -49,6 +66,7 @@ func _guard(from: Dictionary) -> Dictionary:
 	# A bracket of his own on the outside of the kerb.
 	Build.mesh(body, Build.box_mesh(Vector3(2.6, 0.4, 2.6)), Vector3.DOWN * 0.2, Build.material(Color("8a623c")))
 	var turns := Node3D.new()
+	turns.scale = Vector3.ONE * SIZE
 	body.add_child(turns)
 	Build.mesh(turns, Build.cylinder_mesh(0.95, 2.9, 0.6), Vector3.UP * 1.45, Build.material(RED))
 	Build.mesh(turns, Build.sphere_mesh(0.68), Vector3.UP * 3.35, Build.material(SKIN))
@@ -60,17 +78,18 @@ func _guard(from: Dictionary) -> Dictionary:
 	var lantern := Build.mesh(turns, Build.box_mesh(Vector3(0.5, 0.75, 0.5)), Vector3(0.45, 2.1, -1.7), Build.material(Color(1.0, 0.75, 0.32), 3.0))
 	Build.mesh(turns, Build.box_mesh(Vector3(0.62, 0.12, 0.62)), Vector3(0.45, 2.55, -1.7), Build.material(Color("4b3a24")))
 	var shape := CylinderShape3D.new()
-	shape.radius = 0.95
+	shape.radius = 0.95 * SIZE
 	shape.height = TALL
 	Build.collision(body, shape, Vector3.UP * TALL / 2.0)
 	var beam := _beam(float(from.reach))
-	turns.add_child(beam)
+	body.add_child(beam)
 	var warm := OmniLight3D.new()
 	warm.light_color = Color(1.0, 0.72, 0.36)
 	warm.light_energy = 2.0
 	warm.omni_range = 7.0
 	warm.position = lantern.position + Vector3.UP * 0.6
 	turns.add_child(warm)
+	warm.omni_range = 5.5
 	# The retriever: a pole that slides out of itself, with a cup on the end.
 	var pole := Node3D.new()
 	pole.visible = false
@@ -87,14 +106,14 @@ func _guard(from: Dictionary) -> Dictionary:
 	words.visible = false
 	body.add_child(words)
 	return {"along": along, "foot": foot, "reach": float(from.reach), "every": float(from.every), "start": float(from.get("start", 0.0)),
-		"back": float(from.back), "turns": turns, "pole": pole, "cup": cup, "words": words, "until": -9.0}
+		"back": float(from.back), "turns": turns, "beam": beam, "warm": warm, "bang": -99.0, "was": 0.0, "to": 0.0, "fell": -99.0, "pole": pole, "cup": cup, "words": words, "until": -9.0}
 
 
 ## The light in the air, fading out as it goes.
 func _beam(reach: float) -> MeshInstance3D:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var from := Vector3(0, 2.2, 0)
+	var from := Vector3(0, 1.5, 0)
 	var steps := 6
 	for i in steps:
 		var a := lerpf(-WIDE, WIDE, float(i) / steps)
@@ -119,8 +138,50 @@ func _beam(reach: float) -> MeshInstance3D:
 
 ## The direction of a guard's light, as an angle from +x towards +z.
 func _facing(guard: Dictionary, later := 0.0) -> float:
+	var now: float = _course.clock + later
 	var way: Vector3 = _walk.ahead(guard.along)
-	return atan2(way.z, way.x) + ((_course.clock + later) / float(guard.every) + float(guard.start)) * TAU
+	var usual := atan2(way.z, way.x) + (now / float(guard.every) + float(guard.start)) * TAU
+	# The clock can step back a little.
+	var since: float = now - guard.bang
+	if since > -0.5:
+		since = maxf(since, 0.0)
+	if since < 0.0 or since > STARE + BACK:
+		return usual
+	if since < SWING:
+		return lerp_angle(guard.was, guard.to, smoothstep(0.0, SWING, since))
+	return lerp_angle(guard.to, usual, smoothstep(STARE, STARE + BACK, since))
+
+
+## Whether a guard is lying down, and so not looking at anything.
+func _flat(guard: Dictionary, later := 0.0) -> bool:
+	var since: float = _course.clock + later - guard.fell
+	return since > -0.5 and since < DOWN
+
+
+func _hear(at: Vector3, explosive: bool) -> void:
+	if not explosive:
+		return
+	for i in _all.size():
+		var guard := _all[i]
+		var off: Vector3 = at - guard.foot
+		guard.was = _facing(guard)
+		guard.to = atan2(off.z, off.x)
+		guard.bang = _course.clock
+		var busy := _caught.values().any(func(held: Dictionary) -> bool: return held.guard == i)
+		if off.length() < FLAT and not busy and not _flat(guard):
+			guard.fell = _course.clock
+			_said += 1
+			_course.announce(self, &"topple", [i, _said])
+
+
+func topple(index: int, turn: int) -> void:
+	_say(_all[index], FELL[turn % FELL.size()], DOWN)
+
+
+func _say(guard: Dictionary, words: String, seconds: float) -> void:
+	guard.words.text = words
+	guard.words.visible = true
+	guard.until = _course.clock + seconds
 
 
 func _turn() -> void:
@@ -128,9 +189,16 @@ func _turn() -> void:
 	var reach := PackedFloat32Array()
 	for guard in _all:
 		var angle := _facing(guard)
-		guard.turns.rotation.y = -angle - PI / 2.0
+		guard.beam.rotation.y = -angle - PI / 2.0
+		# Over backwards like a plank, and up again the same way.
+		var down: float = _course.clock - guard.fell
+		var lean := smoothstep(0.0, 0.3, down) - smoothstep(DOWN - 0.6, DOWN, down) if down > -0.5 and down < DOWN else 0.0
+		guard.turns.basis = (Basis(Vector3.UP, -angle - PI / 2.0) * Basis(Vector3.RIGHT, lean * PI * 0.47)).scaled(Vector3.ONE * SIZE)
+		var out := _flat(guard)
+		guard.beam.visible = not out
+		guard.warm.visible = not out
 		lamps.append(Vector4(guard.foot.x, guard.foot.y + HIGH, guard.foot.z, wrapf(angle, -PI, PI)))
-		reach.append(guard.reach)
+		reach.append(0.0 if out else guard.reach)
 	while lamps.size() < 4:
 		lamps.append(Vector4.ZERO)
 		reach.append(0.0)
@@ -142,6 +210,7 @@ func _turn() -> void:
 			part.paint.set_shader_parameter("lamps", lamps)
 			part.paint.set_shader_parameter("reach", reach)
 			part.paint.set_shader_parameter("wide", WIDE)
+			part.paint.set_shader_parameter("shade", SHADE)
 			_covers = part.covers
 
 
@@ -150,6 +219,8 @@ var _covers: Array = []
 
 ## Whether a guard's light is on that place. The shader in rampart_walk.gd draws the same.
 func sees(guard: Dictionary, at: Vector3, later := 0.0) -> bool:
+	if _flat(guard, later):
+		return false
 	if at.y > guard.foot.y + HIGH + 2.0 or at.y < guard.foot.y - 8.0:
 		return false
 	var off := Vector2(at.x - guard.foot.x, at.z - guard.foot.z)
@@ -160,7 +231,7 @@ func sees(guard: Dictionary, at: Vector3, later := 0.0) -> bool:
 	for cover: Vector3 in _covers:
 		var to := Vector2(cover.x - guard.foot.x, cover.y - guard.foot.z)
 		var along := to.dot(way)
-		if along > 0.0 and along < far - 0.2 and (to - way * along).length() < cover.z:
+		if along > 0.0 and along < far - 0.2 and far < along * SHADE and (to - way * along).length() < cover.z:
 			return false
 	return true
 
@@ -193,14 +264,12 @@ func _catch(ball: Ball, index: int) -> void:
 
 func halt(index: int, turn: int) -> void:
 	var guard := _all[index]
-	guard.words.text = LINES[turn % LINES.size()]
-	guard.words.visible = true
-	guard.until = _course.clock + 3.0
+	_say(guard, LINES[turn % LINES.size()], 3.0)
 	_course.whoosh.emit(guard.foot)
 
 
 func _hand(guard: Dictionary) -> Vector3:
-	return guard.foot + Vector3.UP * 3.6 + guard.turns.global_basis * Vector3(-0.9, 0, -0.9)
+	return guard.foot + Vector3.UP * 2.5 + guard.turns.global_basis * Vector3(-0.9, 0, -0.9)
 
 
 func _carry(ball: Ball, now: Dictionary) -> void:

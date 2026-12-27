@@ -1,8 +1,8 @@
 extends Node3D
 ## The walk along the top of the castle wall: the road, the battlements on the town side, the
 ## timber kerb on the lawn side and the platform for the trebuchet. `open` is a list of
-## [from, to] in metres along the walk where the kerb is missing, and `covers` are the stacks
-## of barrels, [along, across, radius], that hide a ball from the guards in rampart_guards.gd.
+## [from, to] in metres along the walk where the kerb is missing. rampart_barrels.gd fills in
+## `covers`, the barrels that hide a ball from the guards in rampart_guards.gd.
 ## A ball that goes over the side is lost. `green` is [x, z, width], a square left out of the
 ## floor for the piece with the cup in it.
 ##
@@ -31,8 +31,7 @@ const CHUNK := 12
 const STONE := Color("cfa765")
 const PAVING := Color("bd9a63")
 const TIMBER := Color("8a623c")
-const BARREL_TALL := 2.3
-const MOST := 4
+const MOST_COVERS := 40
 const WHY := "Over the wall. One stroke penalty."
 
 ## The stone, the paving and the timber, with the guards' light worked out on it, exactly as
@@ -42,7 +41,8 @@ shader_type spatial;
 uniform vec4 lamps[4];
 uniform float reach[4];
 uniform float wide = 0.15;
-uniform vec3 covers[8];
+uniform vec3 covers[40];
+uniform float shade = 2.0;
 uniform int cover_count = 0;
 uniform vec3 glow : source_color = vec3(1.0, 0.72, 0.30);
 varying vec3 world;
@@ -72,10 +72,11 @@ void fragment() {
 		float apart = acos(clamp(dot(off / max(far, 0.01), beam), -1.0, 1.0));
 		float lit = 1.0 - smoothstep(wide - 0.012, wide, apart);
 		lit *= 1.0 - smoothstep(reach[i] - 0.25, reach[i], far);
+		if (lit <= 0.0) { continue; }
 		for (int k = 0; k < cover_count; k++) {
 			vec2 to = covers[k].xy - lamps[i].xz;
 			float along = dot(to, off / max(far, 0.01));
-			if (along > 0.0 && along < far - 0.2 && length(to - off / max(far, 0.01) * along) < covers[k].z && world.y < lamps[i].y) { lit = 0.0; }
+			if (along > 0.0 && along < far - 0.2 && far < along * shade && length(to - off / max(far, 0.01) * along) < covers[k].z && world.y < lamps[i].y) { lit = 0.0; }
 		}
 		seen = max(seen, lit * (1.15 - 0.4 * far / reach[i]));
 	}
@@ -178,15 +179,16 @@ func setup(piece: Piece) -> void:
 	# Behind the tee, and the end of the platform.
 	_block(spot(0, 0, -0.75), Vector3(HALF * 2.0 + 2.6, 4.5, 1.2), ahead(0), STONE)
 	_block(spot(long, 0, 1.5), Vector3(PLATFORM * 2.0 + 1.0, 7.0, 1.0), ahead(long), TIMBER)
-	for each: Array in piece.data.get("covers", []):
-		var stands := spot(each[0], each[1])
-		covers.append(Vector3(stands.x, stands.z, each[2]))
-		_barrel(stands, each[2])
+	cover([])
+
+
+## Where the barrels are now: each [x, z, radius].
+func cover(all: Array[Vector3]) -> void:
+	covers = all.slice(0, MOST_COVERS)
+	var shown := PackedVector3Array(covers)
+	shown.resize(MOST_COVERS)
 	paint.set_shader_parameter("cover_count", covers.size())
-	var shown := covers.duplicate()
-	while shown.size() < 8:
-		shown.append(Vector3.ZERO)
-	paint.set_shader_parameter("covers", PackedVector3Array(shown))
+	paint.set_shader_parameter("covers", shown)
 
 
 func _floor(green: Array, long: float) -> void:
@@ -262,19 +264,6 @@ func _block(at: Vector3, size: Vector3, way: Vector3, color: Color) -> void:
 	add_child(body)
 	Build.mesh(body, _painted(Build.box_mesh(size), color), Vector3.ZERO, paint)
 	Build.collision(body, Build.box_shape(size))
-
-
-func _barrel(at: Vector3, radius: float) -> void:
-	var body := StaticBody3D.new()
-	body.position = at + Vector3.UP * BARREL_TALL / 2.0
-	add_child(body)
-	Build.mesh(body, _painted(Build.cylinder_mesh(radius, BARREL_TALL), Color("7a5230")), Vector3.ZERO, paint)
-	for y: float in [-0.75, 0.0, 0.75]:
-		Build.mesh(body, _painted(Build.cylinder_mesh(radius + 0.03, 0.16), Color("4b4d52")), Vector3.UP * y, paint)
-	var shape := CylinderShape3D.new()
-	shape.radius = radius
-	shape.height = BARREL_TALL
-	Build.collision(body, shape)
 
 
 ## The same shape with a colour of its own, as the shader reads it off the mesh.
