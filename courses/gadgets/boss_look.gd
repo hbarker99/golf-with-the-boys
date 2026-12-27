@@ -30,7 +30,7 @@ global uniform vec4 boss_ball;
 global uniform vec4 boss_bolt;
 // How far up each of the four is.
 global uniform vec4 boss_rise;
-// Which side the storm is on, how much sun comes in, 0, 0.
+// Which side the storm is on, how much sun comes in, how bright the lava is, 0.
 global uniform vec4 boss_storm;
 // How much of a far-off light gets past the four of them. `to` points at it.
 float boss_past(vec3 b_w, vec3 b_to) {
@@ -98,11 +98,31 @@ vec3 boss_day(vec3 day_at, vec3 b_n) {
 	}
 	return b_sum * boss_more.x;
 }
+// The lava, as one big low light under everything: strongest on what hangs right over it and on
+// whatever faces down or sideways, gone by the time it's up in the roof, and never quite still.
+vec3 boss_lava(vec3 b_w, vec3 b_n) {
+	if (boss_storm.z < 0.004) {
+		return vec3(0.0);
+	}
+	vec3 b_near = vec3(clamp(b_w.x, -17.0, 17.0), -9.5, clamp(b_w.z, -26.0, 12.0));
+	vec3 b_to = mix(b_near, vec3(0.0, -9.5, -6.0), 0.3) - b_w;
+	float b_l = length(b_to);
+	float b_face = max(dot(b_n, b_to / b_l) * 0.8 + 0.2, 0.0);
+	// Past the edge of the hole the floor is in the way, until you're high enough to see in.
+	float b_past = max(b_w.z - 15.0, 0.0);
+	float b_seen = b_past > 0.0 ? smoothstep(b_past * 0.12, b_past * 0.6 + 0.5, b_w.y) : 1.0;
+	float b_t = boss_more.z;
+	float b_swell = 0.85 + 0.15 * sin(b_t * 1.3 + b_w.x * 0.21 + sin(b_t * 0.7 + b_w.z * 0.17) * 2.0) + 0.05 * sin(b_t * 7.0 + b_w.z * 0.4);
+	// Yellower close to it and redder further up.
+	vec3 b_hue = mix(vec3(1.0, 0.36, 0.07), vec3(1.0, 0.17, 0.03), smoothstep(6.0, 24.0, b_l));
+	return b_hue * boss_storm.z * b_face * b_seen * b_swell * 2.5 / (1.0 + b_l * b_l * 0.0125);
+}
 vec3 boss_glow(vec3 glow_at, vec3 n) {
 	vec3 glow_w = glow_at - vec3(0.0, 0.0, -103.1);
 	vec3 d = vec3(0.0, -11.0, -5.0) - glow_w;
 	float l = length(d);
 	vec3 sum = vec3(1.0, 0.24, 0.05) * boss_lights.x * max(dot(n, d / l) * 0.85 + 0.15, 0.0) / (1.0 + l * l * 0.0035);
+	sum += boss_lava(glow_w, n);
 	d = vec3(0.0, 27.0, -20.0) - glow_w;
 	l = length(d);
 	sum += vec3(1.0, 0.42, 0.12) * boss_lights.y * max(dot(n, d / l) * 0.8 + 0.2, 0.0) / (1.0 + l * l * 0.0022);
@@ -313,6 +333,12 @@ varying vec3 w;
 varying float up;
 GLOWS
 NOISE
+// How far into the crust you can see before it's lava: 0 in the open, 1 on top of a slab. Here and
+// there the slabs have drifted apart and it's all lava between them.
+float crust(vec2 q) {
+	float gap = 0.07 + 0.17 * smoothstep(0.38, 0.66, lumps(q * 0.6 + 7.0));
+	return smoothstep(gap, gap + 0.05, to_crack(q));
+}
 void vertex() {
 	w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - vec3(0.0, 0.0, -103.1);
 	up = abs(normalize(MODEL_NORMAL_MATRIX * NORMAL).y);
@@ -329,12 +355,48 @@ void fragment() {
 		float s = lumps(vec2(a * 1.91 + d * 0.55 - t * 0.9, d * 0.8 + t * 1.6)) * 0.6 + lumps(vec2(a * 5.09 - d * 0.9 + t * 1.3, d * 1.7 + t * 2.6)) * 0.4;
 		o = mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.93, 0.62), smoothstep(0.75, 0.1, d / 6.5 + s * 0.45 - 0.2)) * (0.9 + 0.5 * beat);
 	} else {
-		vec2 q = up > 0.5 ? c * 0.42 : vec2(a * max(d, 3.0) * 0.42, w.y * 0.42);
-		float crack = smoothstep(0.13, 0.0, to_crack(q));
-		float pulse = 0.55 + 0.45 * sin(t * 1.7 + lumps(q * 0.6) * 9.0);
-		float fall = up > 0.5 ? 0.0 : smoothstep(0.80, 0.93, lumps(vec2(a * 11.0, 3.0))) * smoothstep(0.25, 0.8, lumps(vec2(a * 34.0, w.y * 0.8 + t * 3.5)));
-		o = vec3(0.030, 0.008, 0.007) * (0.5 + lumps(q * 5.0)) * (1.0 + 3.0 * deep) + vec3(1.0, 0.13, 0.01) * deep * deep * 0.5 * (1.0 + beat);
-		o += vec3(1.0, 0.15, 0.01) * crack * (0.30 + 0.9 * deep) * pulse * (1.0 + 1.2 * beat) + vec3(1.0, 0.24, 0.02) * fall * 1.1;
+		bool flat_ = up > 0.5;
+		vec2 q = (flat_ ? c : vec2(a * max(d, 3.0), w.y)) * 0.30;
+		// Which way you're looking, across the rock and into it.
+		vec3 look = normalize(w + vec3(0.0, 0.0, -103.1) - CAMERA_POSITION_WORLD);
+		vec2 across = flat_ ? look.xz : vec2(dot(look.xz, vec2(-c.y, c.x) / max(d, 0.1)), look.y);
+		float into = flat_ ? abs(look.y) : abs(dot(look.xz, c / max(d, 0.1)));
+		vec2 slant = across / max(into, 0.35) * 0.30;
+		// The slabs are thick. Follow the eye down between them until it meets a side or the lava.
+		const float THICK = 1.0;
+		float went = 0.0;
+		float before = 0.0;
+		float top = crust(q);
+		float now = top;
+		for (int i = 1; i <= 6 && now < 1.0 - went; i++) {
+			before = went;
+			went = float(i) / 6.0;
+			now = crust(q + slant * went * THICK);
+		}
+		if (went > 0.0 && went < 1.0) {
+			float half_way = (before + went) * 0.5;
+			went = crust(q + slant * half_way * THICK) >= 1.0 - half_way ? half_way : went;
+		}
+		vec2 at = q + slant * went * THICK;
+		float pulse = 0.75 + 0.25 * sin(t * 1.7 + lumps(q * 0.6) * 9.0);
+		float fall = flat_ ? 0.0 : smoothstep(0.80, 0.93, lumps(vec2(a * 11.0, 3.0))) * smoothstep(0.25, 0.8, lumps(vec2(a * 34.0, w.y * 0.8 + t * 3.5)));
+		// The lava itself, creeping along, with a skin on it in places.
+		vec2 creep = vec2(t * 0.10, t * 0.06);
+		float run = lumps(at * 2.6 + creep * 2.0 + lumps(at * 1.1 - creep) * 2.2) * 0.65 + lumps(at * 6.5 - creep * 3.0) * 0.35;
+		vec3 hot = mix(vec3(0.62, 0.045, 0.004), vec3(1.0, 0.26, 0.02), smoothstep(0.28, 0.52, run));
+		hot = mix(hot, vec3(1.0, 0.66, 0.20), smoothstep(0.55, 0.78, run));
+		hot *= (0.62 + 0.95 * deep) * pulse * (1.0 + 0.9 * beat);
+		// The slabs: rough on top, and glowing down their sides.
+		float rough = lumps(at * 5.0) * 0.6 + lumps(at * 15.0) * 0.4;
+		vec3 rock = vec3(0.034, 0.014, 0.012) * (0.35 + 1.5 * rough) * (1.0 + 2.0 * deep);
+		rock += vec3(1.0, 0.13, 0.01) * deep * deep * 0.3 * (1.0 + beat);
+		rock += vec3(0.85, 0.10, 0.008) * pulse * (went * went * 0.75 + 0.10 * smoothstep(0.30, 0.05, to_crack(at)) * rough) * (1.0 + 0.8 * beat);
+		o = mix(rock, hot, smoothstep(0.90, 1.0, went));
+		if (!flat_) {
+			// Each drop is darkest under its lip, so that you can count the ledges going down.
+			o *= mix(0.30, 1.15, smoothstep(0.0, 0.9, w.y > -7.0 ? -w.y / 7.0 : fract((-7.0 - w.y) / 4.0)));
+		}
+		o += vec3(1.0, 0.24, 0.02) * fall * 1.1;
 		o += vec3(0.05, 0.06, 0.08) * boss_lights.w;
 	}
 	ALBEDO = 1.0 - exp(-o * open * 1.3);
@@ -457,10 +519,11 @@ void fragment() {
 		// Cold and dark by itself, and bright where a lamp goes through it.
 		vec2 off = at.xz - boss_ball.xz;
 		float pool = boss_ball.w * exp(-dot(off, off) / 20.0);
-		c = vec3(0.060, 0.080, 0.135) + vec3(0.80, 0.86, 1.0) * pool * (0.42 + 0.35 * layer) + vec3(1.0, 0.82, 0.60) * lit;
+		c = vec3(0.060, 0.080, 0.135) * (1.0 - 0.4 * min(boss_storm.z, 1.0)) + vec3(0.80, 0.86, 1.0) * pool * (0.42 + 0.35 * layer) + vec3(1.0, 0.82, 0.60) * lit;
 		c += vec3(0.95, 0.90, 0.80) * boss_more.x * 0.8 + vec3(0.55, 0.65, 0.95) * boss_lights.w * 0.55 + vec3(1.0, 0.40, 0.12) * boss_lights.y * 0.10;
 		// The fire shows through it at the edges.
 		c += vec3(1.0, 0.22, 0.04) * boss_lights.x * (kind == 1 ? 0.12 + 0.55 * (1.0 - sheet.g) : 0.05);
+		c += vec3(1.0, 0.26, 0.05) * boss_storm.z * (kind == 1 ? 0.02 + 0.30 * (1.0 - sheet.g) : 0.10 * smoothstep(24.0, 14.0, w.z));
 		a = dense * smoothstep(0.20 + layer * 0.40, 0.66 + layer * 0.30, f) * (kind == 1 ? 0.31 : 0.30) * sheet.b * smoothstep(0.0, 0.75, sheet.g);
 		float clear = 0.0;
 		for (int i = 0; i < many; i++) {
@@ -1154,7 +1217,7 @@ func draw(delta: float) -> void:
 	var swapped: bool = s.swapped
 	var organ: float = s.organ_low
 	light("boss_lights", Vector4(s.foot, s.fire, s.back, s.flash * 1.25))
-	light("boss_storm", Vector4(s.storm_side, smoothstep(0.3, 1.0, s.back_to_day), 0, 0))
+	light("boss_storm", Vector4(s.storm_side, smoothstep(0.3, 1.0, s.back_to_day), s.lava, 0))
 	light("boss_rise", Vector4(s.giants.all[0].get("shown_up", 0.0), s.giants.all[1].get("shown_up", 0.0), s.giants.all[2].get("shown_up", 0.0), s.giants.all[3].get("shown_up", 0.0)))
 	light("boss_more", Vector4(s.house, s.thump, fmod(t, 4096.0), minf(1.3, s.thump * 0.5 + s.blast * 0.5)))
 	var ball: Vector3 = s.ball_at()
@@ -1196,7 +1259,7 @@ func draw(delta: float) -> void:
 		if spots[i].visible:
 			# Five lots of shadows are too much for a laptop while there's a ball to follow as well.
 			spots[i].shadow_enabled = not s.playing or s.won > 0.0
-			spots[i].light_energy = 1.7 * g.shown
+			spots[i].light_energy = (1.7 - 0.45 * minf(s.lava, 1.0)) * g.shown
 			spots[i].look_at_from_position(to_global(spots[i].position), to_global(aim), Vector3.RIGHT)
 		point(beams[i], spots[i].position, aim, g.shown)
 	_hunted = _hunted.lerp(to_local(ball), minf(1.0, delta * 7.0))

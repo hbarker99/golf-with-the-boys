@@ -70,6 +70,8 @@ var leg_now := 0
 var dark := 0.0
 var house := 1.0
 var foot := 0.0
+## How bright the lava is, as the light under everything.
+var lava := 0.0
 var fire := 0.0
 var back := 0.0
 var flash := 0.0
@@ -1143,6 +1145,9 @@ func _levels(delta: float) -> void:
 		sung += g.shown / 4.0
 	back = smoothstep(CRASH + 0.5, UP[0] + 2.0, t) * dark * (0.05 + thump * 0.22 + blast * 0.12)
 	foot = smoothstep(UP[0], UP[1], t) * dark * (0.30 + 0.20 * thump + 0.25 * minf(blast, 1.2))
+	# Once the floor has gone the lava lights the place, and everything else makes room for it.
+	lava = smoothstep(FALL, FALL + 2.0, t) * dark * (0.85 + 0.35 * thump + 0.3 * minf(blast, 1.2))
+	back *= 1.0 - 0.45 * minf(lava, 1.0)
 	organ_low = smoothstep(CHORD, CHORD + 1.0, t) * dark * (1.0 - smoothstep(3.0, 7.0, won)) * (0.24 + 0.08 * high_now)
 	fire = (blast * 0.9 + organ_low * 0.5) * (0.85 + 0.15 * sin(t * 31.0))
 	hunt = smoothstep(PLAY - 4.0, PLAY - 2.0, t) * dark * (1.0 - smoothstep(2.0, 5.0, won))
