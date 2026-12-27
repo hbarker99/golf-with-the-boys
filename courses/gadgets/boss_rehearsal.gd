@@ -161,6 +161,7 @@ func _plan() -> void:
 		add.call(up[i] - 1.0)
 		add.call(up[i] + 1.0, {"flash": 0.35, "blast": 1.0})
 		add.call(show_.ROADS[i] + 1.5)
+	add.call(show_.FALL + 0.6, {"flash": 0.4, "blast": 1.0})
 	add.call(show_.CHORD + 0.3, {"flash": 1.0, "strike": 1.0, "pick": 2, "blast": 2.0})
 	add.call(show_.TOUR + 2.0, {"blast": 1.0})
 	for i in 6:

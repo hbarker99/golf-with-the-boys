@@ -493,7 +493,9 @@ func nearest(p: Vector3) -> Dictionary:
 			best = {"in": inside, "high": n[2], "leg": mini(k, 3), "node": k, "s": 0.0}
 	for leg in legs:
 		var on := leg.where(p)
-		if on.x < leg.from_r or on.x > leg.long - leg.to_r:
+		# From where the road itself begins. A corner is round, so beside the middle it ends sooner.
+		var end := ends(leg)
+		if on.x < end.x or on.x > end.y:
 			continue
 		var inside := leg.wide - absf(on.y)
 		if inside > best.in:

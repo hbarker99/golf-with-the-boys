@@ -12,11 +12,12 @@ const FRONT := 15.0
 const SCREEN := -28.0
 ## Where the middle of all this is on the course.
 const MID := -103.1
-const TILE := 2.15
+const TILE := 1.65
+const SLAB := 1.0
 const ROSE := Vector3(20.2, 23.8, -6.3)
 ## Tops of the organ pipes, and the top of the screen under them: [x, y, z, how high the flame, how wide].
-const JETS := [[0.0, 35.4, -24.9, 13.0, 6.0], [7.3, 33.0, -24.9, 12.0, 5.2], [-7.3, 33.0, -24.9, 12.0, 5.2], [3.9, 29.3, -24.6, 11.0, 4.0], [-3.9, 29.3, -24.6, 11.0, 4.0],
-	[12.6, 13.6, -24.4, 21.0, 6.4], [-12.6, 13.6, -24.4, 21.0, 6.4], [17.6, 13.6, -24.4, 17.0, 5.0], [-17.6, 13.6, -24.4, 17.0, 5.0]]
+const JETS := [[0.0, 35.4, -24.9, 19.0, 9.0], [7.3, 33.0, -24.9, 18.0, 8.0], [-7.3, 33.0, -24.9, 18.0, 8.0], [3.9, 29.3, -24.6, 17.0, 6.5], [-3.9, 29.3, -24.6, 17.0, 6.5],
+	[12.6, 13.6, -24.4, 32.0, 9.5], [-12.6, 13.6, -24.4, 32.0, 9.5], [17.6, 13.6, -24.4, 27.0, 8.0], [-17.6, 13.6, -24.4, 27.0, 8.0]]
 
 const GLOWS := """
 // The fire below, the organ, the coloured glow, and lightning.
@@ -25,6 +26,78 @@ global uniform vec4 boss_lights;
 global uniform vec4 boss_more;
 // The ball being played, and how much light is on it.
 global uniform vec4 boss_ball;
+// Where the lightning inside the room is, and how bright.
+global uniform vec4 boss_bolt;
+// How far up each of the four is.
+global uniform vec4 boss_rise;
+// Which side the storm is on, how much sun comes in, 0, 0.
+global uniform vec4 boss_storm;
+// How much of a far-off light gets past the four of them. `to` points at it.
+float boss_past(vec3 b_w, vec3 b_to) {
+	const vec2 HOMES[4] = vec2[4](vec2(15.6, 8.8), vec2(16.0, -20.0), vec2(-16.0, -20.0), vec2(-15.6, 8.8));
+	float b_past = 1.0;
+	float b_flat_ = length(b_to.xz);
+	for (int i = 0; i < 4; i++) {
+		vec2 b_q = HOMES[i] - b_w.xz;
+		float b_along = dot(b_q, b_to.xz) / b_flat_;
+		float b_y = b_w.y + b_to.y / b_flat_ * b_along + (1.0 - boss_rise[i]) * 18.0;
+		// Shoulders, then a head.
+		float b_r = mix(5.4, 2.3, smoothstep(8.5, 10.5, b_y)) * smoothstep(17.5, 16.0, b_y);
+		float b_off = length(b_q - b_to.xz / b_flat_ * b_along);
+		b_past *= 1.0 - smoothstep(6.0, 7.5, b_along) * smoothstep(b_r + 0.5, b_r - 0.3, b_off);
+	}
+	return b_past;
+}
+// What comes in through the windows of one side: the panes with their leads between, in the
+// colours of the glass. `slope` is how steeply it falls.
+vec3 boss_windows(vec3 b_w, vec3 b_n, float b_side, float b_slope) {
+	vec3 b_to = normalize(vec3(b_side, b_slope, -0.1));
+	float b_face = dot(b_n, b_to);
+	float b_far = (20.4 - b_w.x * b_side) / (b_to.x * b_side);
+	if (b_face <= 0.0 || b_far < 0.3) {
+		return vec3(0.0);
+	}
+	vec3 b_q = b_w + b_to * b_far;
+	float b_soft = 0.05 + b_far * 0.006;
+	float b_open = 0.0;
+	vec2 b_pane;
+	vec2 b_c = b_q.zy - vec2(-6.1, 23.8);
+	float b_r = length(b_c);
+	if (b_r < 8.6) {
+		float b_a = atan(b_c.y, b_c.x);
+		float b_spoke = abs(fract(b_a * 12.0 / 6.28318 + 0.5) - 0.5) * b_r * 0.5236;
+		b_open = smoothstep(7.8, 7.8 - b_soft * 3.0, b_r) * smoothstep(0.16 - b_soft, 0.16 + b_soft, b_spoke);
+		b_open *= smoothstep(0.16 - b_soft, 0.16 + b_soft, abs(b_r - 2.6)) * smoothstep(0.16 - b_soft, 0.16 + b_soft, abs(b_r - 5.4));
+		b_pane = vec2(floor(b_a * 12.0 / 6.28318 + 0.5) + b_side * 3.0, floor(b_r / 2.7));
+	} else {
+		float b_x = abs(b_q.z - 11.5) < 2.0 ? b_q.z - 11.5 : abs(b_q.z - 6.2) < 2.0 ? b_q.z - 6.2 : abs(b_q.z + 18.4) < 2.0 ? b_q.z + 18.4 : b_q.z + 23.7;
+		float b_top = 32.0 - abs(b_x) * abs(b_x) * 1.3;
+		b_open = smoothstep(1.8, 1.8 - b_soft * 2.0, abs(b_x)) * smoothstep(12.8, 12.8 + b_soft * 2.0, b_q.y) * smoothstep(b_top, b_top - b_soft * 2.0, b_q.y);
+		b_open *= smoothstep(0.1 - b_soft, 0.1 + b_soft, abs(b_x)) * smoothstep(0.1 - b_soft, 0.1 + b_soft, abs(fract(b_q.y / 2.4) - 0.5) * 2.4);
+		b_pane = vec2(floor(b_x), floor(b_q.y / 2.4 + 0.5) + floor(b_q.z / 5.0) * 3.0);
+	}
+	if (b_open < 0.01) {
+		return vec3(0.0);
+	}
+	float b_own = fract(sin(dot(b_pane, vec2(12.9898, 78.233))) * 43758.5);
+	vec3 b_glass = mix(vec3(1.0), clamp(abs(fract(b_own + vec3(0.0, 0.67, 0.33)) * 6.0 - 3.0) - 1.0, 0.0, 1.0) * 1.5 + 0.1, 0.32);
+	return b_glass * b_open * b_face * boss_past(b_w, b_to);
+}
+// Daylight, for afterwards: soft from above, darker low down and in corners, and sun through the glass.
+vec3 boss_day(vec3 day_at, vec3 b_n) {
+	if (boss_more.x < 0.004) {
+		return vec3(0.0);
+	}
+	vec3 b_w = day_at - vec3(0.0, 0.0, -103.1);
+	float b_sky = 0.55 + 0.25 * b_n.y + 0.22 * b_n.z - 0.12 * b_n.x;
+	float b_high = mix(0.62, 1.0, smoothstep(-2.0, 16.0, b_w.y)) * mix(1.0, 0.6, smoothstep(24.0, 50.0, b_w.y));
+	float b_corner = mix(0.6, 1.0, smoothstep(21.0, 14.0, abs(b_w.x))) * mix(0.55, 1.0, smoothstep(-30.0, -18.0, b_w.z));
+	vec3 b_sum = vec3(1.0, 0.90, 0.76) * b_sky * b_high * b_corner * 0.54;
+	if (boss_storm.y > 0.004) {
+		b_sum += boss_windows(b_w, b_n, 1.0, 0.85) * vec3(1.0, 0.86, 0.62) * boss_storm.y * 2.1;
+	}
+	return b_sum * boss_more.x;
+}
 vec3 boss_glow(vec3 glow_at, vec3 n) {
 	vec3 glow_w = glow_at - vec3(0.0, 0.0, -103.1);
 	vec3 d = vec3(0.0, -11.0, -5.0) - glow_w;
@@ -38,12 +111,14 @@ vec3 boss_glow(vec3 glow_at, vec3 n) {
 	d = vec3(27.0, 13.0, -14.0) - glow_w;
 	sum += vec3(0.85, 0.08, 0.24) * boss_lights.z * max(dot(n, normalize(d)), 0.0);
 	if (boss_lights.w > 0.004) {
-		// Lightning comes in at the round windows and the great east one.
-		vec3 white = vec3(0.70, 0.80, 1.0) * boss_lights.w;
-		d = vec3(0.0, 30.0, -30.0) - glow_w;
-		sum += white * max(dot(n, normalize(d)), 0.0) * 0.9;
-		d = vec3(sign(glow_w.x + 0.01) * -19.0, 24.0, -6.3) - glow_w;
-		sum += white * max(dot(n, normalize(d)), 0.0) * 0.55;
+		// Lightning outside comes in at the windows and nowhere else, so the rest stays dark.
+		sum += vec3(0.72, 0.82, 1.0) * boss_lights.w * (boss_windows(glow_w, n, boss_storm.x, 0.42) * 4.2 + 0.035 + 0.035 * max(n.y, 0.0));
+	}
+	if (boss_bolt.w > 0.004) {
+		// And inside it lights what is near it.
+		d = boss_bolt.xyz - glow_w;
+		l = length(d);
+		sum += vec3(0.62, 0.74, 1.0) * boss_bolt.w * max(dot(n, d / l) * 0.9 + 0.1, 0.0) * 1.7 / (1.0 + l * l * 0.012);
 	}
 	return sum;
 }
@@ -79,7 +154,7 @@ void fragment() {
 	vec3 own = texture(picture, UV).rgb * tint * bright;
 	vec3 n = normalize(facing) * (FRONT_FACING ? 1.0 : -1.0);
 	ALBEDO = own;
-	EMISSION = 1.0 - exp(-own * (boss_glow(here, n) + boss_more.x * 0.5));
+	EMISSION = 1.0 - exp(-own * (boss_glow(here, n) + boss_day(here, n)));
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }
@@ -147,7 +222,7 @@ void vertex() {
 }
 void fragment() {
 	ALBEDO = tint;
-	EMISSION = tint * (boss_glow(here, normalize(facing)) + glow + boss_more.x * 0.5);
+	EMISSION = tint * (boss_glow(here, normalize(facing)) + glow + boss_day(here, normalize(facing)));
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.2;
 }
@@ -176,7 +251,7 @@ void fragment() {
 		own *= 0.93 + 0.14 * step(0.5, fract((here.x + here.z) * 0.22));
 	}
 	ALBEDO = own;
-	EMISSION = own * (boss_glow(here, n) + boss_more.x * 0.5) + own * grass * vec3(0.10, 0.13, 0.12);
+	EMISSION = own * (boss_glow(here, n) + boss_day(here, n)) + own * grass * vec3(0.10, 0.13, 0.12);
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.1;
 }
@@ -268,45 +343,46 @@ void fragment() {
 const TILES := """
 shader_type spatial;
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+// How far the cracks have got from the middle, how much light is in them, and how broken it all is.
+uniform float reach = 0.0;
+uniform float glow = 0.0;
+uniform float split = 0.0;
 varying vec3 here;
 varying vec3 facing;
 varying vec2 on;
+varying vec2 side;
 varying float own_shade;
 GLOWS
+NOISE
 void vertex() {
 	here = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	facing = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	on = (VERTEX.xz + INSTANCE_CUSTOM.xy) / 9.6;
 	own_shade = INSTANCE_CUSTOM.z;
+	side = vec2(step(0.5, NORMAL.y), VERTEX.y);
 }
 void fragment() {
 	vec3 own = texture(picture, on).rgb * own_shade;
+	vec3 fire = vec3(0.0);
+	if (glow > 0.004) {
+		// Where this bit of floor belongs, so that the cracks go down with it.
+		vec2 c = on * 9.6 - vec2(40.0, 37.0);
+		float d = length(c);
+		if (side.x > 0.5) {
+			float e = smoothstep(0.09, 0.0, to_crack(vec2(atan(c.y, c.x) * 3.2, log(d + 1.0) * 2.6))) * smoothstep(reach, reach * 0.75, d) * smoothstep(1.7, 2.4, d);
+			float run = smoothstep(split * 34.0, split * 34.0 - 5.0, d);
+			e = max(e, smoothstep(0.10, 0.02, to_crack(c * 0.27)) * run * 1.3);
+			own *= 1.0 - 0.6 * smoothstep(0.2, 0.05, to_crack(c * 0.27)) * run;
+			fire = vec3(1.0, 0.34, 0.06) * e * glow * 1.7;
+		} else {
+			// The broken sides, red hot low down.
+			fire = vec3(1.0, 0.22, 0.03) * split * (0.12 + 0.5 * smoothstep(0.1, -0.6, side.y)) * glow;
+		}
+	}
 	ALBEDO = own;
-	EMISSION = 1.0 - exp(-own * (boss_glow(here, normalize(facing)) + boss_more.x * 0.8));
+	EMISSION = 1.0 - exp(-own * (boss_glow(here, normalize(facing)) + boss_day(here, normalize(facing)) * 1.15) - fire);
 	ROUGHNESS = 0.8;
 	SPECULAR = 0.2;
-}
-"""
-## Cracks that spread from where the lightning lands, with the fire showing through.
-const CRACKS := """
-shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
-uniform float reach = 0.0;
-uniform float glow = 0.0;
-uniform vec4 gone = vec4(0.0);
-varying vec2 w;
-NOISE
-void vertex() {
-	w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz - vec2(0.0, -103.1);
-}
-void fragment() {
-	vec2 c = w - vec2(0.0, -3.0);
-	vec2 q = vec2(atan(c.y, c.x) * 3.2, log(length(c) + 1.0) * 2.6);
-	float d = length(c);
-	float e = smoothstep(0.09, 0.0, to_crack(q)) * smoothstep(reach, reach * 0.75, d) * smoothstep(1.7, 2.4, d);
-	float g = w.x > 0.0 ? (w.y > -3.0 ? gone.x : gone.y) : (w.y > -3.0 ? gone.w : gone.z);
-	ALBEDO = vec3(1.0, 0.36, 0.07) * glow * 1.5;
-	ALPHA = e * (1.0 - g);
 }
 """
 const BEAM := """
@@ -338,7 +414,7 @@ GLOWS
 NOISE
 void fragment() {
 	float e = pow(abs(dot(normalize(NORMAL), normalize(VIEW))), 1.3);
-	vec3 paint = textureLod(picture, vec2(UV.x * 1.0, 0.62), 3.0).rgb * 1.6 + vec3(0.02, 0.03, 0.08);
+	vec3 paint = textureLod(picture, vec2(UV.x * 1.0, 0.62), 5.5).rgb * 1.0 + vec3(0.02, 0.03, 0.08);
 	float rays = 0.35 + 0.9 * lumps(vec2(UV.x * 46.0, 1.0)) * lumps(vec2(UV.x * 17.0, 4.0));
 	ALBEDO = paint;
 	ALPHA = clamp(boss_lights.w * strength * e * rays * smoothstep(1.0, 0.1, UV.y), 0.0, 1.0);
@@ -576,10 +652,10 @@ var hunter: SpotLight3D
 var _nave: GDScript
 var _tiles: MultiMesh
 var _tile_at: Array[Dictionary] = []
+var _pieces: Array[Dictionary] = []
 var _tiled: MultiMeshInstance3D
 var _pit: Node3D
 var _hell: ShaderMaterial
-var _cracks: MeshInstance3D
 var _floor_ice: MeshInstance3D
 var _pit_ice: MeshInstance3D
 var _shafts: Node3D
@@ -597,13 +673,14 @@ var _breathed: MultiMeshInstance3D
 var _next_breath := 0
 var _paper: MultiMeshInstance3D
 var _bolts: Array[MeshInstance3D] = []
+var _bolt_at: Array[Vector3] = []
 var _hunted := Vector3(0, 0, 26)
 var _wakes := {}
 
 
 static func know_the_lights() -> void:
 	# They belong to the engine and not to a course, and there's no quick way to ask it.
-	for each: String in ["boss_lights", "boss_more", "boss_ball"]:
+	for each: String in ["boss_lights", "boss_more", "boss_ball", "boss_bolt", "boss_rise", "boss_storm"]:
 		if not Engine.has_meta(each):
 			Engine.set_meta(each, true)
 			RenderingServer.global_shader_parameter_add(each, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
@@ -648,9 +725,18 @@ func moon_paint() -> ShaderMaterial:
 	return paint(MOON, {"picture": _nave.part("moon_picture")})
 
 
+## What the nave is painted with comes out of its own model.
+const PAINTS := {"stone": "Stone", "dark": "Dark", "vault": "Vault", "glass": "StainedGlass", "flags": "Floor", "oak": "Oak"}
+
+
 func picture(called: String) -> Texture2D:
 	if not _pictures.has(called):
-		var file: String = show_.course.gadget_folder.path_join("../models/lincoln-boss-%s.png" % called if called in ["mist", "hymn"] else "../models/lincoln-nave_%s.jpg" % called).simplify_path()
+		if PAINTS.has(called):
+			_pictures[called] = _nave.part("picture_" + PAINTS[called])
+			if _pictures[called] == null:
+				show_.course.problem.emit("The nave has no picture called " + PAINTS[called])
+			return _pictures[called]
+		var file: String = show_.course.gadget_folder.path_join("../models/lincoln-boss-%s.png" % called).simplify_path()
 		var image := Image.new()
 		if FileAccess.file_exists(file) and image.load(file) == OK:
 			image.generate_mipmaps()
@@ -787,22 +873,34 @@ func _make_pit() -> void:
 func _make_floor() -> void:
 	var some := RandomNumberGenerator.new()
 	some.seed = 7
+	# It breaks along lines of its own: each stone belongs to the piece whose middle is nearest.
+	for a in 8:
+		for b in 8:
+			var at := Vector2(-17.5 + 5.0 * a + some.randf_range(-2.1, 2.1), -25.0 + 5.6 * b + some.randf_range(-2.3, 2.3))
+			_pieces.append({"at": at, "late": at.distance_to(Vector2(0, -3)) * 0.028 + some.randf() * 0.25, "sag": some.randf_range(0.1, 0.65),
+				"axis": Vector3(some.randf_range(-1, 1), 0.15, some.randf_range(-1, 1)).normalized(), "turn": some.randf_range(0.5, 1.1)})
 	var x := -HALF - 0.4
 	while x < HALF + 1.0:
 		var z := FRONT + 0.75 - TILE / 2.0
 		while z > SCREEN - 0.5:
 			if Vector2(x, z + 3.0).length() > 3.2:
-				_tile_at.append({"x": x, "z": z, "spin": Vector3(some.randf_range(-1, 1), some.randf_range(-1, 1), some.randf_range(-1, 1)).normalized(), "late": some.randf() * 0.5})
+				var piece := 0
+				for i in _pieces.size():
+					if Vector2(x, z).distance_squared_to(_pieces[i].at) < Vector2(x, z).distance_squared_to(_pieces[piece].at):
+						piece = i
+				var near: int = (0 if z > -3.0 else 1) if x > 0.0 else (3 if z > -3.0 else 2)
+				var home: Vector3 = show_.giants.all[near].home
+				var off := Vector2(x - home.x, z - home.z).length()
+				_tile_at.append({"x": x, "z": z, "spin": Vector3(some.randf_range(-1, 1), some.randf_range(-1, 1), some.randf_range(-1, 1)).normalized(), "late": some.randf() * 0.4,
+					"near": near, "off": off, "first": off < 6.0 + some.randf_range(-0.8, 1.0), "piece": _pieces[piece]})
 			z -= TILE
 		x += TILE
-	_tiled = _many(Build.box_mesh(Vector3(TILE - 0.02, 0.5, TILE - 0.02)), paint(TILES, {"picture": picture("flags")}), _tile_at.size())
+	_tiled = _many(Build.box_mesh(Vector3(TILE - 0.01, SLAB, TILE - 0.01)), paint(TILES, {"picture": picture("flags")}), _tile_at.size())
+	_tiled.layers = 1 | GIANT_LAYER
 	_tiles = _tiled.multimesh
 	for i in _tile_at.size():
-		_tiles.set_instance_custom_data(i, Color(_tile_at[i].x + 40.0, _tile_at[i].z + 40.0, some.randf_range(0.82, 1.08), 0))
-		_tiles.set_instance_transform(i, Transform3D(Basis(), Vector3(_tile_at[i].x, -0.25, _tile_at[i].z)))
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(HALF * 2 + 1, FRONT - SCREEN)
-	_cracks = _shown(plane, paint(CRACKS), Vector3(0, 0.08, (FRONT + SCREEN) / 2.0))
+		_tiles.set_instance_custom_data(i, Color(_tile_at[i].x + 40.0, _tile_at[i].z + 40.0, some.randf_range(0.9, 1.05), 0))
+		_tiles.set_instance_transform(i, Transform3D(Basis(), Vector3(_tile_at[i].x, -SLAB / 2.0, _tile_at[i].z)))
 
 
 ## A sheet of fog over a leg or round a corner, in layers. It pours down past the edges.
@@ -930,9 +1028,13 @@ func _make_lamps() -> void:
 		var who: Dictionary = show_.giants.CAST[i]
 		var home := Vector3(who.at[0], 0, who.at[1])
 		var face: Vector3 = (show_.giants.MIDDLE - home).normalized()
-		var from := Vector3(home.x * 0.5 + face.x * 5.0, 34.0, home.z + 11.0 + face.z * 3.0)
-		spots.append(_lamp(from, 0.27, Color("ffe4bd"), true))
-		beams.append(_beam(from, from.distance_to(Vector3(home.x, 10.6, home.z)) + 10.0, 0.26, Color("ffe6bd")))
+		# Nearly straight down, so that brows and noses throw their shadows over the rest of the face,
+		# and the light ends in the pit and not on the wall behind.
+		var from := home + face * 3.0 + Vector3.UP * 38.0
+		spots.append(_lamp(from, 0.19, Color("ffe4bd"), true))
+		# Only them and the floor they stand on, so the walls behind stay dark.
+		spots[i].light_cull_mask = GIANT_LAYER
+		beams.append(_beam(from, 40.0, 0.2, Color("ffe6bd")))
 	hunter = _lamp(Vector3(3, 40, 20), 0.105, Color("eef2ff"), true)
 	# A giant leaning over the ball mustn't put it in the dark.
 	hunter.shadow_caster_mask = ~GIANT_LAYER
@@ -942,13 +1044,12 @@ func _make_lamps() -> void:
 		_sweeps.append(_beam(Vector3(each[0], 38, -22), 56.0, 0.07, Color(each[1])))
 	_shafts = Node3D.new()
 	add_child(_shafts)
-	# From each round window and the great one at the end, down across the road.
-	for each: Array in [[Vector3(ROSE.x, ROSE.y, ROSE.z), Vector3(-9, -4, ROSE.z + 3), 7.6, 1.0], [Vector3(-ROSE.x, ROSE.y, ROSE.z), Vector3(9, -4, ROSE.z + 3), 7.6, 1.0],
-		[Vector3(0, 25, -33), Vector3(0, -2, 24), 9.0, 0.7]]:
+	# From each round window, the way boss_windows has the light fall.
+	for each: Array in [[ROSE, ROSE + Vector3(-40, -16.8, 4), 7.6, 1.0], [ROSE * Vector3(-1, 1, 1), ROSE * Vector3(-1, 1, 1) + Vector3(40, -16.8, 4), 7.6, 1.0]]:
 		var off: Vector3 = each[1] - each[0]
 		var tube := CylinderMesh.new()
 		tube.top_radius = each[2]
-		tube.bottom_radius = float(each[2]) * 1.25
+		tube.bottom_radius = float(each[2]) * 1.05
 		tube.height = off.length()
 		tube.radial_segments = 48
 		tube.rings = 1
@@ -1002,11 +1103,13 @@ func _make_arms() -> void:
 		_arms.multimesh.set_instance_custom_data(i, found[i][1])
 
 
-## A few ready-made forks. 0 and 1 hit the flag, the rest the corners.
+## A few ready-made forks. 0 and 1 hit the flag, 2 to 5 the corners, and the rest go off inside the
+## room: onto the singers' heads, over the organ, and from wall to wall.
 func _make_bolts() -> void:
 	var some := RandomNumberGenerator.new()
 	some.seed = 9
-	for each: Array in [[1, 0, 5, -3], [-3, 0, 5, -3], [-9, -19, 0, 13], [9, 19, 0, 13], [-6, -13, 18, -27], [6, 13, 18, -27]]:
+	for each: Array in [[1, 0, 5, -3], [-3, 0, 5, -3], [-9, -19, 0, 13], [9, 19, 0, 13], [-6, -13, 18, -27], [6, 13, 18, -27],
+		[9, 15.6, 16.5, 8.8, 50, 2], [9, 16, 16.5, -20, 50, -12], [-9, -16, 17.5, -20, 50, -12], [-9, -15.6, 16.5, 8.8, 50, 2], [-10, 10, 31, -23.5, 36, -23.5], [-19.5, 19.5, 21, -15, 30, 2], [19.5, -19.5, 20, -18, 32, 6]]:
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var fork := func(a: Vector3, b: Vector3, n: int, wide: float) -> Array:
@@ -1023,7 +1126,10 @@ func _make_bolts() -> void:
 							tool.set_color(pass_[1])
 							tool.add_vertex(corner)
 			return p
-		var main: Array = fork.call(Vector3(each[0], 44, each[3] + 1.0), Vector3(each[1], each[2], each[3]), 13, 0.13)
+		var from := Vector3(each[0], each[4] if each.size() > 4 else 44, each[5] if each.size() > 4 else each[3] + 1.0)
+		var to := Vector3(each[1], each[2], each[3])
+		_bolt_at.append(to.lerp(from, 0.4))
+		var main: Array = fork.call(from, to, 13, 0.13 if _bolts.size() < 6 else 0.17)
 		for k: int in [4, 7, 9]:
 			fork.call(main[k], main[k] + Vector3(some.randf_range(-9, 9), some.randf_range(-10, -5), some.randf_range(-3, 3)), 5, 0.06)
 		var look := paint(BOLT)
@@ -1048,6 +1154,8 @@ func draw(delta: float) -> void:
 	var swapped: bool = s.swapped
 	var organ: float = s.organ_low
 	light("boss_lights", Vector4(s.foot, s.fire, s.back, s.flash * 1.25))
+	light("boss_storm", Vector4(s.storm_side, smoothstep(0.3, 1.0, s.back_to_day), 0, 0))
+	light("boss_rise", Vector4(s.giants.all[0].get("shown_up", 0.0), s.giants.all[1].get("shown_up", 0.0), s.giants.all[2].get("shown_up", 0.0), s.giants.all[3].get("shown_up", 0.0)))
 	light("boss_more", Vector4(s.house, s.thump, fmod(t, 4096.0), minf(1.3, s.thump * 0.5 + s.blast * 0.5)))
 	var ball: Vector3 = s.ball_at()
 	if s.fin.on > 0.01:
@@ -1059,20 +1167,20 @@ func draw(delta: float) -> void:
 	if room:
 		room.visible = swapped
 	_shafts.visible = s.flash > 0.02 and swapped
+	for i in _shafts.get_child_count():
+		_shafts.get_child(i).visible = i == (0 if s.storm_side > 0.0 else 1)
 	# The floor, and what's under it.
 	var open := smoothstep(up[0], up[0] + 1.5, t) * dark
 	_hell.set_shader_parameter("open", open)
 	_pit.visible = swapped and t >= up[0] and s.back_to_day < 1.0
-	_tiled.visible = swapped and (t < up[3] + 5.0 or s.back_to_day > 0.0)
+	_tiled.visible = swapped and (t < s.FALL + 5.0 or s.back_to_day > 0.0)
 	if _tiled.visible:
 		_draw_floor(t, up)
-	var gone := Vector4(smoothstep(up[0] - 0.1, up[0] + 0.5, t), smoothstep(up[1] - 0.1, up[1] + 0.5, t), smoothstep(up[2] - 0.1, up[2] + 0.5, t), smoothstep(up[3] - 0.1, up[3] + 0.5, t))
-	_cracks.visible = swapped and t > s.CRASH and t < up[3] + 2.0
-	if _cracks.visible:
-		var look: ShaderMaterial = _cracks.material_override
+		var look: ShaderMaterial = _tiled.material_override
 		look.set_shader_parameter("reach", _cracked(t))
-		look.set_shader_parameter("glow", (0.55 + 0.8 * s.thump) * smoothstep(s.CRASH, s.CRASH + 0.3, t))
-		look.set_shader_parameter("gone", gone)
+		look.set_shader_parameter("glow", (0.55 + 0.8 * s.thump) * smoothstep(s.CRASH, s.CRASH + 0.3, t) * (1.0 - s.back_to_day))
+		look.set_shader_parameter("split", smoothstep(s.BREAK, s.BREAK + 1.5, t))
+	var gone := Vector4.ONE * smoothstep(s.FALL, s.FALL + 1.2, t)
 	_draw_ice(delta, t, up, gone, ball)
 	_draw_fire(t, open, organ)
 	# Lamps.
@@ -1080,7 +1188,7 @@ func draw(delta: float) -> void:
 		var g: Dictionary = s.giants.all[i]
 		var lit: float = 0.0 if t < up[i] else (0.15 if t < up[i] + 0.5 and fmod((t - up[i]) * 14.0, 2.0) < 0.7 else 1.0) * (0.0 if s.playing and s.won <= 0.0 and not i in s.SINGS[s.phrase_now()] else 1.0) * (1.0 - s.back_to_day) * (1.0 - smoothstep(4.6, 7.4, s.won))
 		g.shown += (lit - g.shown) * minf(1.0, delta * 16.0)
-		var aim := Vector3(g.home.x, 10.6, g.home.z)
+		var aim: Vector3 = g.home + g.face_way * (1.3 + 1.2 * g.loom)
 		if i == 0 and s.fin.on > 0.02 and t < up[0]:
 			aim = Vector3(s.fin.x, 1.0, s.fin.z)
 			g.shown = s.fin.on * 0.8
@@ -1088,7 +1196,7 @@ func draw(delta: float) -> void:
 		if spots[i].visible:
 			# Five lots of shadows are too much for a laptop while there's a ball to follow as well.
 			spots[i].shadow_enabled = not s.playing or s.won > 0.0
-			spots[i].light_energy = 1.45 * g.shown
+			spots[i].light_energy = 1.7 * g.shown
 			spots[i].look_at_from_position(to_global(spots[i].position), to_global(aim), Vector3.RIGHT)
 		point(beams[i], spots[i].position, aim, g.shown)
 	_hunted = _hunted.lerp(to_local(ball), minf(1.0, delta * 7.0))
@@ -1103,9 +1211,12 @@ func draw(delta: float) -> void:
 		var from := Vector3(-15.0 + 10.0 * i, 38, -22)
 		point(_sweeps[i], from, from + Vector3(sin((s.bar_now + i * 0.25) * TAU) * 0.55, -1.0, 0.35 + 0.3 * sin(t * 0.6 + i)), on * (0.55 + s.brass * 0.8 + s.beat_now * 0.7 + s.thump * 0.6))
 	for i in _bolts.size():
-		_bolts[i].visible = s.strike > 0.02 and (i == s.pick if s.pick < 2 else i > 1)
+		var one: bool = i == s.inside and s.strike_in > 0.02
+		_bolts[i].visible = one or s.strike > 0.02 and (i == s.pick if s.pick < 2 else i > 1 and i < 6)
 		if _bolts[i].visible:
-			(_bolts[i].material_override as ShaderMaterial).set_shader_parameter("on", s.strike)
+			(_bolts[i].material_override as ShaderMaterial).set_shader_parameter("on", s.strike_in * (0.65 + 0.35 * sin(t * 97.0)) if one else s.strike)
+	var bolt := _bolt_at[s.inside]
+	light("boss_bolt", Vector4(bolt.x, bolt.y, bolt.z, s.strike_in * (0.7 + 0.3 * sin(t * 97.0))))
 	var arms := smoothstep(s.TITLE, s.TOUR, t) * (1.0 - smoothstep(1.5, 4.5, s.won))
 	_arms.visible = arms > 0.01
 	(_arms.material_override as ShaderMaterial).set_shader_parameter("on", arms)
@@ -1124,25 +1235,43 @@ func _cracked(t: float) -> float:
 	return reach
 
 
-## The floor goes in, quarter by quarter, and something swims about under it first.
+## Each of the four breaks out through a hole of his own. Then all that's left cracks, sags, and
+## goes in, from the middle out.
 func _draw_floor(t: float, up: Array) -> void:
 	var s := show_
 	var back: float = s.back_to_day
+	var sag := smoothstep(s.BREAK, s.BREAK + 0.25, t) * 0.45 + smoothstep(s.BREAK + 0.9, s.BREAK + 1.1, t) * 0.55
 	for i in _tile_at.size():
 		var each: Dictionary = _tile_at[i]
-		var near: int = (0 if each.z > -3.0 else 1) if each.x > 0.0 else (3 if each.z > -3.0 else 2)
-		var home: Vector3 = s.giants.all[near].home
-		var off := Vector2(each.x - home.x, each.z - home.z)
-		var u: float = maxf(0.0, t - up[near] - 0.15 - each.late - off.length() * 0.06)
-		var drop := minf(60.0, 7.0 * u * u) * (1.0 - back)
-		var lift := 0.0
-		if u == 0.0:
-			lift = s.fin.on * 1.15 * exp(-((each.x - s.fin.x) ** 2 + (each.z - s.fin.z) ** 2) / 5.0)
-			lift += 0.9 * smoothstep(up[near] - 2.2, up[near] - 1.9, t) * exp(-off.length_squared() / 9.0)
-			if t > s.CRASH:
-				lift += 0.03 * sin(t * 38.0 + i)
-			lift += s.thump * (0.06 + 0.16 * float(t > s.KNOCKS[0]) * float(i % 5 == 0))
-		_tiles.set_instance_transform(i, Transform3D(Basis(each.spin, minf(u, 2.0) * 1.7 * (1.0 - back)), Vector3(each.x, -0.25 - drop + lift, each.z)))
+		var piece: Dictionary = each.piece
+		var home := Vector3(each.x, -SLAB / 2.0, each.z)
+		var near: int = each.near
+		var rose: float = t - up[near]
+		if each.first:
+			var u: float = maxf(0.0, rose - 0.05 - each.late - each.off * 0.05)
+			if u > 0.0:
+				# Thrown up and out before it drops.
+				var out: Vector3 = (home - s.giants.all[near].home) * Vector3(1, 0, 1)
+				var high: float = (5.5 - each.off * 0.5) * u - 8.0 * u * u
+				_tiles.set_instance_transform(i, Transform3D(Basis(each.spin, minf(u, 3.0) * 2.4 * (1.0 - back)), home + (out.normalized() * minf(u, 1.5) * 1.2 + Vector3.UP * maxf(high, -60.0)) * (1.0 - back)))
+				continue
+		var lift: float = s.fin.on * 1.15 * exp(-((each.x - s.fin.x) ** 2 + (each.z - s.fin.z) ** 2) / 5.0)
+		if each.first:
+			lift += 0.9 * smoothstep(-2.2, -1.9, rose) * exp(-each.off * each.off / 9.0)
+		if t > s.CRASH and t < s.FALL + 3.0:
+			lift += 0.03 * sin(t * 38.0 + i)
+		lift += s.thump * (0.06 + 0.16 * float(t > s.KNOCKS[0]) * float(i % 5 == 0)) * (1.0 - back)
+		var u: float = maxf(0.0, t - s.FALL - piece.late)
+		if sag <= 0.0:
+			_tiles.set_instance_transform(i, Transform3D(Basis(), home + Vector3.UP * lift))
+			continue
+		# A whole piece tips and drops, and comes apart on the way down.
+		var still := 1.0 - back
+		var tip: Basis = Basis(piece.axis, (0.075 * sag + minf(u, 3.0) * u * 0.4) * piece.turn * still)
+		var pivot := Vector3(piece.at.x, -SLAB / 2.0, piece.at.y)
+		var apart: float = maxf(0.0, u - 0.45 - each.late * 0.5)
+		var at: Vector3 = pivot + tip * (home - pivot) + Vector3.DOWN * (piece.sag * sag + minf(60.0, 9.0 * u * u + 2.0 * apart * apart * each.late)) * still
+		_tiles.set_instance_transform(i, Transform3D(tip * Basis(each.spin, minf(apart, 2.0) * 2.0 * still), at + Vector3.UP * lift * float(u == 0.0)))
 
 
 func _draw_ice(delta: float, t: float, up: Array, gone: Vector4, ball: Vector3) -> void:
@@ -1210,6 +1339,6 @@ func _draw_fire(t: float, open: float, organ: float) -> void:
 			k = open * (0.34 + 0.22 * sin(t * 1.3 + i * 2.4) + 0.5 * minf(1.0, blast))
 		else:
 			var jet: float = clampf(blast * (1.05 if each.kind == 0 else 0.8) - (0.04 * (i % 3) if each.kind == 0 else 0.25), 0.0, 1.0) * (0.88 + 0.12 * sin(t * 27.0 + i * 9.0))
-			k = maxf(organ * (0.8 + 0.3 * sin(t * 3.0 + i * 2.0)) if each.kind == 0 else 0.0, jet)
+			k = maxf(organ * 2.3 * (0.8 + 0.3 * sin(t * 3.0 + i * 2.0)) if each.kind == 0 else 0.0, jet)
 		_fires.set_instance_custom_data(i, Color(k if k > 0.04 else 0.0, i * 7.3, each.wide, each.high))
 

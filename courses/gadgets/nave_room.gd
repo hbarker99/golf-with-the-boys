@@ -45,6 +45,16 @@ void fragment() {
 	SPECULAR = 0.0;
 }
 """
+## The floor is one sheet, so it has to stop where the cup is or it lies across it.
+const CUT := ["void fragment() {", """uniform vec2 cup = vec2(0.0, 9999.0);
+varying vec3 on_floor;
+void vertex() {
+	on_floor = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	if (distance(on_floor.xz, cup) < 1.0) {
+		discard;
+	}"""]
 const CLOTH := """
 shader_type spatial;
 uniform vec4 tint : source_color;
@@ -75,6 +85,9 @@ func setup(piece: Piece) -> void:
 	_course = piece.course
 	if _model.is_empty() and not _read():
 		_course.problem.emit("The model lincoln-nave.glb doesn't work")
+	for each: Dictionary in _course.data.pieces:
+		if each.type == "green":
+			(_model.cathedral_floor as Mesh).surface_get_material(0).set_shader_parameter("cup", Vector2(each.at[0] + each.cup[0], each.at[2] + each.cup[1]))
 	_put_up()
 	_solids()
 	_set_out_chairs()
@@ -107,14 +120,17 @@ func _read() -> bool:
 			light = ImageTexture.create_from_image(lamp)
 		for i in each.mesh.get_surface_count():
 			var plain := each.mesh.surface_get_material(i) as BaseMaterial3D
-			var look := paint(NAVE if light else CLOTH)
+			var floor_ := str(each.name).ends_with("floor")
+			var look := paint(NAVE.replace(CUT[0], CUT[1]) if light and floor_ else NAVE if light else CLOTH)
 			if light:
 				look.set_shader_parameter("picture", plain.albedo_texture)
 				look.set_shader_parameter("light", light)
 				look.set_shader_parameter("glow", 1.0 if plain.resource_name.begins_with("StainedGlass") else 0.0)
-				look.set_shader_parameter("shaded", 0.45 if str(each.name).ends_with("floor") else 0.0)
+				look.set_shader_parameter("shaded", 0.45 if floor_ else 0.0)
 			look.set_shader_parameter("tint", plain.albedo_color)
 			each.mesh.surface_set_material(i, look)
+			if plain.albedo_texture:
+				_model["picture_" + plain.resource_name] = plain.albedo_texture
 			if each.name == "moon":
 				_model["moon_picture"] = plain.albedo_texture
 		_model[str(each.name)] = each.mesh

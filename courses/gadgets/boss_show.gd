@@ -18,7 +18,10 @@ const CRASH := 5.25
 const KNOCKS := [10.65, 14.06, 15.80, 17.51]
 const UP := [22.64, 26.08, 29.50, 32.95]
 ## When each stretch of road comes up.
-const ROADS := [36.08, 39.88, 43.25, 52.0]
+const ROADS := [39.88, 43.25, 46.6, 52.0]
+## All four are out. What's left of the floor cracks from end to end, and then it goes.
+const BREAK := 34.63
+const FALL := 36.07
 const HUSH := 50.0
 const CHORD := 51.70
 const TITLE := 55.13
@@ -38,12 +41,15 @@ const END := 156.77
 ## The last two drums, counted from END.
 const LAST_HITS := [1.66, 3.22]
 const FADE := 0.08
-const VOLUME := -12.0
+## About as loud as the thunder, and louder than a putt.
+const VOLUME := -6.5
 const FINALE := 21.0
 ## How far a mouth opens for each vowel.
 const MOUTHS := {"ah": 1.0, "a": 1.0, "aw": 0.85, "oh": 0.75, "o": 0.75, "eh": 0.7, "e": 0.7, "ay": 0.6, "ee": 0.45, "i": 0.5, "oo": 0.4, "u": 0.4}
 ## The most lines the picture has during all this. There's a lot of fog to get through for each one.
 const LINES := 1000.0
+## The nave's pillars from the middle of the crossing: how far out, how far back, how thick.
+const PILLARS := [[11.04, 15.7, 3.0], [10.8, 28.2, 1.7], [10.8, 40.7, 1.7], [10.8, 53.2, 1.7]]
 const TEE := Vector3(0, 0.03, 26)
 
 var course: Course
@@ -67,6 +73,10 @@ var back := 0.0
 var flash := 0.0
 var strike := 0.0
 var pick := 0
+## Lightning inside the room, and which of boss_look.gd's forks it is. And the side the storm is on.
+var strike_in := 0.0
+var inside := 6
+var storm_side := 1.0
 var thump := 0.0
 var blast := 0.0
 var high_now := 0.0
@@ -121,6 +131,7 @@ var _was: Dictionary = {}
 var _nave_looks: Array = []
 var _bridge: Transform3D
 var _share := -1.0
+var _indoors := Callable()
 ## Where each ball last stopped on solid road.
 var _good := {}
 var _told := {}
@@ -608,7 +619,27 @@ func _start_play() -> void:
 	game.camera.distance = 10.0
 	game.camera.pitch = 27.0
 	game.camera.snap_to(game.ball.global_position)
+	if not _indoors.is_valid():
+		_indoors = game.camera.indoors
+		game.camera.indoors = func(at: Vector3) -> bool: return _indoors.is_valid() and _indoors.call(at) or in_the_way(to_local(at))
 	_stop_filming()
+
+
+## The singers, the pillars and the walls are solid to the camera, so it comes in front of them.
+func in_the_way(p: Vector3) -> bool:
+	if stage != 2:
+		return false
+	for g: Dictionary in giants.all:
+		var off := Vector2(p.x - g.home.x, p.z - g.home.z).length()
+		if off < (4.6 if p.y < 9.0 else 2.9) and p.y < 17.5:
+			return true
+	if p.z < 15.5:
+		return absf(p.x) > 19.4 or p.z < -23.0
+	# Down the nave: the great pillars of the crossing, then one every bay.
+	for each: Array in PILLARS:
+		if Vector2(absf(p.x) - each[0], p.z - each[1]).length() < each[2] + 0.4:
+			return true
+	return absf(p.x) > 17.8
 
 
 func _back_in(ball: Ball, at: Vector3) -> void:
@@ -913,6 +944,12 @@ func _boom(size: float) -> void:
 	thump = 1.0
 
 
+## Lightning in here with everyone. A fork from 6 on, see boss_look.gd.
+func _inside(which: int, how := 1.0) -> void:
+	inside = which
+	strike_in = how
+
+
 func _events(_before: float) -> void:
 	for i in 4:
 		if _now("lamp%d" % i, LAMPS[i]):
@@ -935,10 +972,13 @@ func _events(_before: float) -> void:
 		flash = maxf(flash, 0.75)
 		strike = 1.0
 		pick = 1
+		storm_side = -1.0
 	for i in KNOCKS.size():
 		if _now("knock%d" % i, KNOCKS[i]):
 			thump = 1.0
-			flash = maxf(flash, 0.2 + 0.07 * i)
+			storm_side = -storm_side
+			flash = maxf(flash, 0.35 + 0.1 * i)
+			_inside([11, 10, 12, 11][i], 0.7)
 			play("lincoln-crumble.ogg", -8.0 + i, 0.75 - 0.05 * i)
 			game._rumble(0.5 + 0.12 * i, 0.35)
 	for i in 4:
@@ -947,12 +987,35 @@ func _events(_before: float) -> void:
 			play("lincoln-crumble.ogg", -9.0, 1.2)
 		if _now("up%d" % i, UP[i]):
 			_boom(1.0 + i * 0.15)
-			flash = 0.35
+			storm_side = -1.0 if i in [0, 1] else 1.0
+			flash = 0.6
+			_inside(6 + i)
 			play("lincoln-crumble.ogg", -3.0, 0.8)
 			game._rumble(0.8, 0.5)
 		if _now("road%d" % i, ROADS[i] + 0.05):
 			play("lincoln-crumble.ogg", -10.0, 1.4)
+	if _now("break", BREAK):
+		thump = 1.0
+		flash = 0.5
+		_inside(10, 0.8)
+		play("lincoln-crumble.ogg", -3.0, 0.7)
+		play("lincoln-slam.ogg", -8.0, 0.6)
+		game._rumble(0.8, 0.6)
+	if _now("sag", BREAK + 0.95):
+		thump = 1.0
+		play("lincoln-crumble.ogg", -5.0, 0.9)
+	if _now("fall", FALL):
+		_boom(2.0)
+		flash = 0.7
+		storm_side = -storm_side
+		_inside(12)
+		play("lincoln-thunder.ogg", -5.0, 0.8)
+		play("lincoln-crumble.ogg", -1.0, 0.55)
+		game._rumble(1.0, 1.0)
+	if _now("falling", FALL + 0.7):
+		play("lincoln-crumble.ogg", -4.0, 0.75)
 	if _now("chord", CHORD):
+		_inside(11)
 		_boom(2.2)
 		flash = 1.0
 		strike = 1.0
@@ -969,6 +1032,7 @@ func _events(_before: float) -> void:
 			flash = 0.75
 			strike = 1.0
 			pick = 2
+			_inside(10)
 			play("lincoln-thunder.ogg", -11.0)
 		if course.clock > _next_storm:
 			# The storm outside, whenever it feels like it: the windows blaze, twice over.
@@ -976,11 +1040,14 @@ func _events(_before: float) -> void:
 			_storm_at = course.clock
 			var gap := fposmod(sin(_storms * 12.9898) * 43758.5, 1.0)
 			_next_storm = course.clock + 9.0 + 11.0 * gap
+			storm_side = 1.0 if _storms % 2 else -1.0
 			flash = maxf(flash, 0.65 + 0.35 * gap)
+			_inside(6 + (_storms * 3 + 4) % 7)
 			play("lincoln-thunder.ogg", -13.0 + 4.0 * gap, 0.75 + 0.2 * gap)
 		if _storm_at > 0.0 and course.clock > _storm_at + 0.34:
 			_storm_at = -9.0
 			flash = maxf(flash, 0.7)
+			strike_in = 0.8
 	if won > 0.0:
 		if _now("hurrah", 0.05, 0):
 			_boom(2.2)
@@ -993,18 +1060,22 @@ func _events(_before: float) -> void:
 				flash = 0.5
 				strike = 1.0
 				pick = 2 if at > 2.0 else 0
+				_inside(12 if at > 2.0 else 11, 0.6)
 				game._rumble(1.0, 0.5)
 		if _now("down", 4.7, 0):
 			play("lincoln-crumble.ogg", -4.0, 0.7)
 		if _now("hoover", 10.0, 0):
-			play("lincoln-hoover.ogg", -10.0)
+			play("lincoln-hoover.ogg", -14.0)
+			# The last line of the song. Kept out of the repository, like the rest of the music.
+			play("private-hoover-henry.ogg", -4.0)
 
 
 func _levels(delta: float) -> void:
 	blast *= exp(-delta * 1.15)
 	thump *= exp(-delta * 6.0)
-	flash *= exp(-delta * 5.5)
+	flash *= exp(-delta * 4.2)
 	strike *= exp(-delta * 9.0)
+	strike_in *= exp(-delta * 4.5)
 	var out := 0
 	for i in 4:
 		out += int(t > LAMPS[i])
@@ -1015,7 +1086,7 @@ func _levels(delta: float) -> void:
 		sung += g.shown / 4.0
 	back = smoothstep(CRASH + 0.5, UP[0] + 2.0, t) * dark * (0.05 + thump * 0.22 + blast * 0.12)
 	foot = smoothstep(UP[0], UP[1], t) * dark * (0.30 + 0.20 * thump + 0.25 * minf(blast, 1.2))
-	organ_low = smoothstep(CHORD, CHORD + 1.0, t) * dark * (1.0 - smoothstep(3.0, 7.0, won)) * (0.17 + 0.05 * high_now)
+	organ_low = smoothstep(CHORD, CHORD + 1.0, t) * dark * (1.0 - smoothstep(3.0, 7.0, won)) * (0.24 + 0.08 * high_now)
 	fire = (blast * 0.9 + organ_low * 0.5) * (0.85 + 0.15 * sin(t * 31.0))
 	hunt = smoothstep(PLAY - 4.0, PLAY - 2.0, t) * dark * (1.0 - smoothstep(2.0, 5.0, won))
 	# Something goes round under the floor like a shark, hair first, and ends up where the first
@@ -1116,14 +1187,19 @@ func _set_views() -> void:
 	close.call(1, b, 16.0, 4.5, 2.0)
 	close.call(2, c, 20.0, 6.0, -2.0)
 	close.call(3, d, 12.5, 9.5)
+	# Out and up, to see all of what's left of the floor go.
+	_views[-1][0] = BREAK - 0.1
+	v.call(BREAK + 1.0, 0, 27.0, 15.5, 0, 0, -6)
+	v.call(FALL + 0.2, 0, 25.5, 14.5, 0, 0, -6)
+	v.call(ROADS[0] - 0.6, 0, 31.0, 19.0, 0, -2, -6)
 	# Then the road, a stretch at a time, among all four of them.
 	v.call(ROADS[0] - 0.55, -7, 6, 30, 5, 5, -3)
 	v.call(ROADS[1] - 0.6, -4, 5, 27, 6, 6, -8)
 	v.call(ROADS[1] - 0.55, 0, 14, 27, 5, 3, -8)
 	v.call(ROADS[2] - 0.6, -2, 10, 24, 0, 4, -14)
 	v.call(ROADS[2] - 0.55, 4, 6, 14, -5, 13, -16)
-	v.call(ROADS[2] + 3.45, 3, 7, 17, -4, 10, -16)
-	v.call(ROADS[2] + 3.5, 0.5, 34, -3.5, 0, 0, -5)
+	v.call(ROADS[2] + 2.35, 3, 7, 17, -4, 10, -16)
+	v.call(ROADS[2] + 2.4, 0.5, 27, -3.5, 0, 0, -5)
 	v.call(HUSH, 0.5, 21, -3.8, 0, 0, -5)
 	v.call(CHORD - 0.07, 0.5, 18.5, -3.8, 0, 0, -5)
 	v.call(CHORD - 0.02, 0, 4.4, 27, 0, 10, -5)
@@ -1244,7 +1320,7 @@ func _say_words() -> void:
 	var under := ""
 	if stage == 0:
 		for i in 4:
-			if t > UP[i] + 0.55 and t < UP[i] + 2.45:
+			if t > UP[i] + 0.55 and t < minf(UP[i] + 2.45, BREAK):
 				big = "The %s" % giants.CAST[i].name
 				under = giants.CAST[i].line
 		if t > TITLE and t < TOUR - 0.3:
@@ -1287,6 +1363,8 @@ func play(file: String, volume: float, pitch := 1.0) -> void:
 func _exit_tree() -> void:
 	if stage == 1 or not is_instance_valid(game):
 		return
+	if _indoors.is_valid() and is_instance_valid(game.camera):
+		game.camera.indoors = _indoors
 	_stop_filming()
 	game._sun.visible = true
 	game.get_viewport().positional_shadow_atlas_16_bits = true
