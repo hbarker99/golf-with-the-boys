@@ -26,40 +26,50 @@ input { width: 100%; background: var(--slate); border: 0; border-radius: 10px; p
 #players li { display: flex; gap: 10px; align-items: center; }
 .ball { padding: 0; background: none; flex: none; width: 72px; height: 76px; margin: -10px 0 0; }
 canvas { display: block; width: 100%; height: 100%; }
+#ends { display: grid; gap: 12px; }
 #problem { margin: 0; background: #5a2a26; border-radius: 10px; padding: 10px 14px; }
 @media (min-width: 860px) { #join { grid-template-columns: 1fr 460px; align-items: center; } #players { max-height: 46vh; overflow: auto; padding: 4px; } }
 
 #play { position: fixed; inset: 0; background: #0c1510; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden; }
 #picture, #film, #touch, #hit { touch-action: none; }
 #picture, #film { width: 100%; height: 100%; object-fit: contain; display: block; }
-#picture.placed { position: absolute; object-fit: fill; max-width: none; }
+#picture.placed, #film.placed { position: absolute; object-fit: fill; max-width: none; }
 #film { position: absolute; inset: 0; background: #0c1510; }
 #wait { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; background: #0c1510cc; }
 #wait p { background: var(--ink); border-radius: 14px; padding: 18px 28px; max-width: 30em; font-size: 20px; }
 #top { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
 #turn { margin: 0; background: var(--ink); border-radius: 12px; padding: 8px 20px; font-weight: 700; font-size: 20px; }
 #turn.yours { background: var(--gold); color: var(--ink); }
-#tools { position: absolute; right: max(8px, env(safe-area-inset-right)); display: flex; gap: 6px; pointer-events: auto; opacity: .9; transition: opacity .4s; }
-#tools button { font-size: 14px; padding: 4px 12px; min-height: 40px; background: #22262dcc; }
+#turn.watching { background: #22262de0; font-weight: 500; }
+/* Whatever it says there matters more. */
+#wait:not([hidden]) ~ #top #turn { visibility: hidden; }
+#tools { position: absolute; top: max(72px, 13vh); right: max(8px, env(safe-area-inset-right)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: auto; opacity: .9; transition: opacity .4s; }
+.beside #tools, .connecting #tools { top: 0; }
+#tools button { min-width: 44px; padding: 10px; background: #22262dcc; }
+#tools #delay { font-size: 12px; padding: 4px 8px; }
+#tools svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#mute .off, #mute.silent .on { display: none; }
+#mute.silent .off { display: inline; }
+.connecting #edit, .connecting #view { display: none; }
 #play.quiet #tools { opacity: 0; pointer-events: none; }
 @media (pointer: fine) { #play.quiet #help { opacity: 0; } }
 #help { position: absolute; top: 58px; left: 0; right: 0; margin: 0 auto; width: fit-content; background: #22262dcc; border-radius: 10px; padding: 6px 14px; font-size: 15px; transition: opacity .4s; pointer-events: none; }
 #note { position: absolute; top: 100px; left: 0; right: 0; margin: 0 auto; width: fit-content; background: var(--ink); border-radius: 10px; padding: 8px 16px; }
 #unhear { position: absolute; left: 0; right: 0; top: 30%; margin: 0 auto; width: fit-content; background: var(--gold); color: var(--ink); }
 #help:empty { display: none; }
-#touch { --strip: 100px; position: absolute; inset: 0; pointer-events: none; }
+#touch { position: absolute; inset: 0; pointer-events: none; }
 #power, #hit { position: absolute; pointer-events: auto; touch-action: none; }
 /* Over the game's own bar, which it hides. Fingers may miss it a little. */
 #power::before { content: ""; position: absolute; inset: -30px -14px -20px; }
 #bar { position: absolute; inset: 0; border-radius: 12px; background: var(--ink); padding: 0 14px; display: flex; align-items: center; gap: 12px; }
 #bar span { font-weight: 800; font-size: 15px; }
-@media (min-width: 900px) and (min-height: 521px) { #bar { padding: 0 24px; gap: 20px; } #bar span { font-size: 22px; } #hit { width: 116px !important; height: 116px !important; font-size: 27px !important; } }
+@media (min-width: 900px) and (min-height: 521px) { #bar { padding: 0 24px; gap: 20px; } #bar span { font-size: 22px; } #hit { font-size: 27px; } }
 #levels { flex: 1; height: 46%; display: flex; gap: 4px; transition: height .12s; }
 #levels i { --full: 0; flex: 1; background: linear-gradient(to right, var(--heat) calc(var(--full) * 100%), #ffffff24 0); }
 #levels i:nth-child(1) { --heat: #7cc48a; } #levels i:nth-child(2) { --heat: #e8c14f; } #levels i:nth-child(3) { --heat: #e8903f; } #levels i:nth-child(4) { --heat: #dd4b3e; }
-/* In the strip beside the picture, clear of a phone's notch as far as there is room. */
-#hit { right: max(6px, min(env(safe-area-inset-right), calc(var(--strip) - 92px))); bottom: max(8vh, env(safe-area-inset-bottom)); width: 86px; height: 86px; padding: 0; border-radius: 50%; background: var(--coral); font: 400 20px Title, sans-serif; text-shadow: 0 1px 3px #22262d; }
-#hit.empty { opacity: .55; }
+/* app.js says where. */
+#hit { padding: 0; border-radius: 50%; background: var(--coral); font: 400 20px Title, sans-serif; text-shadow: 0 1px 3px #22262d; }
+#hit.empty { background: #7d3a33; color: #f3f1eaa0; }
 #hit.ready { background: #389c52; }
 /* Nothing to slide yet. */
 #touch:has(.ready) #power { visibility: hidden; }
@@ -67,25 +77,48 @@ canvas { display: block; width: 100%; height: 100%; }
 	background: linear-gradient(90deg, #f3f1ea 2px, transparent 0) 50% 50% / 30px 60% repeat-x #22262dcc; }
 #dial::after { content: ""; position: absolute; left: calc(50% - 2px); top: -4px; bottom: -4px; width: 4px; border-radius: 2px; background: var(--gold); }
 #dial.on { opacity: 1; }
-@media (orientation: portrait) { #picture, #film { object-position: 50% 22%; } #hit { width: 120px; height: 120px; font-size: 26px; } #dial { bottom: 46vh; } #help { top: 60px; } #top { top: auto; bottom: calc(34vh + 40px); } #tools { position: fixed; top: max(8px, env(safe-area-inset-top)); } }
+@media (orientation: portrait) { #picture, #film { object-position: 50% 22%; } #dial { bottom: 46vh; } #help { top: 60px; } #top { top: auto; bottom: calc(34vh + 40px); } #tools, .beside #tools, .connecting #tools { position: fixed; top: max(8px, env(safe-area-inset-top)); flex-direction: row; } }
 
 @media (max-height: 520px) {
 	/* So that it shows above the finger. */
 	#power.held #bar { top: -34px; }
 	#power.held #levels { height: 70%; }
 	#turn { font-size: 15px; padding: 5px 14px; }
-	#tools { gap: 4px; }
-	#play:not(.quiet) #turn { opacity: 0; }
-	#tools button { font-size: 12px; padding: 4px 9px; }
+	#tools { top: 48px; }
 	#help { top: 46px; font-size: 13px; }
+}
+
+/* A phone on its side: the name on the left, and everything else fits on the right. */
+@media (max-height: 520px) and (orientation: landscape) {
+	#join { height: 100vh; height: 100dvh; min-height: 0; max-width: 960px; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); gap: 24px; align-items: center;
+		padding: 12px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left)); }
+	h1 { font-size: clamp(34px, 6.4vw, 60px); }
+	header p { margin-top: 10px; padding: 6px 12px; font-size: 15px; }
+	#form { max-height: 100%; overflow: auto; padding: 14px 16px; gap: 10px; border-radius: 14px; }
+	#players { margin-top: 4px; gap: 4px; max-height: 34vh; overflow: auto; padding: 4px; }
+	#code-part { display: flex; align-items: center; gap: 12px; }
+	#code-part label { margin: 0; }
+	.ball { width: 56px; height: 60px; }
+	#problem { padding: 8px 12px; font-size: 15px; }
+	#ends { position: sticky; bottom: 0; grid-template-columns: auto 1fr; background: var(--ink); }
+	.main { font-size: 18px; padding: 10px 16px; }
+	#dress[open] { display: grid; grid-template-columns: 150px 1fr; grid-template-rows: 1fr auto; gap: 8px 18px; width: min(720px, 94vw); height: 92vh; padding: 14px 18px; overflow: hidden; }
+	#dress-who { grid-column: 1 / -1; margin: 0; }
+	#dress:has(#dress-who:not([hidden])) { grid-template-rows: auto 1fr auto; }
+	#dress-ball { align-self: center; margin: 0; width: 140px; height: 150px; }
+	#dress-rows { grid-row: span 2; overflow: auto; padding: 4px; }
+	#dressed { grid-column: 1; margin: 0; }
 }
 
 dialog { background: var(--ink); color: inherit; border: 0; border-radius: 18px; padding: 22px; width: min(480px, 94vw); max-height: 94vh; overflow: auto; }
 dialog::backdrop { background: #0c1510b0; }
+#dress-who { display: flex; gap: 8px; overflow: auto; padding: 4px; margin-bottom: 8px; }
+#dress-who button { flex: none; }
+#dress-who button[aria-pressed=true] { background: var(--gold); color: var(--ink); }
 #dress-ball { width: 150px; height: 160px; margin: 0 auto 10px; }
 .pick { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; background: var(--slate); border-radius: 10px; padding: 0 4px; }
-.pick b { flex: 1; padding-left: 10px; font-weight: 500; }
-.pick span { min-width: 9em; text-align: center; font-weight: 700; }
+.pick b { flex: 1; padding-left: 10px; font-weight: 500; white-space: nowrap; }
+.pick span { min-width: min(9em, 28vw); text-align: center; font-weight: 700; }
 .pick button { font-size: 20px; padding: 0; width: 44px; }
 .colors { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
 .colors button { width: 36px; min-height: 36px; border-radius: 50%; padding: 0; }

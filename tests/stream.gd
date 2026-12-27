@@ -64,6 +64,22 @@ func _setting_up() -> void:
 	# The wrong device can't do anything.
 	broadcast._press("somebody", {"b": 1.0, "a": [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]})
 	_check("only whoever is up can press anything", not Input.is_action_pressed("hit") and Input.get_axis("power_down", "power_up") == 0.0)
+	_check_hints()
+
+
+## The hints go with whatever the device that is up has, and leave the host's own alone.
+func _check_hints() -> void:
+	var broadcast := game.broadcast
+	var up := game.turn_device()
+	var before: Variant = broadcast._kinds.get(up)
+	for kind: String in ["touch", "keys", "pad"]:
+		broadcast._press(up, {"b": 0.0, "k": kind})
+		_check("hints for %s" % kind, game.playing_with() == kind, game.playing_with())
+	broadcast._press(up, {"b": 0.0, "k": "a banjo"})
+	_check("nothing else counts", game.playing_with() == "pad", game.playing_with())
+	broadcast._kinds.erase(up)
+	if before != null:
+		broadcast._kinds[up] = before
 
 
 func _tee_off() -> void:

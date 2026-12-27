@@ -73,6 +73,8 @@ var _late := {}
 ## How far every touch screen has turned the aim in all, its power, how far it has looked up
 ## and zoomed in. Only what changes counts.
 var _wanted := {}
+## What every device plays with: "touch", "keys" or "pad".
+var _kinds := {}
 
 
 func _ready() -> void:
@@ -159,6 +161,7 @@ func stop() -> void:
 	_down.clear()
 	_late.clear()
 	_wanted.clear()
+	_kinds.clear()
 	game.behind = 0.0
 	_listen(false)
 	guests.closed()
@@ -274,6 +277,7 @@ func _hear(said: Dictionary) -> void:
 			_down.erase(device)
 			_late.erase(device)
 			_wanted.erase(device)
+			_kinds.erase(device)
 			if device == game.turn_device():
 				_let_go()
 		"pad":
@@ -336,10 +340,15 @@ func _tell_stock() -> void:
 
 # --- Buttons ----------------------------------------------------------------
 
+func plays_with(device: String) -> String:
+	return _kinds.get(device, "pad")
+
 func _press(device: String, pad: Dictionary) -> void:
 	var given: Variant = pad.get("b")
 	var bits := int(given) if given is float else 0
 	_down[device] = bits
+	if pad.get("k") in ["touch", "keys", "pad"]:
+		_kinds[device] = pad.k
 	var late: Variant = pad.get("l")
 	if not device.is_empty() and late is float and is_finite(late):
 		_late[device] = clampf(late / 1000.0, 0.0, 1.0)

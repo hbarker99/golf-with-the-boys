@@ -18,6 +18,8 @@ const MORE_KEYS: Array[String] = ["Right mouse, wheel  look around", "Shift  slo
 
 ## Whether to draw a pad or keys.
 var pad := true
+## Or neither. A phone has its own buttons, on top of this.
+var touch := false
 ## Where the ball is on the screen, and the far end of the line that shows the aim.
 var ball_at := Vector2.ZERO
 var aim_at := Vector2.ZERO
@@ -138,14 +140,17 @@ func _draw_start() -> void:
 	var middle := Vector2(size.x / 2.0, size.y - 172.0)
 	var beat := Time.get_ticks_msec() / 1000.0
 	var wave := fposmod(beat, 1.3) / 1.3
-	if pad:
+	if pad and not touch:
 		draw_circle(middle, 74.0 + 44.0 * wave, Color(Glyphs.GO, 0.8 * (1.0 - wave)), false, 9.0, true)
-	Glyphs.hit(self, middle, 66.0 + 4.0 * sin(beat * TAU / 1.3), pad, 7.0)
+	if not touch:
+		Glyphs.hit(self, middle, 66.0 + 4.0 * sin(beat * TAU / 1.3), pad, 7.0)
 	var words := "when you've got it, %s" % _who if pad else "when you're ready, %s" % _who
 	if not away.is_empty():
 		words = "%s is up, at %s" % [_who, away]
 	Glyphs.words(self, Vector2(size.x / 2.0, size.y - 42.0), words, Glyphs.fit(words, 46, 800.0), S.PAPER, BOTH, null, 16)
-	if _lesson:
+	if touch:
+		pass
+	elif _lesson:
 		if pad:
 			Glyphs.controller(self, size - Vector2(420, 262), 300.0)
 		else:
@@ -189,13 +194,16 @@ func _draw_flag(foot: Vector2) -> void:
 
 func _draw_hint() -> void:
 	var r := 19.0
-	var wide := Glyphs.stick_width(r, true, pad) + Glyphs.width("Aim", 25, S.font(700)) + 44.0
+	var words := "Drag to aim" if touch else "Aim"
+	var stick := 0.0 if touch else Glyphs.stick_width(r, true, pad)
+	var wide := stick + Glyphs.width(words, 25, S.font(700)) + (32.0 if touch else 44.0)
 	var rect := Rect2(aim_at + Vector2(52, -46), Vector2(wide, 54))
 	rect.position = rect.position.clamp(Vector2(300, 100), size - Vector2(wide + 30, 240))
 	draw_set_transform(Vector2(0, 14.0 * (1.0 - _hint)))
 	Glyphs.box(self, rect, Color(S.INK, _hint))
-	Glyphs.stick(self, rect.position + Vector2(14 + Glyphs.stick_width(r, true, pad) / 2.0, 27), r, true, pad)
-	Glyphs.words(self, rect.position + Vector2(wide - 16, 36), "Aim", 25, S.PAPER, HORIZONTAL_ALIGNMENT_RIGHT, S.font(700))
+	if not touch:
+		Glyphs.stick(self, rect.position + Vector2(14 + stick / 2.0, 27), r, true, pad)
+	Glyphs.words(self, rect.position + Vector2(wide - 16, 36), words, 25, S.PAPER, HORIZONTAL_ALIGNMENT_RIGHT, S.font(700))
 	draw_set_transform(Vector2.ZERO)
 
 

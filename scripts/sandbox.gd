@@ -959,7 +959,7 @@ func _flipped() -> float:
 
 func hit_ball() -> void:
 	if slider <= 0.0:
-		hud.toast("Give it some power first. %s." % ("Left stick, to the right" if _using_pad else "Hold D"), 2.0)
+		hud.toast("Give it some power first. %s." % {"pad": "Left stick, to the right", "keys": "Hold D", "touch": "Slide the bar"}[playing_with()], 2.0)
 		hud.power_bar.nudge()
 		return
 	_as_they_saw()
@@ -1295,7 +1295,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _input(event: InputEvent) -> void:
 	if cover.down():
 		return
-	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.4):
+	if broadcast and event.device == broadcast.PAD:
+		# Somebody else's, from their own screen. Says nothing about what is in use here.
+		pass
+	elif event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.4):
 		_using_pad = true
 	elif event is InputEventKey or event is InputEventMouseButton:
 		_using_pad = false
@@ -1415,6 +1418,13 @@ func turn_device() -> String:
 
 func using_pad() -> bool:
 	return _using_pad
+
+
+## What whoever is up plays with, for the hints: "pad", "keys" or "touch".
+func playing_with() -> String:
+	if broadcast and turn_device() != "":
+		return broadcast.plays_with(turn_device())
+	return "pad" if _using_pad else "keys"
 
 
 ## Clears what hides the ball, also while a tour or a ride comes down to it.
@@ -1571,9 +1581,12 @@ func _show() -> void:
 		_aim_line.look_at(ball.global_position + direction, side)
 	hud.power_bar.fill = slider
 	hud.power_bar.visible = state == State.AIMING and not hud.panel_open()
-	hud.power_bar.pad = _using_pad
+	var using := playing_with()
+	hud.power_bar.pad = using == "pad"
+	hud.power_bar.touch = using == "touch"
 	var turn := hud.turn
-	turn.pad = _using_pad
+	turn.pad = using == "pad"
+	turn.touch = using == "touch"
 	turn.ball_at = camera.unproject_position(ball.global_position)
 	turn.aim_at = camera.unproject_position(ball.global_position + aim_direction() * LINE_END)
 	if state in [State.AIMING, State.PASSING]:

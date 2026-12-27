@@ -75,6 +75,16 @@ function dress(i) {
 
 function showDress() {
 	const look = players[dressing].look;
+	// Somebody else on this device to dress up as well.
+	$("dress-who").hidden = players.length < 2;
+	$("dress-who").replaceChildren(...tidy().map((player, i) => {
+		const made = document.createElement("button");
+		made.type = "button";
+		made.textContent = player.name;
+		made.setAttribute("aria-pressed", i === dressing);
+		made.onclick = () => { dressing = i; showDress(); };
+		return made;
+	}));
 	const canvas = document.createElement("canvas");
 	drawBall(canvas, look);
 	$("dress-ball").replaceChildren(canvas);
@@ -114,6 +124,7 @@ function showDress() {
 	}
 	$("dress-rows").replaceChildren(...rows);
 }
+$("customise").onclick = () => dress(0);
 $("dressed").onclick = () => $("dress").close();
 $("dress").onclose = showPlayers;
 
@@ -158,6 +169,7 @@ function complain(why) {
 	if (hold) hold.release().catch(() => { });
 }
 
+const named = (id, words) => { $(id).title = words; $(id).setAttribute("aria-label", words); };
 const say = message => { if (socket && socket.readyState === 1) socket.send(JSON.stringify(message)); };
 
 function note(words) {
@@ -167,6 +179,8 @@ function note(words) {
 }
 
 const link = new URLSearchParams(location.hash.slice(1) || location.search);
+// The delay is for whoever is testing: add &test to the link.
+$("delay").hidden = !link.has("test");
 if (link.get("c")) {
 	$("code").value = link.get("c");
 	$("code-part").hidden = true;
@@ -212,6 +226,8 @@ function hear(message) {
 		$("join").hidden = true;
 		$("play").hidden = false;
 		wait("Ringing the host");
+		last = "";
+		showTurn();
 		Pads.on = true;
 		stayAwake();
 		if (!ticking) requestAnimationFrame(tick);
@@ -246,6 +262,7 @@ function hear(message) {
 
 function wait(words) {
 	$("wait").hidden = !words;
+	$("play").classList.toggle("connecting", !seen);
 	$("wait-text").textContent = words || "";
 }
 
@@ -263,7 +280,7 @@ let early = [], patience = 0, detour = 0, pass = "";
 // comes the way this page did, a little later.
 function goRound() {
 	if (!joined || !pass || !Film.able()) return;
-	Film.start(pass, me, () => { seen = true; clearTimeout(patience); wait(""); });
+	Film.start(pass, me, () => { seen = true; clearTimeout(patience); wait(""); place(); });
 }
 // Newer browsers only let a page talk to something on the same WiFi after asking, and some ask
 // only when a page loads something from there. The host's computer has nothing to load, but
@@ -334,13 +351,19 @@ $("picture").onplaying = () => { seen = true; wait(""); place(); };
 let full = keep.get("filling", false), bars = 0;
 const mostTrim = 0.27;
 
+// The picture comes one of two ways, see goRound.
+function shown() {
+	const film = $("film");
+	return !film.hidden ? { box: film, wide: film.width, high: film.height } : { box: $("picture"), wide: $("picture").videoWidth, high: $("picture").videoHeight };
+}
+
 // The host's window has another shape than the film, so there are black bars in it. Finds them.
 function findBars() {
-	const film = $("picture"), wide = 192, high = 24;
-	if (!film.videoWidth) return;
+	const film = shown(), wide = 192, high = 24;
+	if (!film.wide) return;
 	const small = findBars.canvas ||= Object.assign(document.createElement("canvas"), { width: wide, height: high });
 	const pen = small.getContext("2d", { willReadFrequently: true });
-	pen.drawImage(film, 0, 0, wide, high);
+	pen.drawImage(film.box, 0, 0, wide, high);
 	const dots = pen.getImageData(0, 0, wide, high).data;
 	const black = x => { for (let y = 0; y < high; y++) { const at = (y * wide + x) * 4; if (dots[at] + dots[at + 1] + dots[at + 2] > 24) return false; } return true; };
 	let left = 0, right = 0;
@@ -358,20 +381,21 @@ function put(box, left, top, wide, high) {
 }
 
 function place() {
-	const film = $("picture"), W = innerWidth, H = innerHeight;
-	const shape = film.videoWidth * (1 - 2 * bars) / film.videoHeight;
+	const now = shown(), film = now.box, W = innerWidth, H = innerHeight;
+	const shape = now.wide * (1 - 2 * bars) / now.high;
 	const could = touchy && shape > 0 && W / H > shape * 1.02;
 	$("view").hidden = !could;
-	$("view").textContent = full ? "Show all" : "Fill";
+	named("view", full ? "Show the whole picture" : "Fill the screen");
 	const doing = could && full && stage && stage !== "wait";
 	film.classList.toggle("placed", !!doing);
 	const beside = shape > 0 ? (W - Math.min(W, H * shape)) / 2 : 0;
-	$("touch").style.setProperty("--strip", Math.max(84, Math.min(150, beside)) + "px");
+	// Room for the small buttons beside the picture, clear of the clock.
+	$("play").classList.toggle("beside", !doing && beside >= 48);
 	if (!doing) {
 		film.removeAttribute("style");
 		if (!(shape > 0)) return;
 		// As style.css puts it: whole, and in the middle or a bit higher.
-		const all = Math.min(W * film.videoHeight / film.videoWidth, H);
+		const all = Math.min(W * now.high / now.wide, H);
 		return placeBar((H - all) * (W < H ? 0.22 : 0.5), all * shape, all);
 	}
 	const high = Math.min(W / shape, H / (1 - mostTrim)), wide = high * shape;
@@ -384,10 +408,17 @@ function place() {
 // goes right on top of it, since that one is late. Big enough for a finger, and always on the screen.
 let barAt = [0.1625, 0.8667, 0.8375, 0.9689];
 function placeBar(top, wide, high) {
-	const [left, over, right, under] = barAt;
-	const w = Math.min(innerWidth - 16, Math.max(300, wide * (right - left))), h = Math.max(44, high * (under - over));
-	const middle = innerWidth / 2 + wide * ((left + right) / 2 - 0.5);
-	put($("power"), Math.max(8, Math.min(innerWidth - 8 - w, middle - w / 2)), Math.min(innerHeight - h - 6, top + high * over), w, h);
+	const [left, over, right, under] = barAt, W = innerWidth, H = innerHeight;
+	const hit = W >= 900 && H > 520 ? 108 : 80;
+	// The bar with Hit at its right end, as the game has it.
+	const w = Math.min(W - 16, Math.max(340, wide * (right - left))), h = Math.max(44, high * (under - over));
+	const middle = W / 2 + wide * ((left + right) / 2 - 0.5);
+	const x = Math.max(8, Math.min(W - 8 - w, middle - w / 2)), y = Math.min(H - h - 6, top + high * over);
+	put($("power"), x, y, w - hit - 8, h);
+	if (isReady) return put($("hit"), x + w - hit, Math.min(H - hit - 6, y + (h - hit) / 2), hit, hit);
+	// Ready goes in the middle, or under the picture on a phone held upright.
+	const big = hit * 1.2;
+	put($("hit"), (W - big) / 2, W < H ? top + high + 14 : Math.min(H - big - 6, top + high * 0.8 - big / 2), big, big);
 }
 addEventListener("resize", place);
 $("picture").addEventListener("resize", place);
@@ -478,16 +509,19 @@ function pressed(yes) {
 	$("hit").textContent = yes ? "Hit" : "Ready";
 	$("hit").className = yes ? "" : "ready";
 	if (yes) Pads.fresh();
+	place();
 	showHelp();
 }
 const mine = () => turn.device === me;
 
 function showTurn() {
 	const box = $("turn");
-	box.hidden = !turn.name;
-	box.className = mine() ? "yours" : "";
-	box.textContent = mine() ? `${turn.name}, you\u2019re up` : `${turn.name}\u2019s go`;
+	box.className = mine() ? "yours" : turn.name ? "" : "watching";
+	// Nobody's go: the host is in a menu, or it is between holes.
+	box.textContent = mine() ? `${turn.name}, you\u2019re up` : turn.name ? `${turn.name}\u2019s go` : "You\u2019re in. The host is driving.";
 	if (mine()) goes++;
+	// So that the game shows the right hints from the start.
+	if (mine()) last = "";
 	pressed(false);
 	showHelp();
 	if (mine() && navigator.vibrate) navigator.vibrate(60);
@@ -498,7 +532,7 @@ function showHelp() {
 	$("touch").hidden = !(mine() && touchy && kind !== "pad") || stage === "wait" || stage === "roll";
 	// Twice is enough.
 	$("help").textContent = !mine() || goes > 2 ? "" : touchy && kind !== "pad"
-		? (isReady ? "Drag to aim and look up or down. Pinch to zoom. Set the power on the bar, then tap Hit." : "")
+		? (isReady ? "Drag to aim. Pinch to zoom. Set the power, then tap Hit." : "")
 		: kind === "pad"
 		? "Left stick  power     Right stick  aim     A  hit     LB  slow, careful aim"
 		: "A / D  power     Arrows  aim     Space  hit     Shift  slow, careful aim";
@@ -511,6 +545,7 @@ function tick(now) {
 	if (!joined) return;
 	requestAnimationFrame(tick);
 	const state = Pads.read();
+	state.k = Pads.kind() === "pad" ? "pad" : touchy ? "touch" : "keys";
 	if (Pads.kind() !== kindWas) { kindWas = Pads.kind(); showHelp(); }
 	const words = JSON.stringify(state);
 	const busy = state.b || state.a.some(each => each);
@@ -563,7 +598,9 @@ $("mute").onclick = () => {
 // Says what is so: a browser that won't play the sound yet gets a button that can't be missed.
 function showSound() {
 	const sound = $("sound"), blocked = joined && !Film.on() && !!sound.srcObject && sound.paused && !sound.muted;
-	$("mute").textContent = sound.muted || blocked ? "Sound off" : "Sound on";
+	const silent = sound.muted || blocked;
+	$("mute").classList.toggle("silent", silent);
+	named("mute", silent ? "Turn the sound on" : "Turn the sound off");
 	$("unhear").hidden = !blocked;
 }
 const hearAgain = () => { if (joined && $("sound").srcObject && $("sound").paused) $("sound").play().then(showSound, showSound); };
@@ -580,6 +617,12 @@ $("full").onclick = () => document.fullscreenElement ? document.exitFullscreen()
 for (const each of ["touchend", "click", "keydown"]) addEventListener(each, hearAgain);
 if (!document.documentElement.requestFullscreen) $("full").hidden = true;
 $("edit").onclick = () => dress(Math.max(0, players.findIndex(each => mine() && each.name === turn.name)));
+
+// Pressing a picture you can only watch says so.
+for (const box of [$("picture"), $("film")]) box.addEventListener("pointerdown", () => {
+	if (mine() || !$("turn").animate) return;
+	$("turn").animate([0, -8, 8, -5, 5, 0].map(x => ({ transform: `translateX(${x}px)` })), 350);
+});
 
 let calm = 0;
 const stir = event => {

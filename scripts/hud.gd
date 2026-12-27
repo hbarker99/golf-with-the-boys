@@ -40,6 +40,12 @@ class PowerBar extends Control:
 			if value != pad:
 				pad = value
 				queue_redraw()
+	## On a phone there is nothing to press but the bar itself.
+	var touch := false:
+		set(value):
+			if value != touch:
+				touch = value
+				queue_redraw()
 	var fill := 0.0:
 		set(value):
 			if value != fill:
@@ -61,20 +67,22 @@ class PowerBar extends Control:
 		draw_set_transform(Vector2(off, 0))
 		var middle := size.y / 2.0
 		Glyphs.box(self, Rect2(Vector2.ZERO, size), S.INK, 22)
-		var stick := Glyphs.stick_width(STICK, false, pad)
-		Glyphs.stick(self, Vector2(24 + stick / 2.0, middle), STICK, false, pad)
+		var stick := 0.0 if touch else Glyphs.stick_width(STICK, false, pad)
+		if not touch:
+			Glyphs.stick(self, Vector2(24 + stick / 2.0, middle), STICK, false, pad)
 		var ready_to_go := 1.0 if fill > 0.0 else 0.35
 		var word := Glyphs.width("Hit", 30, S.font(800))
-		var button := Glyphs.hit_width(29.0, pad)
+		var button := 0.0 if touch else Glyphs.hit_width(29.0, pad)
 		var right := size.x - 26.0
 		draw_set_transform(Vector2(off, 0))
 		Glyphs.words(self, Vector2(right, middle + 11), "Hit", 30, Color(S.PAPER, ready_to_go), HORIZONTAL_ALIGNMENT_RIGHT, S.font(800))
 		right -= word + 14.0 + button
-		Glyphs.hit(self, Vector2(right + button / 2.0, middle), 29.0, pad)
-		if fill <= 0.0:
+		if not touch:
+			Glyphs.hit(self, Vector2(right + button / 2.0, middle), 29.0, pad)
+		if fill <= 0.0 and not touch:
 			# Not yet.
 			Glyphs.box(self, Rect2(right - 2, middle - 31, button + 4, 62), Color(S.INK, 0.6), 0)
-		var left := 24.0 + stick + 24.0
+		var left := 24.0 + stick + (0.0 if touch else 24.0)
 		var gap := 8.0
 		var wide := (right - 24.0 - left - gap * (PowerCurve.SECTIONS - 1)) / PowerCurve.SECTIONS
 		for section in PowerCurve.SECTIONS:
