@@ -1,0 +1,235 @@
+{
+"name": "Lincoln test: Castle dungeon",
+"testing": true,
+"clubs": [
+"putter"
+],
+"area": [
+-48,
+-48,
+96,
+96
+],
+"lost_below": -22,
+"lost_above": 40,
+"sky": {
+"top": "5a4a3a",
+"horizon": "8a7458",
+"bottom": "3a2e22",
+"ambient": "ffe8c8",
+"ambient_energy": 0.5,
+"sun": "ffe2b4",
+"sun_energy": 0.6,
+"sun_turn": [
+-58,
+30,
+0
+],
+"shadows": 120
+},
+"tour": [
+{
+"path": [
+[
+12.31,
+21,
+33.83
+],
+[
+-12.0,
+19,
+20.78
+],
+[
+-13.79,
+15,
+2.43
+]
+],
+"look": [
+[
+0,
+2,
+0
+],
+[
+0,
+1,
+0
+],
+[
+0,
+-1,
+0
+]
+],
+"seconds": 5
+},
+{
+"path": [
+[
+-17,
+-6,
+17
+],
+[
+-14,
+-8,
+4
+],
+[
+-4,
+-9,
+-3
+]
+],
+"look": [
+[
+4,
+-14,
+-6
+],
+[
+8,
+-15,
+-10
+],
+[
+12,
+-16,
+-12
+]
+],
+"seconds": 4
+}
+],
+"spots": [
+[
+"The guards' cell",
+[
+5.01,
+11.98,
+31.61
+],
+-25
+],
+[
+"Under the ladder",
+[
+-11,
+-16.7,
+11
+],
+-45
+],
+[
+"By the hound",
+[
+11,
+-16.7,
+11
+],
+0
+]
+],
+"pieces": [
+{
+"id": "tower",
+"type": "script",
+"file": "tower_bowl.gd",
+"at": [
+0,
+0,
+0
+],
+"green": [
+6,
+-17,
+11,
+11
+],
+"locked": true
+},
+{
+"id": "folk",
+"type": "script",
+"file": "tower_folk.gd",
+"at": [
+0,
+0,
+0
+],
+"out": 17,
+"lap": 14,
+"beat": [
+4.5,
+-4.4,
+17,
+-4.4
+],
+"round": 6,
+"locked": true
+},
+{
+"id": "guests",
+"type": "script",
+"file": "lincoln_guests.gd",
+"at": [
+0,
+0,
+0
+],
+"locked": true,
+"guests": [
+{
+"who": "power_walker",
+"does": "walk",
+"at": [
+18.8,
+-17,
+18.8
+],
+"speed": 3.8,
+"loop": [
+[
+18.8,
+18.8
+],
+[
+18.8,
+-18.8
+],
+[
+-18.8,
+-18.8
+],
+[
+-18.8,
+18.8
+]
+]
+}
+]
+},
+{
+"id": "green",
+"type": "green",
+"at": [
+11.5,
+-18.3,
+-11.5
+],
+"size": [
+11,
+1.3,
+11
+],
+"cup": [
+2,
+-1.5
+],
+"color": "4c7f3c",
+"locked": true
+}
+]
+}
