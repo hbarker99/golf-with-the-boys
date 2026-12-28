@@ -292,6 +292,7 @@ const POLISHED := """	float polish = hard * (1.0 - path) * (1.0 - kerb) * (1.0 -
 const CAFE_CORNER := Vector3(8.48, -6.56, 42.88)
 const CAFE_ALONG := Vector3(0.9927, 0.0, 0.1203)
 const CAFE_OUT := Vector3(-0.1203, 0.0, 0.9927)
+const KNOBS := [Vector2(2.29, 2.04), Vector2(3.9, 1.64), Vector2(5.04, 1.91), Vector2(6.72, 1.65)]
 ## A board with things written on it, from lincoln-cafe.webp.
 const PRINTED := """
 shader_type spatial;
@@ -302,6 +303,8 @@ void fragment() {
 	SPECULAR = 0.35;
 }
 """
+## Materials with these are moved by the gadget that made them, all the time, so they mustn't be swapped for a copy.
+const MOVED := ["uniform float stride", "uniform float hit"]
 const AIR := ["ambient_light_energy", "ambient_light_color", "ambient_light_sky_contribution", "sky", "fog_enabled", "fog_light_color",
 		"fog_density", "fog_sky_affect", "fog_sun_scatter", "ssao_enabled", "ssao_radius", "ssao_intensity", "ssao_power", "ssao_light_affect",
 		"tonemap_mode", "tonemap_exposure", "tonemap_white", "adjustment_contrast", "adjustment_saturation"]
@@ -312,6 +315,8 @@ const LAMP := 3.45
 
 var _course: Course
 var _look := "off"
+## Whether it was taken off because the hole went out of sight.
+var _hidden := false
 var _shapes := ""
 var _air: Environment
 var _sun: DirectionalLight3D
@@ -320,6 +325,8 @@ var _sun_before := {}
 ## What wore something else: [the thing, which surface or -1 for all of it, what it wore].
 var _dressed: Array[Array] = []
 var _copies := {}
+## Materials that kept their place and got other code: [the material, the code it had].
+var _reshaded: Array[Array] = []
 ## What had a piece taken out for the cafe, and its whole shape.
 var _cut := {}
 ## Kept between holes, like the street's own.
@@ -342,6 +349,18 @@ func _ready() -> void:
 
 func lit() -> void:
 	if _look != "off":
+		wear.call_deferred(_look)
+
+
+## On the ride to the next hole this one is hidden halfway, and the next one shows. That one has light of its own.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_VISIBILITY_CHANGED or not is_inside_tree():
+		return
+	if not is_visible_in_tree() and not _before.is_empty():
+		take_off()
+		_hidden = true
+	elif is_visible_in_tree() and _hidden:
+		_hidden = false
 		wear.call_deferred(_look)
 
 
@@ -378,6 +397,9 @@ func take_off() -> void:
 			else:
 				each[0].set_surface_override_material(each[1], each[2])
 	_dressed.clear()
+	for each in _reshaded:
+		each[0].shader = each[1]
+	_reshaded.clear()
 	for shape: Variant in _cut:
 		if is_instance_valid(shape):
 			_swap(shape, _cut[shape])
@@ -536,6 +558,13 @@ func _copy(from: Material, look: Dictionary) -> ShaderMaterial:
 	var plain := from as ShaderMaterial
 	if plain == null or plain.shader == null:
 		return null
+	for each: String in MOVED:
+		if each in plain.shader.code:
+			if look.has("bounced_light") and _bake() and not "light_place(" in plain.shader.code:
+				_reshaded.append([plain, plain.shader])
+				plain.shader = _code(_bouncing(plain.shader.code))
+				_lay_light(plain, look.bounced_light)
+			return null
 	var key := [plain, look]
 	if _copies.has(key):
 		return _copies[key]
@@ -704,20 +733,20 @@ func _light_lamps(bright: float) -> void:
 
 ## Where the cafe is, to find what's in the way.
 func _cafe_box() -> AABB:
-	return AABB(_at_cafe(1.05, -1.6, -1.5), Vector3.ZERO).expand(_at_cafe(3.93, 1.44, 0.12)).expand(_at_cafe(1.05, 1.44, 0.12)).expand(_at_cafe(3.93, -1.6, -1.5))
+	return AABB(_at_cafe(1.05, -1.6, -1.5), Vector3.ZERO).expand(_at_cafe(6.95, 2.25, 0.12)).expand(_at_cafe(1.05, 2.25, 0.12)).expand(_at_cafe(6.95, -1.6, -1.5))
 
 
 func _at_cafe(along: float, up: float, out: float) -> Vector3:
 	return CAFE_CORNER + (CAFE_ALONG * along + Vector3.UP * up + CAFE_OUT * out) * 1.6
 
 
-## Whether a place is where the old entrance was: the opening, the board over it, or the knob that was in the way.
+## Whether a place is where the old entrance was: the opening, the board over it, or one of the plain knobs that the flower baskets hang in place of.
 static func _in_the_way(at: Vector3) -> bool:
 	var off := at - CAFE_CORNER
 	var on := Vector3(off.dot(CAFE_ALONG), off.y, off.dot(CAFE_OUT)) / 1.6
 	return (on.x > 1.285 and on.x < 3.815 and on.y > -1.6 and on.y < 1.13 and on.z > -1.5 and on.z < 0.001) \
 			or (on.x > 1.05 and on.x < 3.93 and on.y > 1.0 and on.y < 1.44 and on.z > 0.012 and on.z < 0.12) \
-			or (on.z > 0.002 and on.z < 0.07 and Vector2(on.x - 3.9, on.y - 1.64).length() < 0.19)
+			or (on.z > 0.002 and on.z < 0.07 and KNOBS.any(func(knob: Vector2) -> bool: return Vector2(on.x, on.y).distance_to(knob) < 0.19))
 
 
 ## Takes the old cafe entrance, and the grass that grew in it, out of a shape. It's done once, to the shape. In its
