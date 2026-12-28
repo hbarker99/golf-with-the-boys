@@ -41,6 +41,69 @@ void fragment() {
 	SPECULAR = 0.0;
 }
 """
+## The same light on real stone: `relief` is how high it stands. The light in the picture has no way it comes from, so that
+## is taken from where on the stone it gets brighter. Damp stone shines a little when you look along it.
+const WORN := """
+shader_type spatial;
+uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D relief : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D light : filter_linear, repeat_disable;
+uniform vec2 covers = vec2(1.0);
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float shaded = 0.0;
+uniform float deep = 0.13;
+uniform float damp = 1.0;
+const vec3 GREY = vec3(0.3, 0.59, 0.11);
+vec3 lit_at(vec2 on) {
+	vec3 lit = texture(light, on).rgb;
+	return lit * lit * 6.0;
+}
+void fragment() {
+	vec2 on = UV / covers;
+	vec3 to_right = dFdx(VERTEX);
+	vec3 to_below = dFdy(VERTEX);
+	vec2 across = dFdx(UV);
+	vec2 down = dFdy(UV);
+	vec3 r1 = cross(to_below, NORMAL);
+	vec3 r2 = cross(NORMAL, to_right);
+	float size = dot(to_right, r1);
+	size = abs(size) < 0.00000001 ? 0.00000001 : size;
+	vec3 along_u = (r1 * across.x + r2 * down.x) / size;
+	vec3 along_v = (r1 * across.y + r2 * down.y) / size;
+	float lod = max(log2(max(max(length(across / covers), length(down / covers)) * 1024.0, 0.001)), 0.0);
+	float near = 1.0 - smoothstep(1.5, 4.0, lod);
+	vec2 e = vec2(1.2 * exp2(lod)) / 1024.0;
+	vec2 rise = vec2(textureLod(relief, on + vec2(e.x, 0.0), lod).r - textureLod(relief, on - vec2(e.x, 0.0), lod).r,
+			textureLod(relief, on + vec2(0.0, e.y), lod).r - textureLod(relief, on - vec2(0.0, e.y), lod).r) / (2.0 * e * covers);
+	vec3 lean = (along_u * rise.x + along_v * rise.y) * deep * near;
+	vec3 out_ = normalize(NORMAL - lean);
+	// A step of 0.7 metres both ways over the stone, on the picture of the light.
+	vec2 right_ = dFdx(UV2) / max(length(to_right), 0.00001) * 0.7;
+	vec2 below_ = dFdy(UV2) / max(length(to_below), 0.00001) * 0.7;
+	vec3 lit = lit_at(UV2);
+	float here = dot(lit, GREY) + 0.02;
+	float to_r = clamp((dot(lit_at(UV2 + right_), GREY) - dot(lit_at(UV2 - right_), GREY)) / here, -1.0, 1.0);
+	float to_b = clamp((dot(lit_at(UV2 + below_), GREY) - dot(lit_at(UV2 - below_), GREY)) / here, -1.0, 1.0);
+	vec3 from = to_right / max(length(to_right), 0.00001) * to_r + to_below / max(length(to_below), 0.00001) * to_b;
+	// A bit from above as well, so that nothing is quite flat.
+	from += (VIEW_MATRIX * vec4(0.0, 0.35, 0.0, 0.0)).xyz;
+	from -= NORMAL * dot(from, NORMAL);
+	vec3 way = normalize(NORMAL * 0.9 + from);
+	lit *= clamp(dot(out_, way) / max(dot(NORMAL, way), 0.2), 0.15, 1.9);
+	vec3 own = texture(picture, on).rgb * tint.rgb;
+	float height = mix(0.55, texture(relief, on).r, near);
+	own *= mix(0.80, 1.06, smoothstep(0.1, 0.62, height));
+	vec3 all = own * (lit * 1.25 + vec3(0.030, 0.034, 0.045)) * 2.35;
+	float edge = pow(1.0 - clamp(dot(out_, VIEW), 0.0, 1.0), 4.0);
+	float spot = pow(max(dot(out_, normalize(way + VIEW)), 0.0), 40.0);
+	all += lit * damp * smoothstep(0.35, 0.7, height) * (edge * 0.35 + spot * 0.10);
+	all = 1.0 - exp(-all);
+	ALBEDO = all * shaded;
+	EMISSION = all * (1.0 - shaded);
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+}
+"""
 ## A flame is a square with all its corners in one place. This opens it out towards the camera.
 const FLAME := """
 shader_type spatial;
@@ -119,7 +182,8 @@ void fragment() {
 }
 """
 
-static var _rooms := {}
+## Both rooms, for each kind of stone.
+static var _both := {}
 static var _folk := {}
 static var _pictures := {}
 static var _shaders := {}
@@ -127,6 +191,9 @@ static var _flame_mesh: ArrayMesh
 
 var _course: Course
 var _on := true
+## "worn" is real stone with joints you can see into. Otherwise it's painted.
+var _stone := ""
+var _rooms := {}
 var _deep := 0.05
 var _people: Node3D
 var _speech: Label3D
@@ -171,6 +238,7 @@ static func flame(on: Node3D, at: Vector3, size: float, under := false) -> MeshI
 func setup(piece: Piece) -> void:
 	_course = piece.course
 	_on = bool(piece.data.get("on", true))
+	_stone = str(piece.data.get("stone", ""))
 
 
 func _ready() -> void:
@@ -237,6 +305,7 @@ func _read() -> bool:
 	var textures := _course.gadget_folder.path_join("../textures").simplify_path()
 	if _folk.is_empty():
 		_folk = _model(models.path_join("lincoln-dungeon-folk.glb"))
+	_rooms = _both.get(_stone, {})
 	if not _rooms.is_empty():
 		return not _folk.is_empty()
 	var rooms := _model(models.path_join("lincoln-dungeon.glb"))
@@ -253,8 +322,25 @@ func _read() -> bool:
 			var stone := str(shape.surface_get_material(i).resource_name)
 			var look := paint(LIT)
 			look.set_shader_parameter("light", light)
+			if _stone == "worn" and (STONES.has(stone) or stone == "wood"):
+				look = paint(WORN)
+				look.set_shader_parameter("light", light)
+			if _stone == "worn" and stone == "wood":
+				look.set_shader_parameter("picture", _picture(textures.path_join("lincoln-new-wood.webp")))
+				look.set_shader_parameter("relief", _picture(textures.path_join("lincoln-new-wood-height.webp")))
+				look.set_shader_parameter("covers", Vector2(5.0, 1.6))
+				look.set_shader_parameter("deep", 0.05)
+				look.set_shader_parameter("damp", 0.3)
 			if STONES.has(stone):
-				var picture := _picture(textures.path_join("lincoln-dungeon-%s.webp" % ("ring" if stone == "ringd" else stone)))
+				var kind := "ring" if stone == "ringd" else stone
+				var picture := _picture(textures.path_join(("lincoln-new-dungeon-%s.webp" if _stone == "worn" and stone != "rib" else "lincoln-dungeon-%s.webp") % kind))
+				if _stone == "worn" and stone == "rib":
+					picture = _picture(textures.path_join("lincoln-new-limestone-dressed.webp"))
+					look.set_shader_parameter("relief", _picture(textures.path_join("lincoln-new-render-height.webp")))
+					look.set_shader_parameter("tint", Color("c8b594"))
+				elif _stone == "worn":
+					look.set_shader_parameter("relief", _picture(textures.path_join("lincoln-new-dungeon-%s-height.webp" % kind)))
+					look.set_shader_parameter("deep", 0.13 if kind == "wall" else 0.09)
 				if picture == null:
 					return false
 				look.set_shader_parameter("picture", picture)
@@ -272,6 +358,7 @@ func _read() -> bool:
 				look.set_shader_parameter("shaded", 0.4)
 			shape.surface_set_material(i, look)
 	_rooms = rooms
+	_both[_stone] = rooms
 	return not _folk.is_empty()
 
 

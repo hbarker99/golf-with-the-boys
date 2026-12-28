@@ -42,6 +42,8 @@ const LOOKS := {
 			"sky": [1.0, 0.93, 0.86], "haze": "f6d9b4", "fog": 0.0011, "fog_color": "f0c795", "glare": 0.1, "deep": 5.0, "film": true, "contrast": 1.06, "colour": 1.05, "matched": true, "things": true, "rooms": 1.0, "bounced_light": 1.65},
 	"yard": {"sun_turn": [-25, -60, 0], "sun": "ffbf7d", "sun_energy": 2.0, "soft": 1.6, "ambient": 2.6, "bounce": "ffe0c4", "bounced": 0.2,
 			"sky": [1.0, 0.93, 0.86], "haze": "f6d9b4", "fog": 0.0005, "fog_color": "f0c795", "glare": 0.05, "deep": 5.0, "film": true, "contrast": 1.06, "colour": 1.05, "matched": true, "things": true, "many": true, "rooms": 1.0, "bounced_light": 1.65},
+	"night": {"sun_turn": [-26, 25, 0], "sun": "b9ccff", "sun_energy": 1.15, "soft": 0.9, "shell": 60.0, "ambient": 1.0, "bounce": "3e5284", "bounced": 0.0,
+			"stars": true, "fog": 0.0016, "fog_color": "24345c", "glare": 0.1, "film": true, "contrast": 1.05, "colour": 1.05},
 	# `shell` is how far behind the camera's view things still keep the sun out: the walls are a long way off.
 	"chapel": {"sun_turn": [-11, 18.4, 0], "shell": 120.0, "sun": "ffcc99", "sun_energy": 2.4, "soft": 1.2, "ambient": 1.0, "bounce": "ffe0c4", "bounced": 0.0,
 			"film": true, "contrast": 1.05, "colour": 1.05, "matched": true, "things": true, "many": true, "wood": true, "bounced_light": 3.1},
@@ -244,6 +246,59 @@ const GROUNDS := """uniform sampler2D turf : filter_linear_mipmap_anisotropic, r
 uniform sampler2D turf_relief : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D gravels : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D gravels_relief : filter_linear_mipmap_anisotropic, repeat_enable;
+"""
+## A clear night with a full moon, and some thin cloud that catches its light.
+const STARS := """
+shader_type sky;
+uniform vec3 moon = vec3(0.0, 0.5, 0.8);
+float some(vec2 p) {
+	return fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453);
+}
+float smoothly(vec2 p) {
+	vec2 f = smoothstep(0.0, 1.0, fract(p));
+	return mix(mix(some(p), some(p + vec2(1, 0)), f.x), mix(some(p + vec2(0, 1)), some(p + vec2(1, 1)), f.x), f.y);
+}
+float cloudy(vec2 p) {
+	float sum = 0.0;
+	float part = 0.5;
+	for (int i = 0; i < 5; i++) {
+		sum += part * smoothly(p);
+		p = mat2(vec2(1.6, 1.2), vec2(-1.2, 1.6)) * p + 3.7;
+		part *= 0.5;
+	}
+	return sum;
+}
+float star(vec2 p, float share) {
+	vec2 cell = floor(p);
+	if (some(cell) > share) { return 0.0; }
+	vec2 at = vec2(some(cell + 11.0), some(cell + 29.0)) * 0.6 + 0.2;
+	float bright = pow(some(cell + 47.0), 3.0) * 0.9 + 0.1;
+	return bright * smoothstep(0.16, 0.0, length(fract(p) - at) * (1.5 - bright * 0.6));
+}
+void sky() {
+	vec3 way = normalize(EYEDIR);
+	vec3 m = normalize(moon);
+	float near = max(dot(way, m), 0.0);
+	float up = max(way.y, 0.0);
+	vec3 all = mix(vec3(0.135, 0.185, 0.33), vec3(0.022, 0.036, 0.095), pow(up, 0.45));
+	all += vec3(0.16, 0.21, 0.33) * pow(near, 7.0) * 0.55;
+	if (!AT_CUBEMAP_PASS && way.y > 0.0) {
+		vec3 a = abs(way);
+		vec2 on = a.y > a.x && a.y > a.z ? way.xz / a.y : a.x > a.z ? way.yz / a.x + 5.0 : way.xy / a.z + 9.0;
+		float stars = star(on * 46.0, 0.22) + star(on * 95.0 + 31.0, 0.18) * 0.5;
+		vec2 p = way.xz / (way.y + 0.16);
+		float cloud = smoothstep(0.42, 0.82, cloudy(p * vec2(0.9, 1.7) + vec2(TIME * 0.004, 0.0)));
+		cloud *= smoothstep(0.0, 0.14, way.y);
+		all += vec3(0.85, 0.92, 1.0) * stars * smoothstep(0.02, 0.25, way.y) * (1.0 - cloud) * (1.0 - 0.8 * pow(near, 30.0));
+		float disc = smoothstep(0.99936, 0.99952, near);
+		vec3 face = vec3(1.0, 0.97, 0.88) * (0.86 + 0.24 * smoothly((way.xy - m.xy) * 95.0 + 40.0) - 0.16 * smoothly((way.xy - m.xy) * 40.0 + 9.0));
+		all = mix(all, face * 1.25, disc);
+		vec3 lit = vec3(0.10, 0.14, 0.25) + vec3(0.62, 0.70, 0.86) * pow(near, 14.0) + vec3(0.10, 0.13, 0.20) * pow(near, 2.0);
+		all = mix(all, lit, cloud * mix(0.62, 0.42, disc));
+		all += vec3(0.75, 0.80, 0.92) * (pow(near, 420.0) * 0.45 + pow(near, 60.0) * 0.12);
+	}
+	COLOR = all;
+}
 """
 ## The chapel's stalls and floor as varnished pine, and lime on its walls that isn't quite flat. The grain runs up what
 ## stands, and along rails and boards. Added to the end of chapel_room.gd's own code.
@@ -648,6 +703,14 @@ func _breathe(look: Dictionary) -> void:
 	_air.tonemap_exposure = look.get("exposure", _air.tonemap_exposure)
 	_air.adjustment_contrast = look.get("contrast", _air.adjustment_contrast)
 	_air.adjustment_saturation = look.get("colour", _air.adjustment_saturation)
+	if look.has("stars"):
+		var night := ShaderMaterial.new()
+		night.shader = _code(STARS)
+		night.set_shader_parameter("moon", _sun.global_basis.z)
+		var dark := Sky.new()
+		dark.radiance_size = Sky.RADIANCE_SIZE_32
+		dark.sky_material = night
+		_air.sky = dark
 	if not look.has("sky"):
 		return
 	var way := _sun.global_basis.z
