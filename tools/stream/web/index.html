@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#22262d">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Golf with the Gang</title>
+<meta name="description" content="Somebody has asked you to play golf. Too late to say no.">
+<meta property="og:title" content="Golf with the Gang">
+<meta property="og:description" content="Somebody has asked you to play golf. Too late to say no.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23f3f1ea'/%3E%3Crect x='1.4' y='6' width='13.2' height='4' fill='%23dd4b3e'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="ball.js" defer></script>
+<script src="pads.js" defer></script>
+<script src="film.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<main id="join">
+	<div id="scene">
+		<img id="island" src="island.jpg" alt="">
+		<h1>Golf with<br>the Gang</h1>
+		<div id="balls"></div>
+	</div>
+	<div id="sheet">
+		<form id="form" autocomplete="off">
+			<div class="roll">
+				<p id="greeting">Somebody has asked you to play golf. Too late to say no.</p>
+				<section id="code-part">
+					<label for="code">Code</label>
+					<input id="code" maxlength="8" autocapitalize="characters" spellcheck="false" placeholder="On the host's screen">
+				</section>
+				<section>
+					<h2 id="names">Your name</h2>
+					<ul id="players"></ul>
+				</section>
+				<div class="row">
+					<span id="here">Playing from here</span>
+					<div class="count">
+						<button type="button" id="fewer" aria-label="One fewer">&minus;</button>
+						<output id="count">1</output>
+						<button type="button" id="more" aria-label="One more">+</button>
+					</div>
+				</div>
+			</div>
+			<p id="problem" role="alert" hidden></p>
+			<div id="ends">
+				<button type="button" id="customise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20c3.5 0 5-1.2 5-3.2A2.6 2.6 0 0 0 6.4 14.2C4.2 14.2 4.8 17.8 4 20z" fill="currentColor"/><path d="M9.5 14L18.5 4.5l1.5 1.5L10.8 15.2"/></svg><span>Customise your ball</span></button>
+				<button id="go" class="main">Join the game</button>
+			</div>
+		</form>
+		<section id="dress" hidden>
+			<div id="kinds"></div>
+			<div id="choices" class="roll"></div>
+			<button type="button" class="main" id="dressed">Looks good</button>
+		</section>
+		<section id="going" hidden>
+			<h2>Getting you in</h2>
+			<ol id="steps"><li id="found">Finding the game</li><li id="fetched">Getting the picture</li></ol>
+			<p id="meanwhile" role="status"></p>
+		</section>
+		<section id="trouble" hidden>
+			<h2 id="trouble-title"></h2>
+			<p id="trouble-text" role="alert"></p>
+			<button type="button" class="main" id="retry">Try again</button>
+		</section>
+	</div>
+</main>
+
+<div id="play" hidden>
+	<video id="picture" playsinline autoplay muted disablepictureinpicture></video>
+	<canvas id="film" hidden></canvas>
+	<audio id="sound" autoplay></audio>
+	<div id="wait"><p id="wait-text">Ringing the host</p></div>
+	<div id="top">
+		<p id="turn"></p>
+		<div id="tools">
+			<button type="button" id="mute" title="Turn the sound off" aria-label="Turn the sound off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+			<button type="button" id="edit" title="Customise" aria-label="Customise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20c3.5 0 5-1.2 5-3.2A2.6 2.6 0 0 0 6.4 14.2C4.2 14.2 4.8 17.8 4 20z" fill="currentColor"/><path d="M9.5 14L18.5 4.5l1.5 1.5L10.8 15.2"/></svg></button>
+			<button type="button" id="view" title="Fill the screen" aria-label="Fill the screen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M9.5 9.5L7 12l2.5 2.5M14.5 9.5L17 12l-2.5 2.5"/></svg></button>
+			<button type="button" id="full" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+			<button type="button" id="delay" hidden title="Time to the host and back">&ndash; ms</button>
+		</div>
+	</div>
+	<div id="touch" hidden>
+		<div id="power"><div id="bar"><span>Power</span><div id="levels"><i></i><i></i><i></i><i></i></div></div></div>
+		<button type="button" id="hit">Hit</button>
+		<div id="dial"></div>
+	</div>
+	<button type="button" id="unhear" hidden>Tap for sound</button>
+	<p id="note" hidden></p>
+	<p id="help"></p>
+</div>
+
+</body>
+</html>

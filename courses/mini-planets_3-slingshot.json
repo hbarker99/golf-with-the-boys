@@ -1,0 +1,572 @@
+{
+ "name": "Mini planets: Slingshot",
+ "area": [
+  -120,
+  -260,
+  240,
+  380
+ ],
+ "lost_below": -60,
+ "lost_above": 190,
+ "lost_after": 35,
+ "clubs": [
+  "putter"
+ ],
+ "sky": {
+  "top": "0b1a33",
+  "horizon": "23476b",
+  "bottom": "2a1f4a",
+  "sun": "ffecd0",
+  "ambient": "b4b8e6",
+  "sun_energy": 1.0,
+  "ambient_energy": 0.75,
+  "sun_turn": [
+   -40,
+   -50,
+   0
+  ],
+  "shadows": 160
+ },
+ "spots": [
+  [
+   "Tee",
+   [
+    0,
+    68.2,
+    0
+   ],
+   0
+  ],
+  [
+   "Halfway moon",
+   [
+    0,
+    24.999,
+    -91.708
+   ],
+   0
+  ],
+  [
+   "Giant",
+   [
+    0,
+    77.494,
+    -64.9
+   ],
+   0
+  ],
+  [
+   "Flag moon",
+   [
+    0,
+    88.507,
+    -117.795
+   ],
+   0
+  ]
+ ],
+ "tour": [
+  {
+   "path": [
+    [
+     150,
+     95,
+     30
+    ],
+    [
+     125,
+     75,
+     -70
+    ],
+    [
+     95,
+     60,
+     -120
+    ]
+   ],
+   "look": [
+    [
+     0,
+     60,
+     -40
+    ],
+    [
+     0,
+     55,
+     -70
+    ],
+    [
+     0,
+     55,
+     -85
+    ]
+   ],
+   "seconds": 5
+  },
+  {
+   "path": [
+    [
+     -22,
+     72,
+     -8
+    ],
+    [
+     -20,
+     95,
+     -60
+    ],
+    [
+     -18,
+     102,
+     -95
+    ]
+   ],
+   "look": [
+    [
+     0,
+     64,
+     -40
+    ],
+    [
+     0,
+     70,
+     -90
+    ],
+    [
+     0,
+     76,
+     -120
+    ]
+   ],
+   "seconds": 4
+  },
+  {
+   "path": [
+    [
+     26,
+     98,
+     -128
+    ],
+    [
+     8,
+     96,
+     -134
+    ]
+   ],
+   "look": [
+    0,
+    86,
+    -120
+   ],
+   "seconds": 2.5
+  }
+ ],
+ "pieces": [
+  {
+   "id": "tee-moon",
+   "type": "planet",
+   "at": [
+    0,
+    60,
+    0
+   ],
+   "radius": 8,
+   "color": "c9cfcf",
+   "grab": 16,
+   "air": 0.15,
+   "sway": [
+    1,
+    0,
+    0
+   ],
+   "degrees": 94,
+   "period": 34
+  },
+  {
+   "id": "giant",
+   "type": "planet",
+   "at": [
+    0,
+    60,
+    -75
+   ],
+   "radius": 20,
+   "color": "f0a878",
+   "pull": 16,
+   "grab": 14,
+   "air": 0.2,
+   "spin": [
+    -3,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "halfway-moon",
+   "type": "planet",
+   "at": [
+    0,
+    12,
+    -94
+   ],
+   "radius": 13,
+   "color": "4bb8a9",
+   "pull": 16,
+   "grab": 20,
+   "air": 0.2,
+   "spin": [
+    15,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "flag-moon",
+   "type": "planet",
+   "at": [
+    0,
+    76,
+    -120
+   ],
+   "radius": 12.5,
+   "color": "6f87d8",
+   "pull": 24,
+   "grab": 30,
+   "air": 0.6,
+   "cup": [
+    0.35,
+    0.9,
+    -0.3
+   ]
+  },
+  {
+   "id": "tee-kerb",
+   "type": "script",
+   "file": "kerb.gd",
+   "at": [
+    0,
+    60,
+    0
+   ],
+   "radius": 8,
+   "side": 3
+  },
+  {
+   "id": "satellite",
+   "type": "script",
+   "file": "satellite.gd",
+   "at": [
+    0,
+    28,
+    -42
+   ],
+   "turn": [
+    -45,
+    0,
+    0
+   ],
+   "length": 13,
+   "width": 5,
+   "seconds": 18,
+   "count": 3
+  },
+  {
+   "id": "satellite-2",
+   "type": "script",
+   "file": "satellite.gd",
+   "at": [
+    0,
+    41,
+    -104
+   ],
+   "turn": [
+    60,
+    0,
+    0
+   ],
+   "length": 10,
+   "width": 4,
+   "seconds": -13,
+   "count": 3
+  },
+  {
+   "id": "satellite-3",
+   "type": "script",
+   "file": "satellite.gd",
+   "at": [
+    0,
+    85,
+    -43
+   ],
+   "turn": [
+    15,
+    0,
+    0
+   ],
+   "length": 13,
+   "width": 4,
+   "seconds": -14,
+   "count": 2
+  },
+  {
+   "id": "belt",
+   "type": "script",
+   "file": "asteroid_belt.gd",
+   "at": [
+    0,
+    60,
+    -75
+   ],
+   "turn": [
+    -8,
+    0,
+    0
+   ],
+   "radius": 32,
+   "count": 15,
+   "seconds": 48,
+   "scatter": [
+    2,
+    7
+   ]
+  },
+  {
+   "id": "dust",
+   "type": "script",
+   "file": "space_dust.gd",
+   "at": [
+    0,
+    60,
+    -70
+   ],
+   "radius": 75,
+   "slow": 0.1,
+   "after": 12
+  },
+  {
+   "id": "storm",
+   "type": "script",
+   "file": "storm.gd",
+   "at": [
+    0,
+    42.679,
+    -65.0
+   ],
+   "turn": [
+    150,
+    0,
+    0
+   ],
+   "radius": 5,
+   "throw": [
+    0,
+    -6.5,
+    24.2
+   ],
+   "wobble": 4
+  },
+  {
+   "id": "clay",
+   "type": "script",
+   "file": "clay_look.gd",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "middle": [
+    0,
+    60,
+    -70
+   ],
+   "stars": 80,
+   "planets": {
+    "tee-moon": "moon",
+    "giant": "giant",
+    "halfway-moon": "ice",
+    "flag-moon": "grass"
+   },
+   "far": [
+    {
+     "at": [
+      -210,
+      190,
+      -330
+     ],
+     "radius": 34,
+     "color": "6f6bd0",
+     "ring": "d9b8e8"
+    },
+    {
+     "at": [
+      260,
+      60,
+      -300
+     ],
+     "radius": 17,
+     "color": "d0708a"
+    },
+    {
+     "at": [
+      -250,
+      -60,
+      60
+     ],
+     "radius": 22,
+     "color": "4fa8a0"
+    }
+   ],
+   "props": [
+    {
+     "on": "tee-moon",
+     "model": "buggy",
+     "way": [
+      -0.64,
+      0.94,
+      -0.342
+     ],
+     "face": [
+      -0.5,
+      0,
+      -1
+     ],
+     "size": 0.85
+    },
+    {
+     "on": "tee-moon",
+     "model": "astronaut",
+     "way": [
+      0.64,
+      0.899,
+      -0.438
+     ],
+     "face": [
+      -0.7,
+      0.2,
+      -0.6
+     ],
+     "size": 0.95
+    },
+    {
+     "on": "tee-moon",
+     "model": "lander",
+     "way": [
+      0.8,
+      0.5,
+      0.866
+     ],
+     "face": [
+      0,
+      0,
+      1
+     ],
+     "size": 0.8
+    },
+    {
+     "on": "flag-moon",
+     "model": "clubhouse",
+     "way": [
+      -0.6,
+      0.8,
+      0.02
+     ],
+     "face": [
+      0.35,
+      0,
+      1
+     ],
+     "size": 1.15
+    }
+   ],
+   "scatter": [
+    {
+     "on": "flag-moon",
+     "models": [
+      "pine",
+      "bush"
+     ],
+     "count": 52,
+     "size": [
+      0.7,
+      1.3
+     ],
+     "lane": 2.6,
+     "clear": [
+      [
+       0.35,
+       0.9,
+       -0.3,
+       0.42
+      ],
+      [
+       -0.6,
+       0.8,
+       0.02,
+       0.36
+      ],
+      [
+       -0.35,
+       0.8,
+       0.5,
+       0.3
+      ]
+     ]
+    },
+    {
+     "on": "halfway-moon",
+     "models": [
+      "ice"
+     ],
+     "count": 34,
+     "size": [
+      0.6,
+      1.4
+     ],
+     "lane": 5.2
+    }
+   ]
+  },
+  {
+   "id": "ride",
+   "type": "script",
+   "file": "planet_ride.gd",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "kind": "comet",
+   "to": "mini-planets_4-the-mine",
+   "away": [
+    0.119,
+    -0.099,
+    -0.988
+   ],
+   "cup": [
+    4.327,
+    87.126,
+    -123.709
+   ],
+   "up": [
+    0.346,
+    0.89,
+    -0.297
+   ],
+   "tee": [
+    0.062,
+    59.422,
+    -3.983
+   ],
+   "tee_up": [
+    -0.002,
+    0.994,
+    -0.105
+   ],
+   "tee_ahead": [
+    -0.018,
+    -0.105,
+    -0.994
+   ]
+  }
+ ]
+}

@@ -1,0 +1,336 @@
+{
+ "name": "Lincoln 2: Castle Hill square",
+ "clubs": ["putter"],
+ "area": [-140, -175, 255, 135],
+ "lost_below": 2,
+ "lost_above": 80,
+ "sky": {
+  "top": "5f9bd6",
+  "horizon": "cfe0ec",
+  "bottom": "8d8a80",
+  "ambient": "b9cbee",
+  "ambient_energy": 0.85,
+  "sun": "ffe8c9",
+  "sun_energy": 1.15,
+  "sun_turn": [-40.6, -51.4, 0],
+  "shadows": 150
+ },
+ "tour": [
+  {
+   "path": [
+    [-78.4, 24.0, -131.2],
+    [-59.2, 19.2, -102.4],
+    [-27.2, 14.4, -91.2]
+   ],
+   "look": [
+    [-4.8, 11.2, -92.8],
+    [27.2, 11.2, -88.0],
+    [68.8, 14.4, -84.8]
+   ],
+   "seconds": 6
+  },
+  {
+   "path": [
+    [-27.2, 14.4, -91.2],
+    [8.0, 14.15, -94.4],
+    [43.2, 11.14, -90.4]
+   ],
+   "look": [
+    [68.8, 14.4, -84.8],
+    [75.2, 12.8, -83.2],
+    [70.08, 11.15, -84.8]
+   ],
+   "seconds": 5
+  },
+  {
+   "path": [
+    [43.2, 11.14, -90.4],
+    [14.4, 12.52, -92.8],
+    [-10.4, 10.1, -91.04]
+   ],
+   "look": [
+    [70.08, 11.15, -84.8],
+    [70.08, 11.15, -84.8],
+    [70.08, 11.15, -84.8]
+   ],
+   "seconds": 4
+  }
+ ],
+ "spots": [
+  [
+   "Where Steep Hill comes out",
+   [-4.8, 7.05, -90.56],
+   -94.5
+  ],
+  [
+   "By the cathedral gate",
+   [59.2, 8.19, -86.4],
+   90.0
+  ],
+  [
+   "The market",
+   [-11.2, 7.28, -91.2],
+   79.1
+  ],
+  [
+   "Judges' Lodgings",
+   [-62.4, 8.47, -105.6],
+   67.9
+  ]
+ ],
+ "pieces": [
+  {
+   "id": "view",
+   "type": "script",
+   "file": "lincoln_view.gd",
+   "at": [0, 0, 0],
+   "model": "lincoln-view.glb",
+   "scale": 1.6
+  },
+  {
+   "id": "street",
+   "type": "script",
+   "file": "lincoln_street.gd",
+   "at": [0, 0, 0],
+   "shapes": "lincoln_2-castle-square.ground",
+   "models": ["lincoln-buildings.glb", "lincoln-plain.glb"],
+   "things": "lincoln-things.glb"
+  },
+  {
+   "id": "life",
+   "type": "script",
+   "file": "lincoln_life.gd",
+   "people": "lincoln-people.glb",
+   "at": [0, 0, 0],
+   "shapes": "lincoln_2-castle-square.ground",
+   "things": "lincoln-things.glb"
+  },
+  {
+   "id": "gates",
+   "type": "script",
+   "file": "square_gates.gd",
+   "at": [0, 0, 0],
+   "shapes": "lincoln_2-castle-square.ground",
+   "arch": [46.71, 202.91, -14.64],
+   "slow": 0.1
+  },
+  {
+   "id": "market",
+   "type": "script",
+   "file": "square_market.gd",
+   "at": [0, 0, 0],
+   "shapes": "lincoln_2-castle-square.ground",
+   "stalls": [
+    ["cheese", -10.5, 198.4, 96, "LINCOLNSHIRE CHEESE"],
+    ["veg", -11, 205.6, 86, "FRESH VEG"],
+    ["bread", -12, 212.4, 80, "PLUM BREAD"],
+    ["sausages", -20, 202.2, 98, "LINCOLNSHIRE SAUSAGES"],
+    ["flowers", -20.5, 208.9, 84, "FLOWERS"],
+    ["honey", -21.5, 216.2, 75, "HONEY & JAM"],
+    ["bread", -29.5, 203.6, 100, "PIES & PASTIES"],
+    ["cheese", -31, 211.0, 78, "HASLET & PORK PIES"]
+   ],
+   "crates": [
+    [-11.4, 208.95, 83, 3, 2],
+    [-20.9, 212.5, 80, 4, 2]
+   ]
+  },
+  {
+   "id": "shoppers",
+   "type": "script",
+   "file": "square_shoppers.gd",
+   "at": [0, 0, 0],
+   "shapes": "lincoln_2-castle-square.ground",
+   "walkers": [
+    {
+     "who": "walker_a",
+     "speed": 1.2,
+     "from": 0,
+     "loop": [
+      [-7, 202],
+      [-7, 214.8],
+      [-15.8, 215],
+      [-16, 206],
+      [-15.6, 201.5]
+     ]
+    },
+    {
+     "who": "walker_b",
+     "speed": 1.0,
+     "from": 0.5,
+     "loop": [
+      [-16, 199.6],
+      [-16, 214],
+      [-25.5, 214.5],
+      [-25.5, 200.8]
+     ]
+    },
+    {
+     "who": "walker_c",
+     "speed": 1.4,
+     "from": 0.2,
+     "loop": [
+      [-25.5, 206.5],
+      [-35.8, 207],
+      [-36.5, 216.5],
+      [-26, 217.5],
+      [-25.5, 212]
+     ]
+    },
+    {
+     "who": "walker_d",
+     "speed": 1.3,
+     "from": 0.7,
+     "loop": [
+      [-6.5, 202],
+      [-15.5, 202],
+      [-25.5, 205.6],
+      [-36, 207],
+      [-36, 215],
+      [-25.5, 214.2],
+      [-16, 215.2],
+      [-6.5, 215.4]
+     ]
+    },
+    {
+     "who": "walker_e",
+     "speed": 0.8,
+     "from": 0.35,
+     "loop": [
+      [-7.4, 215.2],
+      [-15.4, 216.4],
+      [-15.8, 205.6],
+      [-15.2, 201.6],
+      [-7, 201.8]
+     ]
+    },
+    {
+     "who": "walker_f",
+     "speed": 1.8,
+     "from": 0.1,
+     "loop": [
+      [-26, 201.4],
+      [-26.4, 214.8],
+      [-37, 216],
+      [-37.6, 206.5]
+     ]
+    },
+    {
+     "who": "walker_c",
+     "speed": 1.2,
+     "from": 0,
+     "loop": [
+      [6, 209.4],
+      [22, 210.4],
+      [38, 208.5],
+      [38, 204.5],
+      [22, 205.2],
+      [6, 207.6]
+     ]
+    },
+    {
+     "who": "walker_a",
+     "speed": 1.1,
+     "from": 0.6,
+     "loop": [
+      [-38, 215.5],
+      [-46, 217.5],
+      [-46.5, 213],
+      [-38, 208]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "guests",
+   "type": "script",
+   "file": "lincoln_guests.gd",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "guests": [
+    {
+     "who": "tyke",
+     "does": "hoover",
+     "at": [
+      14.4,
+      7.5,
+      -82.4
+     ],
+     "turn": -113
+    },
+    {
+     "who": "tube_tall",
+     "does": "tube",
+     "at": [
+      -10.5,
+      8,
+      -79.2
+     ],
+     "turn": 90,
+     "near": 2.0,
+     "seen": 260
+    },
+    {
+     "who": "tube_small",
+     "does": "tube",
+     "at": [
+      -11.5,
+      8,
+      -84.6
+     ],
+     "turn": 90,
+     "near": 1.8,
+     "seen": 200,
+     "size": 1.1
+    },
+    {
+     "who": "power_walker",
+     "does": "walk",
+     "at": [
+      -14.8,
+      8,
+      -101
+     ],
+     "speed": 4.4,
+     "back": true,
+     "loop": [
+      [
+       -14.8,
+       -101
+      ],
+      [
+       -14.8,
+       -82.2
+      ],
+      [
+       -28,
+       -82.2
+      ],
+      [
+       -31.5,
+       -86.5
+      ],
+      [
+       -45.6,
+       -89.8
+      ],
+      [
+       -46.2,
+       -104.8
+      ],
+      [
+       -62.4,
+       -105.6
+      ]
+     ]
+    }
+   ]
+  },
+  {"id": "band", "type": "script", "file": "square_band.gd", "at": [0, 0, 0], "shapes": "lincoln_2-castle-square.ground", "where": [7, 213.3, -12]},
+  {"id": "music", "type": "script", "file": "music.gd", "at": [0, 0, 0], "songs": ["private-music-brass-1.ogg", "private-music-brass-2.ogg"], "volume": -11},
+  {"id": "ride", "type": "script", "file": "lincoln_ride.gd", "at": [0, 0, 0], "kind": "knight", "ahead": true, "to": "lincoln_3-castle-yard", "shapes": "lincoln_2-castle-square.ground", "cup": [-91.63, 10.04, -117.31], "gate": [-102.1, -123.2], "tee": [-116.749, 13.1, -131.769, 47.5]}
+ ]
+}
