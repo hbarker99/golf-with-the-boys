@@ -38,14 +38,14 @@ void fragment() {
 	float out_ = min(1.0, (there.z / there.w) / VERTEX.z);
 	float sum = 0.0;
 	if (out_ > in_) {
-		for (int i = 0; i < 6; i++) {
-			vec3 p = from + way * mix(in_, out_, (float(i) + 0.5) / 6.0);
+		for (int i = 0; i < 4; i++) {
+			vec3 p = from + way * mix(in_, out_, (float(i) + 0.5) / 4.0);
 			float far = 0.5 - p.z;
 			vec2 side = smoothstep(vec2(0.5), vec2(0.5 - mix(0.06, 0.28, far)), abs(p.xy));
 			float bars = 1.0 - 0.45 * (1.0 - smoothstep(0.02, 0.07, abs(p.x))) * (1.0 - far);
 			sum += side.x * side.y * bars * exp(-far * 1.7) * smoothstep(1.0, 0.75, far);
 		}
-		sum *= (out_ - in_) / 6.0 * length(VERTEX);
+		sum *= (out_ - in_) / 4.0 * length(VERTEX);
 	}
 	// Dust is brightest when you look towards the light.
 	float towards = max(dot(normalize(VERTEX), normalize((VIEW_MATRIX * vec4(sunward, 0.0)).xyz)), 0.0);
@@ -81,6 +81,37 @@ func setup(piece: Piece) -> void:
 	air.shader = _shader()
 	_many(BoxMesh.new(), air, _shafts, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	_hide_beams.call_deferred()
+	_back_first.call_deferred()
+
+
+## The rows are a mesh each for the stalls and the floors, and what's drawn first in it is the bottom of the room. From
+## the tee and the back rows, where most shots are taken, that's all painted and then painted over. So draw the back
+## rows first: the faces stay as they are, only their order changes.
+func _back_first() -> void:
+	for shape: MeshInstance3D in _course.find_children("*", "MeshInstance3D", true, false):
+		var worn := shape.material_override as ShaderMaterial
+		if worn == null and shape.mesh and shape.mesh.get_surface_count():
+			worn = shape.get_active_material(0) as ShaderMaterial
+		if worn == null or worn.shader == null or not shape.mesh is ArrayMesh or shape.mesh.get_surface_count() != 1 \
+				or not ("float bevel = " in worn.shader.code or "float board = some(" in worn.shader.code):
+			continue
+		var arrays: Array = shape.mesh.surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var old: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] else PackedInt32Array(range(points.size()))
+		var faces := PackedInt64Array()
+		for i in old.size() / 3:
+			var at := points[old[i * 3]] + points[old[i * 3 + 1]] + points[old[i * 3 + 2]]
+			faces.append((int((400.0 - Vector2(at.x, at.z).length()) * 100.0) << 24) + i)
+		faces.sort()
+		var order := PackedInt32Array()
+		for each in faces:
+			var i := (each & 0xffffff) * 3
+			order.append_array([old[i], old[i + 1], old[i + 2]])
+		arrays[Mesh.ARRAY_INDEX] = order
+		var made := ArrayMesh.new()
+		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		made.surface_set_material(0, shape.mesh.surface_get_material(0))
+		shape.mesh = made
 
 
 func _hide_beams() -> void:

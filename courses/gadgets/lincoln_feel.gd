@@ -18,6 +18,8 @@ extends Node3D
 ##   matched         the matching set of surface pictures instead of the old ones: see NEW
 ##   things          the market's stalls, crates and doors, and everything else in plain paint: see STUFF
 ##   many            the same for what there are many of, drawn in one go: fences, bunting, bales and trees
+##   faces           the least light there is on the people who move, so their faces don't go dark in the shade. The
+##                   market's shade is about 0.5 by itself
 ##   glare           how far the sun spreads in the haze
 ##   cafe            the BookStop Cafe's own entrance, instead of a flat picture with grass in front: see _build_cafe
 ##   bounced_light   how strong the light is that comes off the walls, the road and the sky: see BOUNCED.
@@ -41,12 +43,12 @@ const LOOKS := {
 	"square": {"sun_turn": [-25, -60, 0], "sun": "ffbf7d", "sun_energy": 2.0, "soft": 1.6, "ambient": 2.6, "bounce": "ffe0c4", "bounced": 0.2,
 			"sky": [1.0, 0.93, 0.86], "haze": "f6d9b4", "fog": 0.0011, "fog_color": "f0c795", "glare": 0.1, "deep": 5.0, "film": true, "contrast": 1.06, "colour": 1.05, "matched": true, "things": true, "rooms": 1.0, "bounced_light": 1.65},
 	"yard": {"sun_turn": [-25, -60, 0], "sun": "ffbf7d", "sun_energy": 2.0, "soft": 1.6, "ambient": 2.6, "bounce": "ffe0c4", "bounced": 0.2,
-			"sky": [1.0, 0.93, 0.86], "haze": "f6d9b4", "fog": 0.0005, "fog_color": "f0c795", "glare": 0.05, "deep": 5.0, "film": true, "contrast": 1.06, "colour": 1.05, "matched": true, "things": true, "many": true, "rooms": 1.0, "bounced_light": 1.65},
+			"sky": [1.0, 0.93, 0.86], "haze": "f6d9b4", "fog": 0.0005, "fog_color": "f0c795", "glare": 0.05, "deep": 5.0, "film": true, "contrast": 1.06, "colour": 1.05, "matched": true, "things": true, "many": true, "faces": 0.85, "rooms": 1.0, "bounced_light": 1.65},
 	"night": {"sun_turn": [-26, 25, 0], "sun": "b9ccff", "sun_energy": 1.15, "soft": 0.9, "shell": 60.0, "ambient": 1.0, "bounce": "3e5284", "bounced": 0.0,
 			"stars": true, "fog": 0.0016, "fog_color": "24345c", "glare": 0.1, "film": true, "contrast": 1.05, "colour": 1.05},
 	# `shell` is how far behind the camera's view things still keep the sun out: the walls are a long way off.
 	"chapel": {"sun_turn": [-11, 18.4, 0], "shell": 120.0, "sun": "ffcc99", "sun_energy": 2.4, "soft": 1.2, "ambient": 1.0, "bounce": "ffe0c4", "bounced": 0.0,
-			"film": true, "contrast": 1.05, "colour": 1.05, "matched": true, "things": true, "many": true, "wood": true, "bounced_light": 3.1},
+			"film": true, "contrast": 1.05, "colour": 1.05, "matched": true, "things": true, "many": true, "faces": 0.75, "wood": true, "bounced_light": 3.1},
 }
 
 ## The new pictures by the names the old ones have in the models, and how many times more often each
@@ -220,32 +222,33 @@ const TURF := """	vec2 near_ = p / 2.4;
 const PEBBLES := """	vec3 pebble = texture(gravels, near_ * 1.15).rgb / vec3(0.50, 0.453, 0.371);
 	gravel *= mix(vec3(1.0), pebble, 0.85);
 """
+## The lawn's own little bumps, which the pebbles and blades take the place of.
+const BUMPS := """	vec2 tip = vec2(smoothly(p * 9.0) - smoothly(p * 9.0 + vec2(1.5, 0.0)), smoothly(p * 9.0) - smoothly(p * 9.0 + vec2(0.0, 1.5)));
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * MODEL_MATRIX * vec4(tip.x, 0.0, tip.y, 0.0)).xyz * 0.55 * clear);
+"""
 const RELIEF := """	{
-		const float dot_ = 1.5 / 1024.0;
-		vec2 g = vec2(texture(turf_relief, near_ + vec2(dot_, 0.0)).r - texture(turf_relief, near_ - vec2(dot_, 0.0)).r, texture(turf_relief, near_ + vec2(0.0, dot_)).r - texture(turf_relief, near_ - vec2(0.0, dot_)).r);
-		vec2 on_ = near_ * 1.15;
-		vec2 s = vec2(texture(gravels_relief, on_ + vec2(dot_, 0.0)).r - texture(gravels_relief, on_ - vec2(dot_, 0.0)).r, texture(gravels_relief, on_ + vec2(0.0, dot_)).r - texture(gravels_relief, on_ - vec2(0.0, dot_)).r);
-		vec2 slope = clamp(mix(g * 0.9, s * 2.2, path), vec2(-1.2), vec2(1.2));
+		vec3 g = texture(turf_slope, near_).rgb;
+		vec3 s = texture(gravels_slope, near_ * 1.15).rgb;
+		vec2 slope = clamp(mix((g.rg * 2.0 - 1.0) * 0.9, (s.rg * 2.0 - 1.0) * 2.2, path), vec2(-1.2), vec2(1.2));
 		NORMAL = normalize(NORMAL - (VIEW_MATRIX * MODEL_MATRIX * vec4(slope.x, 0.0, slope.y, 0.0)).xyz);
-		AO = mix(0.55 + 0.45 * smoothstep(0.1, 0.6, texture(turf_relief, near_).r), 0.6 + 0.4 * smoothstep(0.05, 0.4, texture(gravels_relief, on_).r), path);
+		AO = mix(0.55 + 0.45 * smoothstep(0.1, 0.6, g.b), 0.6 + 0.4 * smoothstep(0.05, 0.4, s.b), path);
 		AO_LIGHT_AFFECT = 0.4;
 	}
 """
 const CLODS := """	{
-		const float dot_ = 1.5 / 1024.0;
 		vec2 on_ = p / 3.3;
 		vec2 wide_ = p.yx / 9.0;
 		ALBEDO = mix(ALBEDO, vec3(dot(ALBEDO, vec3(0.3, 0.59, 0.11))) * vec3(1.1, 1.0, 0.86), 0.35);
 		ALBEDO *= mix(1.0, texture(gravels, on_).g / 0.453, 0.45) * mix(1.0, texture(gravels, wide_).g / 0.453, 0.25);
-		vec2 s = vec2(texture(gravels_relief, on_ + vec2(dot_, 0.0)).r - texture(gravels_relief, on_ - vec2(dot_, 0.0)).r, texture(gravels_relief, on_ + vec2(0.0, dot_)).r - texture(gravels_relief, on_ - vec2(0.0, dot_)).r) * 2.4;
+		vec2 s = (texture(gravels_slope, on_).rg * 2.0 - 1.0) * 2.4;
 		s = clamp(s, vec2(-1.2), vec2(1.2));
 		NORMAL = normalize(NORMAL - (VIEW_MATRIX * MODEL_MATRIX * vec4(s.x, 0.0, s.y, 0.0)).xyz);
 	}
 """
 const GROUNDS := """uniform sampler2D turf : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D turf_relief : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D turf_slope : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D gravels : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D gravels_relief : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D gravels_slope : filter_linear_mipmap_anisotropic, repeat_enable;
 """
 ## A clear night with a full moon, and some thin cloud that catches its light.
 const STARS := """
@@ -316,14 +319,14 @@ const PINE := """
 	on_ = vec2(on_.x / 5.0 + board_ * 0.37, on_.y / 1.6 + board_ * 0.413);
 	vec3 grain_ = texture(pine, on_).rgb / 0.392;
 	ALBEDO = pow(ALBEDO, vec3(1.25)) * vec3(0.80, 0.70, 0.57) * pow(grain_, vec3(1.15));
-	ROUGHNESS = 0.50 + 0.16 * (1.0 - texture(pine_relief, on_).r);
+	ROUGHNESS = 0.574;
 }
 """
 const FLOORED := """
 	vec2 on_ = vec2(UV.x / 5.0 + own * 7.3, (fract(line) * 0.62 + floor(line) * 0.71 + floor(along) * 0.29) / 1.6);
 	ALBEDO *= pow(texture(pine, on_).rgb / 0.392, vec3(1.3)) * 0.92;
 	// Trodden dull in places.
-	ROUGHNESS = mix(0.40, 0.62, smoothly(vec2(UV.x * 0.3, line * 0.25)) * 0.7 + 0.3 * (1.0 - texture(pine_relief, on_).r));
+	ROUGHNESS = mix(0.40, 0.62, smoothly(vec2(UV.x * 0.3, line * 0.25)) * 0.7 + 0.14);
 }
 """
 const LIMED := """
@@ -331,16 +334,14 @@ const LIMED := """
 	vec3 side_ = abs(out_.y) > 0.7 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), out_));
 	vec3 up_ = cross(out_, side_);
 	vec2 on_ = vec2(dot(stood, side_), dot(stood, up_)) / 7.0;
-	const float near_ = 1.5 / 1024.0;
-	vec2 rise_ = vec2(texture(lime_relief, on_ + vec2(near_, 0.0)).r - texture(lime_relief, on_ - vec2(near_, 0.0)).r, texture(lime_relief, on_ + vec2(0.0, near_)).r - texture(lime_relief, on_ - vec2(0.0, near_)).r);
+	vec2 rise_ = texture(lime_slope, on_).rg * 2.0 - 1.0;
 	NORMAL = normalize(NORMAL - (VIEW_MATRIX * MODEL_MATRIX * vec4((side_ * rise_.x + up_ * rise_.y) * 2.2, 0.0)).xyz);
 	ALBEDO *= texture(lime, on_).rgb / vec3(0.924, 0.918, 0.902) * vec3(1.0, 0.975, 0.93);
 }
 """
 const WOODS := """uniform sampler2D pine : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D pine_relief : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D lime : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D lime_relief : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D lime : filter_linear_mipmap, repeat_enable;
+uniform sampler2D lime_slope : filter_linear_mipmap, repeat_enable;
 varying vec3 stood;
 void vertex() {
 	stood = VERTEX;
@@ -865,7 +866,10 @@ func _copy(from: Material, look: Dictionary) -> ShaderMaterial:
 			if look.has("bounced_light") and _bake() and not "light_place(" in plain.shader.code:
 				_reshaded.append([plain, plain.shader])
 				# Cloth, so less shine than usual, or all that light makes it look like leather.
-				plain.shader = _code(_bouncing(plain.shader.code.replace("ROUGHNESS = 0.85;", "ROUGHNESS = 0.85;\n\tSPECULAR = 0.12;")))
+				var made := _bouncing(plain.shader.code.replace("ROUGHNESS = 0.85;", "ROUGHNESS = 0.85;\n\tSPECULAR = 0.12;"))
+				if look.has("faces"):
+					made = made.replace("vec3 on_it = light_at(at_, out_);", "vec3 on_it = light_at(at_, out_);\n\t\ton_it += max(0.0, %f - dot(on_it, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 1.0, 0.89);" % look.faces)
+				plain.shader = _code(made)
 				_lay_light(plain, look.bounced_light)
 			return null
 	var key := [plain, look]
@@ -902,7 +906,7 @@ func _copy(from: Material, look: Dictionary) -> ShaderMaterial:
 		elif look.has("many") and "vec3 gravel = " in code and _picture("grass"):
 			code = code.replace("	grass *= mix(1.0, 0.78 + 0.44 * smoothly(p * vec2(23.0, 15.0)), clear * 0.8);\n", TURF) \
 					.replace("	gravel *= mix(1.0, 0.92 + 0.16 * stones, clear);\n", PEBBLES) \
-					.replace(" * 0.55 * clear);\n	ROUGHNESS = 0.95;", " * 0.3 * clear);\n" + RELIEF + "	ROUGHNESS = 0.95;") \
+					.replace(BUMPS, RELIEF) \
 					.replace("varying vec3 here;", GROUNDS + "varying vec3 here;")
 		elif look.has("many") and "// Hoof prints" in code and _picture("gravel"):
 			var close := code.rfind("}")
@@ -922,6 +926,9 @@ func _copy(from: Material, look: Dictionary) -> ShaderMaterial:
 			code = code.replace("vec3(0.80, 0.88, 0.95), vec3(1.0, 0.98, 0.93)", "vec3(1.7, 1.45, 1.1), vec3(1.5, 1.42, 1.3)")
 	if look.has("bounced_light") and _bake():
 		code = _bouncing(code)
+		if look.has("wood") and "float bevel = " in code:
+			# So dull that what it mirrors can't be seen.
+			code = code.replace("if (gloss > 0.02) {", "if (false) {")
 	var made: ShaderMaterial = null
 	if code != was or news:
 		made = plain.duplicate() as ShaderMaterial
@@ -938,14 +945,20 @@ func _copy(from: Material, look: Dictionary) -> ShaderMaterial:
 			made.set_shader_parameter("paint", _paved(made))
 		if "uniform sampler2D turf " in code:
 			made.set_shader_parameter("turf", _picture("grass"))
-			made.set_shader_parameter("turf_relief", _picture("grass-height"))
+			made.set_shader_parameter("turf_slope", _picture("grass-slope"))
 			made.set_shader_parameter("gravels", _picture("gravel"))
-			made.set_shader_parameter("gravels_relief", _picture("gravel-height"))
+			made.set_shader_parameter("gravels_slope", _picture("gravel-slope"))
 		if "uniform sampler2D pine " in code:
 			made.set_shader_parameter("pine", _picture("wood"))
-			made.set_shader_parameter("pine_relief", _picture("wood-height"))
 			made.set_shader_parameter("lime", _picture("render"))
-			made.set_shader_parameter("lime_relief", _picture("render-height"))
+			made.set_shader_parameter("lime_slope", _picture("render-slope"))
+		# The yard's ground costs the most of anything in it, so it's drawn last, and only where nothing stands on it.
+		# The joust's earth lies over the lawn.
+		if "uniform sampler2D turf " in code:
+			made.render_priority = 1 if "// Hoof prints" in code else 2
+		# The chapel's walls and floors cost the most there, and the stalls and the people hide a lot of both.
+		if "uniform sampler2D pine " in code:
+			made.render_priority = 2 if "float worn = smoothly(at * 0.22)" in code else 1 if "float board = some(" in code else 0
 		if look.has("matched"):
 			made.set_shader_parameter("paintwork", _picture("paintwork"))
 			made.set_shader_parameter("limestone", _picture("limestone-dressed"))
@@ -980,6 +993,8 @@ func _bouncing(code: String) -> String:
 	if made.has("way"):
 		var way: Vector3 = made.way
 		bounced = bounced.replace(ALONG, "dot(at - seen_from[0], vec3(%f, %f, %f)), 0.0, %f" % [way.x, way.y, way.z, views - 1.001])
+	if made.flat:
+		bounced = bounced.replace("textureLod(light_low, vec2(along, 0.5), 0.0).r", "0.0")
 	code = code.insert(from, bounced)
 	return code.substr(0, code.rfind("}")) + BOUNCES
 
@@ -987,7 +1002,7 @@ func _bouncing(code: String) -> String:
 func _lay_light(on: ShaderMaterial, strength: float) -> void:
 	var made: Dictionary = _pictures[_light + " light"]
 	for key: String in made:
-		if key == "way":
+		if key in ["way", "flat"]:
 			continue
 		on.set_shader_parameter(key, made[key])
 	on.set_shader_parameter("bounced_light", strength)
@@ -1022,6 +1037,7 @@ func _bake() -> bool:
 	for z in size.z:
 		low.set_pixel(z, 0, Color(about.h[z], 0, 0))
 	made.light_low = ImageTexture.create_from_image(low)
+	made.flat = about.h.max() == 0.0 and about.h.min() == 0.0
 	made.light_from = Vector3(about.x0, about.low, about.z0)
 	made.light_size = Vector3(size)
 	made.light_step = float(about.step)
@@ -1126,13 +1142,21 @@ func _at_cafe(along: float, up: float, out: float) -> Vector3:
 	return CAFE_CORNER + (CAFE_ALONG * along + Vector3.UP * up + CAFE_OUT * out) * 1.6
 
 
-## Whether a place is where the old entrance was: the opening, the board over it, or one of the plain knobs that the flower baskets hang in place of.
+## Whether a place is where the old entrance was: the opening, or the board over it.
 static func _in_the_way(at: Vector3) -> bool:
 	var off := at - CAFE_CORNER
 	var on := Vector3(off.dot(CAFE_ALONG), off.y, off.dot(CAFE_OUT)) / 1.6
 	return (on.x > 1.285 and on.x < 3.815 and on.y > -1.6 and on.y < 1.13 and on.z > -1.5 and on.z < 0.001) \
-			or (on.x > 1.05 and on.x < 3.93 and on.y > 1.0 and on.y < 1.44 and on.z > 0.012 and on.z < 0.12) \
-			or (on.z > 0.002 and on.z < 0.07 and KNOBS.any(func(knob: Vector2) -> bool: return Vector2(on.x, on.y).distance_to(knob) < 0.19))
+			or (on.x > 1.05 and on.x < 3.93 and on.y > 1.0 and on.y < 1.44 and on.z > 0.012 and on.z < 0.12)
+
+
+## Whether a triangle is part of one of the plain knobs that the flower baskets hang in place of. They go a little way
+## into the wall, whose own triangles are much bigger, so all three corners have to be there.
+static func _of_a_knob(corners: Array[Vector3]) -> bool:
+	return KNOBS.any(func(knob: Vector2) -> bool:
+		return corners.all(func(at: Vector3) -> bool:
+			var off := at - CAFE_CORNER
+			return absf(off.dot(CAFE_OUT)) < 0.11 and Vector2(off.dot(CAFE_ALONG), off.y).distance_to(knob * 1.6) < 0.3))
 
 
 ## Takes the old cafe entrance, and the grass that grew in it, out of a shape. It's done once, to the shape. In its
@@ -1194,7 +1218,7 @@ func _take_out(arrays: Array, at: Transform3D, ground: bool) -> bool:
 		var b := order[i + 1]
 		var c := order[i + 2]
 		var close := near[a] + near[b] + near[c]
-		if close == 0 or (not ground and (close < 3 or not _in_the_way(at * ((points[a] + points[b] + points[c]) / 3.0)))):
+		if close == 0 or (not ground and (close < 3 or not (_in_the_way(at * ((points[a] + points[b] + points[c]) / 3.0)) or _of_a_knob([at * points[a], at * points[b], at * points[c]])))):
 			kept.append(a)
 			kept.append(b)
 			kept.append(c)
