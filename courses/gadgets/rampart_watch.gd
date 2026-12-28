@@ -50,10 +50,7 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabl
 varying vec3 world;
 void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float some(vec2 p) { return fract(sin(dot(floor(p), vec2(12.99, 78.23))) * 43758.5); }
-float smoothly(vec2 p) {
-	vec2 f = smoothstep(0.0, 1.0, fract(p));
-	return mix(mix(some(p), some(p + vec2(1, 0)), f.x), mix(some(p + vec2(0, 1)), some(p + vec2(1, 1)), f.x), f.y);
-}
+SPECKLED
 void fragment() {
 	float edge = 1.0 - pow(abs(UV.x * 2.0 - 1.0), 3.0);
 	float haze = 0.6 + 0.6 * smoothly(world.xz * 0.9 + vec2(TIME * 0.35, TIME * 0.2));
@@ -87,7 +84,16 @@ void vertex() {
 void fragment() { ALBEDO = vec3(0.10, 0.12, 0.18); }
 """
 
+## In place of working out four numbers for each dot of a cloud, a stain or a stone: one look at a picture of noise.
+const SPECKLED := """uniform sampler2D speckle : filter_linear, repeat_enable;
+float smoothly(vec2 p) {
+	vec2 c = floor(p);
+	return texture(speckle, (c + smoothstep(0.0, 1.0, p - c) + 0.5) / 64.0).r;
+}"""
+
+static var _speckle: ImageTexture
 static var _read := {}
+static var _coarse := {}
 static var _melded := {}
 static var _shaders := {}
 static var _awake_town: Shader
@@ -103,6 +109,8 @@ var _owls := []
 var _flocks := []
 var _houses: Array[ShaderMaterial] = []
 var _bangs: Array[Vector4] = []
+## Whether the town still has lights on because of a bang.
+var _glowing := false
 var _voice: Label3D
 var _voiced := -99.0
 var _said := 0
@@ -161,16 +169,81 @@ static func melded(from: Mesh, alphas: Dictionary) -> Mesh:
 	for each: Array in others:
 		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, each[0])
 		made.surface_set_material(made.get_surface_count() - 1, each[1])
-	_melded[from] = made
-	return made
+	_melded[from] = lighter(made)
+	return _melded[from]
+
+
+static func speckle() -> ImageTexture:
+	if _speckle == null:
+		var dice := RandomNumberGenerator.new()
+		dice.seed = 1068
+		var dots := PackedByteArray()
+		for i in 64 * 64:
+			dots.append(dice.randi() % 256)
+		_speckle = ImageTexture.create_from_image(Image.create_from_data(64, 64, false, Image.FORMAT_R8, dots))
+	return _speckle
+
+
+## The same mesh, but with simpler versions of itself for when it is far away.
+static func lighter(from: Mesh) -> Mesh:
+	var made := ImporterMesh.new()
+	for i in from.get_surface_count():
+		var lists := from.surface_get_arrays(i)
+		if lists[Mesh.ARRAY_INDEX] == null:
+			return from
+		made.add_surface(Mesh.PRIMITIVE_TRIANGLES, lists, [], {}, from.surface_get_material(i))
+	made.generate_lods(60.0, 25.0, [])
+	return made.get_mesh()
+
+
+## A plain stand-in with about `most` triangles or fewer, for its shadow.
+static func coarse(from: Mesh, most: int) -> Mesh:
+	if not _coarse.has(from):
+		var all := ImporterMesh.new()
+		for i in from.get_surface_count():
+			all.add_surface(Mesh.PRIMITIVE_TRIANGLES, from.surface_get_arrays(i))
+		all.generate_lods(60.0, 25.0, [])
+		var made := ArrayMesh.new()
+		for i in all.get_surface_count():
+			var lists := all.get_surface_arrays(i)
+			for k in all.get_surface_lod_count(i):
+				if lists[Mesh.ARRAY_INDEX].size() > most * 3:
+					lists[Mesh.ARRAY_INDEX] = all.get_surface_lod_indices(i, k)
+			var bare := []
+			bare.resize(Mesh.ARRAY_MAX)
+			for each: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_INDEX]:
+				bare[each] = lists[each]
+			made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, bare)
+		_coarse[from] = made
+	return _coarse[from]
+
+
+static var _shade: StandardMaterial3D
+
+
+## Lets the stand-in throw the shadow in place of the thing itself.
+static func shade_for(shown: MeshInstance3D, stand_in: Mesh) -> void:
+	if _shade == null:
+		_shade = StandardMaterial3D.new()
+		# A bit smaller than what is seen, so that it doesn't darken it.
+		_shade.grow = true
+		_shade.grow_amount = -0.04
+	shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var made := MeshInstance3D.new()
+	made.mesh = stand_in
+	made.material_override = _shade
+	made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	shown.add_child(made)
 
 
 static func look(code: String) -> ShaderMaterial:
 	if not _shaders.has(code):
 		_shaders[code] = Shader.new()
-		_shaders[code].code = code
+		_shaders[code].code = code.replace("SPECKLED", SPECKLED)
 	var made := ShaderMaterial.new()
 	made.shader = _shaders[code]
+	if code.contains("SPECKLED"):
+		made.set_shader_parameter("speckle", speckle())
 	return made
 
 
@@ -216,6 +289,16 @@ func _dress() -> void:
 	_voice.modulate = Color("ffd9a0")
 	_voice.visible = false
 	add_child(_voice)
+	# Letters take a moment to draw the first time, and that would be in the middle of a bang.
+	for size: Vector2i in [Vector2i(64, 16), Vector2i(72, 18)]:
+		var words := Label3D.new()
+		words.font_size = size.x
+		words.outline_size = size.y
+		words.text = "".join(TOWN if size.x == 64 else RESTING)
+		words.pixel_size = 0.0001
+		words.position = _walk.spot(0.0, 0.0, -40.0)
+		add_child(words)
+		get_tree().create_timer(2.0).timeout.connect(words.queue_free)
 
 
 func _part(on: Node3D, called: String, at := Vector3.ZERO) -> MeshInstance3D:
@@ -225,6 +308,10 @@ func _part(on: Node3D, called: String, at := Vector3.ZERO) -> MeshInstance3D:
 	for i in shown.mesh.get_surface_count() if shown.mesh else 0:
 		shown.set_surface_override_material(i, _glass() if shown.mesh.surface_get_material(i) else look(PAINTED))
 	on.add_child(shown)
+	if called in ["owl", "owl_head", "lantern"]:
+		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif shown.mesh:
+		shade_for(shown, coarse(shown.mesh, 260))
 	return shown
 
 
@@ -438,6 +525,80 @@ float woken(vec2 at) {
 void vertex() {""")
 				paint.shader = _awake_town
 				_houses.append(paint)
+	_gather_town()
+
+
+## The town and the cathedral are a hundred things with several surfaces each, all of them a long way off. What is
+## painted with the same picture becomes one thing. It's a MultiMesh of one, because those are never looked through.
+func _gather_town() -> void:
+	var groups := {}
+	for view in (_course.pieces.view as Piece).get_children() if _course.pieces.has("view") else []:
+		for shape: MeshInstance3D in view.find_children("*", "MeshInstance3D", true, false):
+			var count := shape.get_surface_override_material_count()
+			if shape.material_override or shape.mesh == null or count == 0 or not shape.visible:
+				continue
+			var mine := []
+			for i in count:
+				var paint := shape.get_surface_override_material(i) as ShaderMaterial
+				if paint and paint.shader.code.contains("uniform sampler2D picture"):
+					mine.append([paint.shader, paint.get_shader_parameter("picture"), paint.get_shader_parameter("kind"), paint.get_shader_parameter("tint")])
+			if mine.size() < count:
+				continue
+			shape.visible = false
+			for i in count:
+				var key: Array = mine[i]
+				if not groups.has(key):
+					groups[key] = [shape.get_surface_override_material(i), []]
+				groups[key][1].append([shape.mesh.surface_get_arrays(i), shape.global_transform])
+	_houses.clear()
+	for group: Array in groups.values():
+		var all := []
+		all.resize(Mesh.ARRAY_MAX)
+		var places := PackedVector3Array()
+		var ways := PackedVector3Array()
+		var colors := PackedColorArray()
+		var spots := PackedVector2Array()
+		var corners := PackedInt32Array()
+		for each: Array in group[1]:
+			var lists: Array = each[0]
+			var at: Transform3D = each[1]
+			var first := places.size()
+			var count: int = lists[Mesh.ARRAY_VERTEX].size()
+			places.append_array(at * (lists[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+			ways.append_array(Transform3D(at.basis.orthonormalized()) * (lists[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+			if lists[Mesh.ARRAY_COLOR]:
+				colors.append_array(lists[Mesh.ARRAY_COLOR])
+			else:
+				var white := PackedColorArray()
+				white.resize(count)
+				white.fill(Color.WHITE)
+				colors.append_array(white)
+			var uv := PackedVector2Array()
+			uv.resize(count)
+			spots.append_array(lists[Mesh.ARRAY_TEX_UV] if lists[Mesh.ARRAY_TEX_UV] else uv)
+			var order: PackedInt32Array = lists[Mesh.ARRAY_INDEX] if lists[Mesh.ARRAY_INDEX] else PackedInt32Array(range(count))
+			for k in order.size():
+				order[k] += first
+			corners.append_array(order)
+		all[Mesh.ARRAY_VERTEX] = places
+		all[Mesh.ARRAY_NORMAL] = ways
+		all[Mesh.ARRAY_COLOR] = colors
+		all[Mesh.ARRAY_TEX_UV] = spots
+		all[Mesh.ARRAY_INDEX] = corners
+		var made := ArrayMesh.new()
+		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all)
+		var one := MultiMesh.new()
+		one.transform_format = MultiMesh.TRANSFORM_3D
+		one.mesh = made
+		one.instance_count = 1
+		one.set_instance_transform(0, Transform3D())
+		var shown := MultiMeshInstance3D.new()
+		shown.multimesh = one
+		shown.material_override = group[0]
+		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(shown)
+		if group[0].shader == _awake_town:
+			_houses.append(group[0])
 
 
 func wake(at: Vector3, turn: int) -> void:
@@ -490,13 +651,15 @@ func _process(_delta: float) -> void:
 		var breath := fposmod(now * 0.35 + each.seed * 0.37, 1.0)
 		each.nods.position = Vector3(0, 0.05 * sin(breath * TAU), 0)
 		each.snore.position = each.on.position + Vector3(0.35 * sin(breath * 5.0), 3.2 + breath * 1.5, 0)
-		each.snore.modulate.a = sin(breath * PI)
+		# In steps, because a label is made again each time its colour changes.
+		each.snore.modulate.a = snappedf(sin(breath * PI), 0.2)
 		each.snore.outline_modulate.a = each.snore.modulate.a
 		each.snore.scale = Vector3.ONE * (0.6 + breath)
 	_watch_the_ball(now)
 	for flock: Dictionary in _flocks:
 		_fly(flock)
-	if _houses and _bangs:
+	if _houses and _bangs and (absf(now - _bangs[0].z) < 41.0 or _glowing):
+		_glowing = absf(now - _bangs[0].z) < 41.0
 		var shown := PackedVector4Array()
 		for bang in _bangs:
 			var since := now - bang.z

@@ -13,6 +13,8 @@ const TURRET := 2.7
 ## How far outside the parapet the middle of a turret is.
 const OUT := 1.7
 const MOST_TORCHES := 14
+## How far torchlight gets, as in TORCHLIGHT.
+const REACH := 10.5
 ## Added to the walk's own shader: a place can have its own way of being covered in stones, and torches.
 const ROUND := """	vec2 p = vec2(dot(world, u_way), dot(world, v_way));
 	if (UV2.x != 0.0) { p = UV2; }"""
@@ -59,12 +61,16 @@ const TORCHLIGHT := """
 	ALBEDO *= COLOR.a;
 	if (!paved || abs(across) > 5.2) {
 		vec3 warm = vec3(0.0);
-		for (int i = 0; i < torch_count; i++) {
-			vec3 to = torches[i].xyz - world;
+		// Only the few that are near enough, which torch_places has for each stretch of the wall.
+		int stretch = int((world.z - torch_from) / 4.0);
+		for (int i = 0; i < torch_count && stretch >= 0 && stretch < 64; i++) {
+			vec4 torch = texelFetch(torch_places, ivec2(stretch, i), 0);
+			if (torch.w <= 0.0) { break; }
+			vec3 to = torch.xyz - world;
 			float far2 = dot(to, to);
 			if (far2 > 110.0) { continue; }
-			float dance = 0.88 + 0.12 * sin(TIME * 9.0 + float(i) * 2.4) * sin(TIME * 5.3 + float(i));
-			warm += vec3(1.0, 0.47, 0.15) * (0.25 + 0.75 * max(dot(normalize(to), normalize(way)), 0.0)) * dance * torches[i].w / (1.0 + far2 * 0.55) * (1.0 - far2 / 110.0);
+			float dance = 0.88 + 0.12 * sin(TIME * 9.0 + torch.z) * sin(TIME * 5.3 + torch.z * 0.4);
+			warm += vec3(1.0, 0.47, 0.15) * (0.25 + 0.75 * max(dot(normalize(to), normalize(way)), 0.0)) * dance * torch.w / (1.0 + far2 * 0.55) * (1.0 - far2 / 110.0);
 		}
 		EMISSION += ALBEDO * warm;
 	}
@@ -85,17 +91,8 @@ void vertex() {
 	tone = mix(dark, light, INSTANCE_CUSTOM.x * INSTANCE_CUSTOM.y) * (0.75 + 0.5 * INSTANCE_CUSTOM.z);
 }
 void fragment() {
-	// A sprig of five leaves.
-	vec2 at = UV * 2.0 - 1.0;
-	float in_ = 0.0;
-	for (int i = 0; i < 5; i++) {
-		float turn = float(i) * 1.2566 + 0.3;
-		vec2 way = vec2(cos(turn), sin(turn));
-		vec2 q = vec2(dot(at, way) - 0.52, dot(at, vec2(-way.y, way.x)));
-		in_ = max(in_, 1.0 - length(q / vec2(0.46, 0.27)));
-	}
-	if (in_ < 0.02) { discard; }
-	ALBEDO = tone * (0.7 + 0.6 * in_);
+	// How far it is from the middle of its leaf.
+	ALBEDO = tone * (0.7 + 0.6 * max(1.0 - length((UV - 0.5) * 2.0), 0.0));
 }
 """
 ## The arms of the city: a red cross on white, with a gold fleur-de-lis.
@@ -201,6 +198,56 @@ func _build() -> void:
 		_turret(float(each[0]), int(each[1]) == 1, walk.paint)
 	_platform(walk.paint)
 	_plants()
+	_shadows(walk)
+
+
+## The carving and the boards don't show in a shadow, but the graphics card would draw all of it up to four more times.
+## So plain blocks and the plain kerb throw it, gathered in a few lengths of wall.
+func _shadows(walk: Node3D) -> void:
+	var watch := _course.gadget("rampart_watch.gd")
+	for shown in find_children("*", "MeshInstance3D", true, false):
+		if shown.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON or shown.mesh is PlaneMesh:
+			continue
+		if shown.has_meta("solid"):
+			watch.shade_for(shown, watch.coarse(shown.mesh, 700))
+		else:
+			shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var lengths := {}
+	for body in walk.get_children():
+		var shape := body.get_child(0) as MeshInstance3D if body is StaticBody3D else null
+		if shape == null or shape.mesh == null:
+			continue
+		shape.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var box := (body.get_child(1) as CollisionShape3D).shape as BoxShape3D if body.get_child_count() > 1 else null
+		var faces := shape.mesh.get_faces() if box == null else PackedVector3Array()
+		if box:
+			var plain := BoxMesh.new()
+			plain.size = box.size - Vector3.ONE * 0.1
+			faces = body.transform * plain.get_faces()
+		elif not shape.visible:
+			# The kerb. The boards that are seen now are just outside it.
+			var tool := SurfaceTool.new()
+			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var from: float = _walk.where((faces[0])).x
+			var to := from
+			for at in faces:
+				var along: float = _walk.where(at).x
+				from = minf(from, along)
+				to = maxf(to, along)
+			_run(tool, from, to, func(a: float) -> Array: return [_walk.half(a) + 0.08, _walk.half(a) + 0.42, -3.0, 0.94])
+			faces = tool.commit().get_faces()
+		var part := floori(faces[0].z / 40.0)
+		if not lengths.has(part):
+			lengths[part] = PackedVector3Array()
+		lengths[part].append_array(faces)
+	var paint := StandardMaterial3D.new()
+	for faces: PackedVector3Array in lengths.values():
+		var lists := []
+		lists.resize(Mesh.ARRAY_MAX)
+		lists[Mesh.ARRAY_VERTEX] = faces
+		var made := ArrayMesh.new()
+		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, lists)
+		Build.mesh(self, made, Vector3.ZERO, paint).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 
 
 func _light(paint: ShaderMaterial) -> void:
@@ -211,7 +258,12 @@ func _light(paint: ShaderMaterial) -> void:
 		var to := code.find("} else if (paved) {")
 		if from > 0 and to > from:
 			code = code.substr(0, from) + OAK + code.substr(to + 19)
-		code = code.replace("varying float across;", "uniform sampler2D oak : filter_linear_mipmap_anisotropic, repeat_enable;\nuniform sampler2D oak_relief : filter_linear_mipmap_anisotropic, repeat_enable;\nuniform vec4 torches[%d];\nuniform int torch_count = 0;\nvarying float across;" % MOST_TORCHES)
+		code = code.replace("varying float across;", "uniform sampler2D oak : filter_linear_mipmap_anisotropic, repeat_enable;\nuniform sampler2D oak_relief : filter_linear_mipmap_anisotropic, repeat_enable;\nuniform sampler2D torch_places : filter_nearest;\nuniform float torch_from = 0.0;\nuniform int torch_count = 0;\nvarying float across;")
+		var watch := _course.gadget("rampart_watch.gd")
+		from = code.find("float smoothly(vec2 p) {")
+		to = code.find("}", from)
+		if from > 0:
+			code = code.substr(0, from) + watch.SPECKLED + code.substr(to + 1)
 		# A lantern doesn't shine down the outside of the wall.
 		code = code.replace("|| across * side[i] > under)", "|| across * side[i] > under || world.y < lamps[i].y - 9.0)")
 		var end := code.rfind("}")
@@ -231,9 +283,21 @@ func _light(paint: ShaderMaterial) -> void:
 		all.append(Vector4(at.x, at.y, at.z, 6.0))
 	for each: Array in _data.get("fires", []):
 		all.append(Vector4(each[0], float(each[1]) + 1.9, each[2], 7.0))
-	paint.set_shader_parameter("torch_count", mini(all.size(), MOST_TORCHES))
-	all.resize(MOST_TORCHES)
-	paint.set_shader_parameter("torches", all)
+	paint.set_shader_parameter("speckle", _course.gadget("rampart_watch.gd").speckle())
+	# Which of them can reach each four metres of the wall.
+	var from: float = _walk.POINTS[0].z - 12.0
+	var places := Image.create_empty(64, MOST_TORCHES, false, Image.FORMAT_RGBAF)
+	var most := 0
+	for i in 64:
+		var near := 0
+		for each in all:
+			if each.z > from + i * 4.0 - REACH and each.z < from + (i + 1) * 4.0 + REACH and near < MOST_TORCHES:
+				places.set_pixel(i, near, Color(each.x, each.y, each.z, each.w))
+				near += 1
+		most = maxi(most, near)
+	paint.set_shader_parameter("torch_places", ImageTexture.create_from_image(places))
+	paint.set_shader_parameter("torch_from", from)
+	paint.set_shader_parameter("torch_count", most)
 
 
 ## An iron basket on a pole outside the wall, leaning out a little. Gives where its fire is.
@@ -387,7 +451,7 @@ func _model(called: String, across: float) -> ArrayMesh:
 			lists[Mesh.ARRAY_COLOR] = flat_
 		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, lists)
 		made.surface_set_material(i, from.surface_get_material(i))
-	return made
+	return _course.gadget("rampart_watch.gd").lighter(made)
 
 
 ## Puts a model up. Each of its materials gets the look that goes with its name.
@@ -397,6 +461,7 @@ func _stand(called: String, at: Transform3D, across: float, paint: Material) -> 
 	for i in shown.mesh.get_surface_count():
 		_paint(shown, i, paint)
 	shown.transform = at
+	shown.set_meta("solid", true)
 	add_child(shown)
 	return shown
 
@@ -717,7 +782,8 @@ func _turret(along: float, roofed: bool, paint: Material) -> void:
 	var tool := _begin(_walk.STONE, -9.0)
 	var top := 5.4 if roofed else 2.1
 	if _parts.has("turret_open") and _parts.has("turret_roofed"):
-		_stand("turret_roofed" if roofed else "turret_open", Transform3D(_frame(along), middle), -9.0, paint)
+		_stand("turret_roofed" if roofed else "turret_open", Transform3D(_frame(along), middle), -9.0, paint).remove_meta("solid")
+		_turret_shade(middle, roofed)
 		_flag(middle + (Vector3.UP * 11.0 if roofed else _frame(along) * Vector3(-TURRET + 0.3, top, -1.2)), 2.6 if roofed else 4.6)
 		return
 	# [radius, height] from the bottom of the bracket to the top of the wall.
@@ -754,6 +820,20 @@ func _turret(along: float, roofed: bool, paint: Material) -> void:
 	else:
 		tip += _frame(along) * Vector3(-TURRET + 0.3, -0.4, -1.2)
 	_flag(tip, 3.2 if roofed else 4.6)
+
+
+## What throws a turret's shadow: the same outline without the carving.
+func _turret_shade(middle: Vector3, roofed: bool) -> void:
+	var tool := _begin(Color.WHITE, 0.0)
+	var wide := TURRET - 0.06
+	if roofed:
+		_lathe(tool, middle, [[0.2, -8.4], [wide, -2.2], [wide, 5.3], [TURRET + 0.3, 5.4], [1.7, 7.0], [0.05, 11.0]], 12)
+	else:
+		_lathe(tool, middle, [[0.2, -8.4], [wide, -2.2], [wide, 2.0], [0.0, 2.0]], 12)
+		for i in 9:
+			var turn := TAU * i / 9.0 + 0.3
+			_box(tool, Transform3D(Basis(Vector3.UP, turn), middle + Vector3(sin(turn), 0, cos(turn)) * (TURRET - 0.2) + Vector3.UP * 2.6), Vector3(0.95, 1.1, 0.55), 0.0)
+	_put(tool, null).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 
 
 func _lathe(tool: SurfaceTool, middle: Vector3, outline: Array, round_ := 20, flat_ := false) -> void:
@@ -884,16 +964,39 @@ func _plants() -> void:
 				ivy.append([_walk.spot(a, -_walk.half(a) - 1.36 - _dice.randf() * 0.15, 1.5 - absf(_dice.randfn()) * 2.6), _frame(a) * Vector3(-1, 0.3, 0), _dice.randf_range(0.22, 0.42)])
 			else:
 				ivy.append([_walk.spot(a, -_walk.half(a) - 0.03 - _dice.randf() * 0.1, 1.55 - over * 1.1), _frame(a) * Vector3(1, 0.4, 0), _dice.randf_range(0.16, 0.30)])
-		_sprigs(ivy, Vector3(0.028, 0.055, 0.035), Vector3(0.13, 0.21, 0.13))
+		_sprigs(ivy, Vector3(0.028, 0.055, 0.035), Vector3(0.13, 0.21, 0.13), true)
+
+
+static var _leaves := {}
+
+
+## Five leaves in a circle, cut to shape, so that the graphics card has no holes to work out.
+static func _sprig(near: bool) -> ArrayMesh:
+	if not _leaves.has(near):
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var outline := [Vector2(-1, 0), Vector2(-0.35, 0.94), Vector2(0.45, 0.89), Vector2(1, 0), Vector2(0.45, -0.89), Vector2(-0.35, -0.94)]
+		if not near:
+			outline = [Vector2(-1, 0), Vector2(0.1, 1.2), Vector2(1.05, 0), Vector2(0.1, -1.2)]
+		for i in 5:
+			var turn := i * 1.2566 + 0.3
+			var way := Vector2(cos(turn), sin(turn))
+			for k in outline.size() - 2:
+				for corner: Vector2 in [outline[0], outline[k + 1], outline[k + 2]]:
+					var at := way * (0.52 + corner.x * 0.46) + way.orthogonal() * corner.y * 0.27
+					tool.set_uv(corner * 0.5 + Vector2.ONE * 0.5)
+					tool.add_vertex(Vector3(at.x, at.y, 0.0) * 0.5)
+		tool.index()
+		_leaves[near] = tool.commit()
+	return _leaves[near]
 
 
 ## Each [place, the way it looks, how big].
-func _sprigs(all: Array, dark := Vector3(0.016, 0.028, 0.034), light := Vector3(0.085, 0.135, 0.145)) -> void:
+func _sprigs(all: Array, dark := Vector3(0.016, 0.028, 0.034), light := Vector3(0.085, 0.135, 0.145), near := false) -> void:
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.use_custom_data = true
-	var quad := QuadMesh.new()
-	many.mesh = quad
+	many.mesh = _sprig(near)
 	many.instance_count = all.size()
 	var moon := Vector3(0.38, 0.44, 0.81)
 	for i in all.size():

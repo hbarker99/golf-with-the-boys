@@ -1,6 +1,6 @@
 # Where the sounds come from
 
-The `lincoln-` and `golf-` files were made from scratch for this game.
+The `lincoln-` and `golf-` files were made from scratch for this game. That includes `lincoln-powder.ogg`, the castle barrels going off: a script made it out of noise and one low note, with no recording in it.
 
 The `crowd-` files are cut from recordings on Freesound. All of them are CC0 1.0 (public domain), checked on 27 December 2026, so no credit is required. Thank you anyway:
 

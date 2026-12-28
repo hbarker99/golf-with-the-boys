@@ -5,6 +5,8 @@ extends Node3D
 ## game's own Crate. It has to come after rampart_night.gd in the hole.
 
 const POOL := 9
+const MOST_STAVES := 200
+const GONE := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO)
 ## How a barrel turns to show its name to somebody on the tee.
 const FACES := 0.0
 const FIRE := """
@@ -13,11 +15,7 @@ render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_disabl
 uniform float age = 9.0;
 uniform float seed = 0.0;
 varying vec2 at;
-float some(vec2 p) { return fract(sin(dot(floor(p), vec2(12.99, 78.23))) * 43758.5); }
-float smoothly(vec2 p) {
-	vec2 f = smoothstep(0.0, 1.0, fract(p));
-	return mix(mix(some(p), some(p + vec2(1, 0)), f.x), mix(some(p + vec2(0, 1)), some(p + vec2(1, 1)), f.x), f.y);
-}
+SPECKLED
 void vertex() {
 	at = UV * 2.0 - 1.0;
 	float big = 1.2 + 5.2 * (1.0 - exp(-age * 11.0));
@@ -47,10 +45,7 @@ shader_type spatial;
 render_mode unshaded, depth_draw_never, shadows_disabled, cull_disabled;
 varying float seed;
 float some(vec2 p) { return fract(sin(dot(floor(p), vec2(12.99, 78.23))) * 43758.5); }
-float smoothly(vec2 p) {
-	vec2 f = smoothstep(0.0, 1.0, fract(p));
-	return mix(mix(some(p), some(p + vec2(1, 0)), f.x), mix(some(p + vec2(0, 1)), some(p + vec2(1, 1)), f.x), f.y);
-}
+SPECKLED
 void vertex() {
 	seed = float(INSTANCE_ID) * 7.31;
 	float big = length(MODEL_MATRIX[0].xyz);
@@ -83,10 +78,7 @@ render_mode unshaded, depth_draw_never, shadows_disabled;
 varying float seed;
 varying float kind;
 float some(vec2 p) { return fract(sin(dot(floor(p), vec2(12.99, 78.23))) * 43758.5); }
-float smoothly(vec2 p) {
-	vec2 f = smoothstep(0.0, 1.0, fract(p));
-	return mix(mix(some(p), some(p + vec2(1, 0)), f.x), mix(some(p + vec2(0, 1)), some(p + vec2(1, 1)), f.x), f.y);
-}
+SPECKLED
 void vertex() {
 	seed = INSTANCE_CUSTOM.x * 50.0;
 	kind = INSTANCE_CUSTOM.y;
@@ -104,10 +96,9 @@ void fragment() {
 }
 """
 
-static var _shaders := {}
-
 var _course: Course
 var _walk: GDScript
+var _watch: GDScript
 var _parts := {}
 var _fires: Array[Dictionary] = []
 var _smoke: Array[CPUParticles3D] = []
@@ -120,14 +111,19 @@ var _scorched := 0
 var _echo: AudioStreamPlayer
 var _echoed := -99.0
 var _staves := 0
+## One for each kind of stave, with [the bit, how it is turned] for all that lie about, and how many were drawn last.
+var _heaps: Array[MultiMesh] = []
+var _lying := []
+var _laid := [0, 0]
 
 
 func setup(piece: Piece) -> void:
 	_course = piece.course
 	_walk = _course.gadget("rampart_walk.gd")
-	_parts = _course.gadget("rampart_watch.gd").models(_course, "lincoln-walls.glb")
+	_watch = _course.gadget("rampart_watch.gd")
+	_parts = _watch.models(_course, "lincoln-walls.glb")
 	for i in POOL:
-		var paint := _look(FIRE)
+		var paint: ShaderMaterial = _watch.look(FIRE)
 		paint.set_shader_parameter("seed", i * 3.7)
 		var quad := QuadMesh.new()
 		quad.custom_aabb = AABB(Vector3.ONE * -7.0, Vector3.ONE * 14.0)
@@ -139,7 +135,9 @@ func setup(piece: Piece) -> void:
 		_sparks.append(_spray())
 	_light = OmniLight3D.new()
 	_light.light_color = Color(1.0, 0.62, 0.28)
-	_light.omni_range = 15.0
+	# Until the first bang it reaches everything, so that the loading screen draws all of it in this light once.
+	_light.omni_range = 130.0
+	_light.position = _walk.spot(_walk.length() / 2.0, 0.0, 5.0)
 	_light.visible = false
 	add_child(_light)
 	_echo = AudioStreamPlayer.new()
@@ -154,15 +152,6 @@ func setup(piece: Piece) -> void:
 
 func _ready() -> void:
 	_dress.call_deferred()
-
-
-static func _look(code: String) -> ShaderMaterial:
-	if not _shaders.has(code):
-		_shaders[code] = Shader.new()
-		_shaders[code].code = code
-	var made := ShaderMaterial.new()
-	made.shader = _shaders[code]
-	return made
 
 
 func _dress() -> void:
@@ -188,19 +177,19 @@ func _dress() -> void:
 	_marks.visible_instance_count = barrels.size()
 	var shown := MultiMeshInstance3D.new()
 	shown.multimesh = _marks
-	shown.material_override = _look(MARK)
+	shown.material_override = _watch.look(MARK)
 	shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	shown.custom_aabb = AABB(Vector3(-150, 20, -262), Vector3(60, 30, 210))
 	add_child(shown)
 	var oak: ShaderMaterial
 	var barrel_mesh: Mesh
 	if _parts.has("powder_barrel"):
-		oak = _look(BARREL)
+		oak = _watch.look(BARREL)
 		for k in _parts.powder_barrel.get_surface_count():
 			var own := _parts.powder_barrel.surface_get_material(k) as BaseMaterial3D
 			if own and own.albedo_texture:
 				oak.set_shader_parameter("picture", own.albedo_texture)
-		barrel_mesh = _course.gadget("rampart_watch.gd").melded(_parts.powder_barrel, {"blackpowder": 0.0, "forged": 1.0})
+		barrel_mesh = _watch.melded(_parts.powder_barrel, {"blackpowder": 0.0, "forged": 1.0})
 	var i := 0
 	for barrel: Crate in barrels:
 		var turn := fposmod(i * 2.399, TAU)
@@ -216,9 +205,44 @@ func _dress() -> void:
 						shape.material_override = oak
 						# The writing looks back towards the tee, more or less.
 						shape.rotation.y = FACES + 0.55 * sin(i * 2.4)
+						_watch.shade_for(shape, _shadow())
 					first = false
 		i += 1
 	_scorched = barrels.size()
+	for called: String in ["stave_a", "stave_b"]:
+		if _parts.has(called):
+			_heaps.append(_heap(_parts[called]))
+
+
+static var _drum: CylinderMesh
+
+
+static func _shadow() -> Mesh:
+	if _drum == null:
+		_drum = CylinderMesh.new()
+		_drum.top_radius = 0.46
+		_drum.bottom_radius = 0.46
+		_drum.height = 1.16
+		_drum.radial_segments = 12
+		_drum.rings = 0
+	return _drum
+
+
+## All the staves of one kind that lie about are drawn in one go, however many there are.
+func _heap(stave: Mesh) -> MultiMesh:
+	var all := MultiMesh.new()
+	all.transform_format = MultiMesh.TRANSFORM_3D
+	all.mesh = stave
+	all.instance_count = MOST_STAVES
+	for i in MOST_STAVES:
+		all.set_instance_transform(i, GONE)
+	var shown := MultiMeshInstance3D.new()
+	shown.multimesh = all
+	shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shown.custom_aabb = AABB(Vector3(-190, 5, -290), Vector3(140, 60, 260))
+	add_child(shown)
+	_lying.append([])
+	return all
 
 
 ## Something flat on the road, which climbs and falls.
@@ -243,6 +267,7 @@ func bang(at: Vector3) -> void:
 	_smoke[i].restart()
 	_sparks[i].global_position = at
 	_sparks[i].restart()
+	_light.omni_range = 15.0
 	_light.global_position = at + Vector3.UP * 1.2
 	_lit = _course.clock
 	var place: Vector3 = _walk.where(at)
@@ -265,7 +290,7 @@ func _far(at: Vector3) -> float:
 
 ## The bits that the game throws about become staves.
 func _splinter(_at: Vector3, _explosive: bool, among: Node) -> void:
-	if not _parts.has("stave_a"):
+	if _heaps.is_empty():
 		return
 	for shard in among.get_children():
 		if not shard is RigidBody3D or shard is Crate or shard.has_meta("stave"):
@@ -273,13 +298,34 @@ func _splinter(_at: Vector3, _explosive: bool, among: Node) -> void:
 		shard.set_meta("stave", true)
 		var shape := shard.get_child(1) as MeshInstance3D if shard.get_child_count() > 1 else null
 		if shape:
+			shape.visible = false
 			_staves += 1
-			shape.mesh = _parts["stave_a" if _staves % 2 else "stave_b"]
-			shape.material_override = null
-			shape.rotation = Vector3(_staves * 1.3, _staves * 2.1, 0)
+			var lying: Array = _lying[_staves % _heaps.size()]
+			lying.append([shard, Basis.from_euler(Vector3(_staves * 1.3, _staves * 2.1, 0))])
+			if lying.size() > MOST_STAVES:
+				lying.pop_front()
+
+
+## Puts each stave where its bit is. Only what still moves, unless one has gone and the rest move up a place.
+func _lay_staves() -> void:
+	for k in _heaps.size():
+		var lying: Array = _lying[k]
+		var kept := lying.filter(func(each: Array) -> bool: return is_instance_valid(each[0]) and not each[0].is_queued_for_deletion())
+		var all: bool = kept.size() != lying.size() or kept.size() != _laid[k]
+		for i in kept.size():
+			var shard: RigidBody3D = kept[i][0]
+			if all or not shard.sleeping:
+				_heaps[k].set_instance_transform(i, shard.global_transform * Transform3D(kept[i][1]))
+		if all and kept.is_empty():
+			_heaps[k].set_instance_transform(0, GONE)
+		# Never none at all, so that they have been drawn once before the first bang.
+		_heaps[k].visible_instance_count = maxi(1, kept.size())
+		_lying[k] = kept
+		_laid[k] = kept.size()
 
 
 func _process(_delta: float) -> void:
+	_lay_staves()
 	for fire in _fires:
 		var age: float = _course.clock - fire.since
 		fire.shown.visible = age > -0.5 and age < 0.62
@@ -294,7 +340,7 @@ func _cloud() -> CPUParticles3D:
 	var made := CPUParticles3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE * 2.6
-	quad.material = _look(SMOKE)
+	quad.material = _watch.look(SMOKE)
 	made.mesh = quad
 	made.amount = 7
 	made.lifetime = 5.5
