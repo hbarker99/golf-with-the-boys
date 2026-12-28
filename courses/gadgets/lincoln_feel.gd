@@ -16,6 +16,9 @@ extends Node3D
 ##   lamps, rooms    how bright the street lamps and the rooms behind the windows are
 ##   exposure, contrast, colour, film    the picture as a whole
 ##   matched         the matching set of surface pictures instead of the old ones: see NEW
+##   cafe            the BookStop Cafe's own entrance, instead of a flat picture with grass in front: see _build_cafe
+##   bounced_light   how strong the light is that comes off the walls, the road and the sky: see BOUNCED.
+##                   Corners come out darker by themselves then, so it does without `corners`
 const LOOKS := {
 	"off": {},
 	"soft": {"soft": 1.8, "ambient": 2.3, "bounce": "ffe8cf", "bounced": 0.3, "corners": 2.0, "sun_energy": 1.12, "film": true, "contrast": 1.05, "colour": 1.06},
@@ -29,7 +32,9 @@ const LOOKS := {
 	"mix": {"sun_turn": [-25, -60, 0], "sun": "ffbf7d", "sun_energy": 2.0, "soft": 1.6, "ambient": 2.6, "bounce": "ffe0c4", "bounced": 0.2,
 			"sky": [1.0, 0.93, 0.86], "haze": "f6d9b4", "fog": 0.0018, "fog_color": "f0c795", "corners": 2.0, "deep": 5.0, "film": true, "contrast": 1.06, "colour": 1.05},
 	"matched": {"sun_turn": [-25, -60, 0], "sun": "ffbf7d", "sun_energy": 2.0, "soft": 1.6, "ambient": 2.6, "bounce": "ffe0c4", "bounced": 0.2,
-			"sky": [1.0, 0.93, 0.86], "haze": "f6d9b4", "fog": 0.0018, "fog_color": "f0c795", "corners": 2.0, "deep": 5.0, "film": true, "contrast": 1.06, "colour": 1.05, "matched": true},
+			"sky": [1.0, 0.93, 0.86], "haze": "f6d9b4", "fog": 0.0018, "fog_color": "f0c795", "corners": 2.0, "deep": 5.0, "film": true, "contrast": 1.06, "colour": 1.05, "matched": true, "cafe": true},
+	"bounced": {"sun_turn": [-25, -60, 0], "sun": "ffbf7d", "sun_energy": 2.0, "soft": 1.6, "ambient": 2.6, "bounce": "ffe0c4", "bounced": 0.2,
+			"sky": [1.0, 0.93, 0.86], "haze": "f6d9b4", "fog": 0.0018, "fog_color": "f0c795", "deep": 5.0, "film": true, "contrast": 1.06, "colour": 1.05, "matched": true, "cafe": true, "rooms": 1.0, "bounced_light": 1.65},
 }
 
 ## The new pictures by the names the old ones have in the models, and how many times more often each
@@ -193,6 +198,110 @@ const WETTER := """SPECULAR = 0.35;
 	float glancing = 0.04 + 0.96 * pow(1.0 - clamp(dot(to_eye, up_from), 0.0, 1.0), 3.0);
 	EMISSION = wet * hard * glancing * mix(0.35, 1.0, brim) * mix(vec3(0.10, 0.09, 0.08), vec3(0.66, 0.71, 0.76), open);
 """
+## Light that has come off something else first. generators/bake.py followed it round the street and wrote down,
+## for a grid of places 1.6 apart, how much comes from where: lincoln-light.webp. That grid follows the hill down.
+## lincoln-mirror.webp is what the street looks like from 20 places along it, and how far off everything is (its
+## see-through part), so that glass and paint show what's really across the road.
+## These two built-ins take real amounts of light, not the colours you see: hence the squares and powers.
+const BOUNCED := """
+uniform sampler3D light_much : filter_linear, repeat_disable;
+uniform sampler3D light_way : filter_linear, repeat_disable;
+uniform sampler2D light_low : filter_linear, repeat_disable;
+uniform vec3 light_from;
+uniform vec3 light_size;
+uniform float light_step;
+uniform float bounced_light = 1.0;
+uniform sampler2DArray street_seen : filter_linear_mipmap, repeat_disable;
+uniform vec3 seen_from[20];
+vec3 light_place(vec3 at) {
+	float along = ((at.z - light_from.z) / light_step + 0.5) / light_size.z;
+	float low = textureLod(light_low, vec2(along, 0.5), 0.0).r;
+	return vec3(((at.x - light_from.x) / light_step + 0.5) / light_size.x, ((at.y - low - light_from.y) / light_step + 0.5) / light_size.y, along);
+}
+// What falls on a place that faces one way. Which way it comes from is kept once for all colours.
+vec3 light_at(vec3 at, vec3 out_way) {
+	vec3 place = light_place(at + out_way * light_step * 0.8);
+	vec3 much = textureLod(light_much, place, 0.0).rgb;
+	much *= much * bounced_light;
+	return much * max(0.12, 1.0 + dot(textureLod(light_way, place, 0.0).rgb * 4.0 - 2.0, out_way));
+}
+vec2 seen_uv(vec3 way) {
+	way = normalize(way);
+	return vec2(atan(way.x, -way.z) / TAU + 0.5, acos(clamp(way.y, -1.0, 1.0)) / PI);
+}
+vec3 seen_at(float place, vec3 at, vec3 way, float lod) {
+	vec3 from = at - seen_from[int(place)];
+	float far = 9.0;
+	for (int i = 0; i < 3; i++) {
+		vec3 there = from + way * far;
+		float near = max(textureLod(street_seen, vec3(seen_uv(there), place), 1.0).a, 0.012);
+		far = clamp(far + (12.0 / near - 12.0 - length(there)) * 0.8, 0.3, 600.0);
+	}
+	return textureLod(street_seen, vec3(seen_uv(from + way * far), place), lod).rgb;
+}
+// What's in a mirror at a place, in the colours you see.
+vec3 seen_in(vec3 at, vec3 way, float lod) {
+	float along = clamp((at.z - seen_from[0].z) / 21.0, 0.0, 18.999);
+	float place = floor(along);
+	float part = smoothstep(0.35, 0.65, along - place);
+	vec3 seen = part < 1.0 ? seen_at(place, at, way, lod) : vec3(0.0);
+	return part > 0.0 ? mix(seen, seen_at(place + 1.0, at, way, lod), part) : seen;
+}
+// The same for things that are only a bit shiny, where it doesn't have to be in quite the right place.
+vec3 seen_roughly(vec3 at, vec3 way, float lod) {
+	float along = clamp((at.z - seen_from[0].z) / 21.0, 0.0, 18.999);
+	float place = floor(along);
+	float part = smoothstep(0.44, 0.56, along - place);
+	vec3 there = at + way * 8.0;
+	vec3 seen = part < 1.0 ? textureLod(street_seen, vec3(seen_uv(there - seen_from[int(place)]), place), lod).rgb : vec3(0.0);
+	return part > 0.0 ? mix(seen, textureLod(street_seen, vec3(seen_uv(there - seen_from[int(place) + 1]), place + 1.0), lod).rgb, part) : seen;
+}
+"""
+const BOUNCES := """
+	{
+		vec3 at_ = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		vec3 out_ = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		vec3 on_it = light_at(at_, out_);
+		vec3 off_it = on_it;
+		float gloss = smoothstep(0.62, 0.4, ROUGHNESS);
+		if (gloss > 0.02) {
+			// Less of the blue than there is, or the road looks painted.
+			vec3 seen_ = seen_roughly(at_, reflect(normalize(at_ - CAMERA_POSITION_WORLD), out_), ROUGHNESS * 7.0);
+			seen_ *= seen_ * 2.0;
+			off_it = mix(off_it, mix(vec3(dot(seen_, vec3(0.3, 0.59, 0.11))) * vec3(1.06, 1.0, 0.9), seen_, 0.4), gloss);
+		}
+		IRRADIANCE = vec4(on_it, 1.0);
+		RADIANCE = vec4(off_it, 1.0);
+	}
+}
+"""
+## Glass is flatter than it was, now that there's something to see in it.
+const TRUE_MIRROR := """vec4 mirrored(vec3 looking, vec3 out_of, vec3 at) {
+	vec3 wavy = vec3(smoothly(at * 0.9), smoothly(at * 0.9 + 17.0), smoothly(at * 0.9 + 41.0)) - 0.5;
+	vec3 back = reflect(looking, normalize(out_of + wavy * 0.035));
+	return vec4(seen_in(at, back, 0.0) * 1.37, 0.2 + 0.8 * pow(1.0 - clamp(-dot(looking, out_of), 0.0, 1.0), 3.0));
+}
+"""
+## Where feet and tyres have polished the tops of the setts.
+const POLISHED := """	float polish = hard * (1.0 - path) * (1.0 - kerb) * (1.0 - joint) * smoothstep(0.3, 0.6, smoothly(p * 0.5 + 5.0)) * mix(0.3, 1.0, sett.w);
+	ROUGHNESS = mix(ROUGHNESS, 0.34, polish);
+	SPECULAR = mix(SPECULAR, 0.8, polish);
+}
+"""
+## The end wall of the Norman House, from its corner: along it, and out into the street.
+const CAFE_CORNER := Vector3(8.48, -6.56, 42.88)
+const CAFE_ALONG := Vector3(0.9927, 0.0, 0.1203)
+const CAFE_OUT := Vector3(-0.1203, 0.0, 0.9927)
+## A board with things written on it, from lincoln-cafe.webp.
+const PRINTED := """
+shader_type spatial;
+uniform sampler2D board : filter_linear_mipmap_anisotropic, repeat_disable;
+void fragment() {
+	ALBEDO = texture(board, UV).rgb * COLOR.rgb;
+	ROUGHNESS = 0.55;
+	SPECULAR = 0.35;
+}
+"""
 const AIR := ["ambient_light_energy", "ambient_light_color", "ambient_light_sky_contribution", "sky", "fog_enabled", "fog_light_color",
 		"fog_density", "fog_sky_affect", "fog_sun_scatter", "ssao_enabled", "ssao_radius", "ssao_intensity", "ssao_power", "ssao_light_affect",
 		"tonemap_mode", "tonemap_exposure", "tonemap_white", "adjustment_contrast", "adjustment_saturation"]
@@ -211,6 +320,8 @@ var _sun_before := {}
 ## What wore something else: [the thing, which surface or -1 for all of it, what it wore].
 var _dressed: Array[Array] = []
 var _copies := {}
+## What had a piece taken out for the cafe, and its whole shape.
+var _cut := {}
 ## Kept between holes, like the street's own.
 static var _pictures := {}
 var _added: Array[Node] = []
@@ -252,6 +363,8 @@ func wear(called: String) -> void:
 		_sun_before[key] = _sun.get(key)
 	_shine(look)
 	_breathe(look)
+	if look.has("cafe"):
+		_build_cafe(look)
 	_dress(look)
 	if look.has("lamps"):
 		_light_lamps(look.lamps)
@@ -265,6 +378,10 @@ func take_off() -> void:
 			else:
 				each[0].set_surface_override_material(each[1], each[2])
 	_dressed.clear()
+	for shape: Variant in _cut:
+		if is_instance_valid(shape):
+			_swap(shape, _cut[shape])
+	_cut.clear()
 	for each in _added:
 		if is_instance_valid(each):
 			each.queue_free()
@@ -348,6 +465,10 @@ func _dress(look: Dictionary) -> void:
 	if not (look.has("deep") or look.has("wet") or look.has("rooms") or look.has("sky") or look.has("matched")):
 		return
 	for shape: GeometryInstance3D in _course.find_children("*", "MeshInstance3D", true, false):
+		if shape in _added or shape.is_queued_for_deletion():
+			continue
+		if look.has("cafe") and shape.mesh is ArrayMesh and (shape.global_transform * shape.get_aabb()).intersects(_cafe_box()):
+			_make_room(shape)
 		if shape.material_override:
 			var other := _copy(shape.material_override, look)
 			if other:
@@ -362,12 +483,12 @@ func _dress(look: Dictionary) -> void:
 				_dressed.append([shape, i, shape.get_surface_override_material(i)])
 				shape.set_surface_override_material(i, other)
 	if look.has("matched"):
-		_paint_things()
+		_paint_things(look)
 
 
 ## The lamps, benches, posts and bins.
-func _paint_things() -> void:
-	var coat := _painted(PAINTED)
+func _paint_things(look: Dictionary) -> void:
+	var coat := _painted(PAINTED, look)
 	for shape: MultiMeshInstance3D in _course.find_children("*", "MultiMeshInstance3D", true, false):
 		if shape.material_override or shape.multimesh == null or shape.multimesh.mesh == null or not shape.get_parent().has_method("_furnish"):
 			continue
@@ -377,9 +498,13 @@ func _paint_things() -> void:
 			shape.material_override = coat
 
 
-func _painted(code: String) -> ShaderMaterial:
+func _painted(code: String, look: Dictionary, stony := "0.0") -> ShaderMaterial:
 	var made := ShaderMaterial.new()
-	made.shader = _code(_wearing(code, "0.0"))
+	code = _wearing(code, stony)
+	if look.has("bounced_light") and _bake():
+		code = _bouncing(code)
+		_lay_light(made, look.bounced_light)
+	made.shader = _code(code)
 	made.set_shader_parameter("paintwork", _picture("paintwork"))
 	made.set_shader_parameter("limestone", _picture("limestone-dressed"))
 	return made
@@ -445,6 +570,8 @@ func _copy(from: Material, look: Dictionary) -> ShaderMaterial:
 		elif "uniform int glass" in code and int(plain.get_shader_parameter("glass")) == 0 and float(plain.get_shader_parameter("bumps")) == 0.0 and _picture("paintwork"):
 			var end := code.rfind("}")
 			code = _wearing(code.substr(0, end) + "WORN\n}\n", "1.0").replace("void fragment() {", "uniform sampler2D paintwork : filter_linear_mipmap_anisotropic, repeat_enable;\nuniform sampler2D limestone : filter_linear_mipmap_anisotropic, repeat_enable;\nvoid fragment() {")
+	if look.has("bounced_light") and _bake():
+		code = _bouncing(code)
 	var made: ShaderMaterial = null
 	if code != was or news:
 		made = plain.duplicate() as ShaderMaterial
@@ -457,6 +584,8 @@ func _copy(from: Material, look: Dictionary) -> ShaderMaterial:
 			made.set_shader_parameter("carved", true)
 			made.set_shader_parameter("again", news[1])
 			made.set_shader_parameter("deep", float(look.get("deep", 0.0)) * float(DEPTHS.get(news[0], 1.0)))
+		if look.has("cafe") and "vec4 here = texture(paint" in code:
+			made.set_shader_parameter("paint", _paved(made))
 		if look.has("matched"):
 			made.set_shader_parameter("paintwork", _picture("paintwork"))
 			made.set_shader_parameter("limestone", _picture("limestone-dressed"))
@@ -464,10 +593,84 @@ func _copy(from: Material, look: Dictionary) -> ShaderMaterial:
 			made.set_shader_parameter("paving_relief", _picture("paving-height"))
 		made.set_shader_parameter("wet", look.get("wet", 0.0))
 		made.set_shader_parameter("rooms", look.get("rooms", 1.0))
+		if look.has("bounced_light"):
+			_lay_light(made, look.bounced_light)
 		if look.has("sky"):
 			made.set_shader_parameter("above", Vector3(look.sky[0], look.sky[1], look.sky[2]))
 	_copies[key] = made
 	return made
+
+
+## Code for a material that takes its light from the grid and its shine from the street.
+func _bouncing(code: String) -> String:
+	if "unshaded" in code or not "void fragment() {" in code:
+		return code
+	var from := code.find("vec4 mirrored(")
+	if from > 0:
+		code = code.substr(0, from) + TRUE_MIRROR + code.substr(code.find("\n}\n", from) + 3)
+		from = code.find("vec4 mirrored(")
+	else:
+		from = code.find("void fragment() {")
+	if "float cushion(" in code:
+		code = code.substr(0, code.rfind("}")) + POLISHED
+		from = code.find("void fragment() {")
+	code = code.insert(from, BOUNCED)
+	return code.substr(0, code.rfind("}")) + BOUNCES
+
+
+func _lay_light(on: ShaderMaterial, strength: float) -> void:
+	var made: Dictionary = _pictures["the light"]
+	for key: String in made:
+		on.set_shader_parameter(key, made[key])
+	on.set_shader_parameter("bounced_light", strength)
+
+
+## Reads the grid of light and the views, once. False if they aren't there.
+func _bake() -> bool:
+	if _pictures.has("the light"):
+		return not _pictures["the light"].is_empty()
+	var folder := _course.gadget_folder.path_join("../textures").simplify_path()
+	var made := {}
+	_pictures["the light"] = made
+	for file in ["lincoln-light.json", "lincoln-light.webp", "lincoln-mirror.webp"]:
+		if not FileAccess.file_exists(folder.path_join(file)):
+			return false
+	var about: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("lincoln-light.json")))
+	var sheet := Image.load_from_file(folder.path_join("lincoln-light.webp"))
+	sheet.convert(Image.FORMAT_RGB8)
+	var size := Vector3i(int(about.n[0]), int(about.n[1]), int(about.n[2]))
+	var keys := ["light_much", "light_way"]
+	for which in 2:
+		# The sheet has a column for each height; a picture in space wants a sheet for each step along the street.
+		var part := sheet.get_region(Rect2i(0, which * size.z, size.x * size.y, size.z))
+		var bytes := part.get_data()
+		var layers: Array[Image] = []
+		for z in size.z:
+			layers.append(Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGB8, bytes.slice(z * size.x * size.y * 3, (z + 1) * size.x * size.y * 3)))
+		var space := ImageTexture3D.new()
+		space.create(Image.FORMAT_RGB8, size.x, size.y, size.z, false, layers)
+		made[keys[which]] = space
+	var low := Image.create_empty(size.z, 1, false, Image.FORMAT_RF)
+	for z in size.z:
+		low.set_pixel(z, 0, Color(about.h[z], 0, 0))
+	made.light_low = ImageTexture.create_from_image(low)
+	made.light_from = Vector3(about.x0, about.low, about.z0)
+	made.light_size = Vector3(size)
+	made.light_step = float(about.step)
+	var views := Image.load_from_file(folder.path_join("lincoln-mirror.webp"))
+	views.convert(Image.FORMAT_RGBA8)
+	var shown: Array[Image] = []
+	var places := PackedVector3Array()
+	for i in about.places.size():
+		var view := views.get_region(Rect2i(i % 4 * 1024, i / 4 * 512, 1024, 512))
+		view.generate_mipmaps()
+		shown.append(view)
+		places.append(Vector3(about.places[i][0], about.places[i][1], about.places[i][2]))
+	var seen := Texture2DArray.new()
+	seen.create_from_images(shown)
+	made.street_seen = seen
+	made.seen_from = places
+	return true
 
 
 func _light_lamps(bright: float) -> void:
@@ -497,3 +700,385 @@ func _light_lamps(bright: float) -> void:
 		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(shown)
 		_added.append(shown)
+
+
+## Where the cafe is, to find what's in the way.
+func _cafe_box() -> AABB:
+	return AABB(_at_cafe(1.05, -1.6, -1.5), Vector3.ZERO).expand(_at_cafe(3.93, 1.44, 0.12)).expand(_at_cafe(1.05, 1.44, 0.12)).expand(_at_cafe(3.93, -1.6, -1.5))
+
+
+func _at_cafe(along: float, up: float, out: float) -> Vector3:
+	return CAFE_CORNER + (CAFE_ALONG * along + Vector3.UP * up + CAFE_OUT * out) * 1.6
+
+
+## Whether a place is where the old entrance was: the opening, the board over it, or the knob that was in the way.
+static func _in_the_way(at: Vector3) -> bool:
+	var off := at - CAFE_CORNER
+	var on := Vector3(off.dot(CAFE_ALONG), off.y, off.dot(CAFE_OUT)) / 1.6
+	return (on.x > 1.285 and on.x < 3.815 and on.y > -1.6 and on.y < 1.13 and on.z > -1.5 and on.z < 0.001) \
+			or (on.x > 1.05 and on.x < 3.93 and on.y > 1.0 and on.y < 1.44 and on.z > 0.012 and on.z < 0.12) \
+			or (on.z > 0.002 and on.z < 0.07 and Vector2(on.x - 3.9, on.y - 1.64).length() < 0.19)
+
+
+## Takes the old cafe entrance, and the grass that grew in it, out of a shape. It's done once, to the shape. In its
+## material, every dot of the street would have to work out whether it's there.
+func _make_room(shape: MeshInstance3D) -> void:
+	var whole := shape.mesh as ArrayMesh
+	var made := ArrayMesh.new()
+	var changed := false
+	for i in whole.get_surface_count():
+		if whole.surface_get_primitive_type(i) != Mesh.PRIMITIVE_TRIANGLES:
+			return
+		var look := shape.get_active_material(i) as ShaderMaterial
+		var arrays := whole.surface_get_arrays(i)
+		var bumps: Variant = look.get_shader_parameter("bumps") if look else null
+		if (bumps == null or float(bumps) == 0.0) and _take_out(arrays, shape.global_transform, look != null and "float cushion(" in look.shader.code):
+			changed = true
+		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		made.surface_set_material(i, whole.surface_get_material(i))
+	if changed:
+		_cut[shape] = whole
+		_swap(shape, made)
+
+
+## Another shape for a thing, which goes on wearing what it wore.
+static func _swap(shape: MeshInstance3D, mesh: Mesh) -> void:
+	var worn: Array[Material] = []
+	for i in shape.get_surface_override_material_count():
+		worn.append(shape.get_surface_override_material(i))
+	shape.mesh = mesh
+	for i in worn.size():
+		shape.set_surface_override_material(i, worn[i])
+
+
+## Leaves out the triangles that are in the way. Ground is cut along the edges of the opening.
+func _take_out(arrays: Array, at: Transform3D, ground: bool) -> bool:
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var order := PackedInt32Array()
+	if arrays[Mesh.ARRAY_INDEX] != null:
+		order = arrays[Mesh.ARRAY_INDEX]
+	else:
+		order.resize(points.size())
+		for i in points.size():
+			order[i] = i
+	var box := _cafe_box().grow(1.5)
+	var near := PackedByteArray()
+	near.resize(points.size())
+	var any := false
+	for i in points.size():
+		if box.has_point(at * points[i]):
+			near[i] = 1
+			any = true
+	if not any:
+		return false
+	var kept := PackedInt32Array()
+	var found := false
+	for i in range(0, order.size(), 3):
+		var a := order[i]
+		var b := order[i + 1]
+		var c := order[i + 2]
+		var close := near[a] + near[b] + near[c]
+		if close == 0 or (not ground and (close < 3 or not _in_the_way(at * ((points[a] + points[b] + points[c]) / 3.0)))):
+			kept.append(a)
+			kept.append(b)
+			kept.append(c)
+			continue
+		if not ground:
+			found = true
+			continue
+		# What's outside each edge of the opening stays, and the rest goes on to the next edge.
+		var rest: Array = [[points[a], normals[a]], [points[b], normals[b]], [points[c], normals[c]]]
+		var pieces := []
+		for edge: Array in [[CAFE_ALONG, 1.295, -1.0], [CAFE_ALONG, 3.805, 1.0], [CAFE_OUT, 0.0, 1.0], [CAFE_OUT, -1.5, -1.0]]:
+			pieces.append(_side_of(rest, at, edge, 1.0))
+			rest = _side_of(rest, at, edge, -1.0)
+		if rest.size() < 3:
+			kept.append_array([a, b, c])
+			continue
+		found = true
+		for piece: Array in pieces:
+			for k in range(1, piece.size() - 1):
+				for each: Array in [piece[0], piece[k], piece[k + 1]]:
+					kept.append(points.size())
+					points.append(each[0])
+					normals.append(each[1])
+	if found:
+		arrays[Mesh.ARRAY_VERTEX] = points
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		if ground:
+			arrays[Mesh.ARRAY_TANGENT] = null   # one for each point, and nobody uses them
+		arrays[Mesh.ARRAY_INDEX] = kept
+	return found
+
+
+## The part of a flat shape on one side of an edge.
+static func _side_of(shape: Array, at: Transform3D, edge: Array, side: float) -> Array:
+	var out := []
+	for i in shape.size():
+		var from: Array = shape[i]
+		var to: Array = shape[(i + 1) % shape.size()]
+		var a: float = ((at * from[0] - CAFE_CORNER).dot(edge[0]) / 1.6 - edge[1]) * edge[2] * side
+		var b: float = ((at * to[0] - CAFE_CORNER).dot(edge[0]) / 1.6 - edge[1]) * edge[2] * side
+		if a >= 0.0:
+			out.append(from)
+		if (a > 0.0 and b < 0.0) or (a < 0.0 and b > 0.0):
+			var part := a / (a - b)
+			out.append([from[0].lerp(to[0], part), from[1].lerp(to[1], part)])
+	return out
+
+
+## The street's plan, with the pavement right up to that wall and no grass in between.
+func _paved(ground: ShaderMaterial) -> Texture2D:
+	if not _pictures.has("paved"):
+		var plan: Image = (ground.get_shader_parameter("paint") as Texture2D).get_image()
+		var corner: Vector2 = ground.get_shader_parameter("corner")
+		var reach: Vector2 = ground.get_shader_parameter("reach")
+		for u in range(-2, 48):
+			for d in range(-3, 6):
+				var at := CAFE_CORNER / 1.6 + CAFE_ALONG * u * 0.2 + CAFE_OUT * d * 0.2
+				var dot := Vector2i((Vector2(at.x, at.z) - corner) / reach * Vector2(plan.get_size()))
+				var was := plan.get_pixelv(dot)
+				plan.set_pixelv(dot, Color(was.r, 1.0, was.b, was.a))
+		_pictures["paved"] = ImageTexture.create_from_image(plan)
+	return _pictures["paved"]
+
+
+## The BookStop Cafe, below the Norman House: down two steps from the pavement to a pair of glass doors, with
+## its board over them and railings on both sides. From photos, with some guesses. Measured from
+## CAFE_CORNER in real metres.
+func _build_cafe(look: Dictionary) -> void:
+	const TIMBER := Color(0.115, 0.115, 0.125)
+	const EDGE := Color(0.17, 0.165, 0.17)
+	const STONE := Color(0.70, 0.62, 0.47)
+	const WALL := Color(0.62, 0.53, 0.38)
+	const BRASS := Color(0.72, 0.52, 0.22)
+	const DOWN := -0.86
+	const BACK := -1.0
+	var wood := _surface()
+	var stone := _surface()
+	var board := _surface()
+	var glass := _surface()
+	# The sides and the back of the way in, darker the further down.
+	for side in 2:
+		var u := 1.295 if side == 0 else 3.805
+		var into := CAFE_ALONG if side == 0 else -CAFE_ALONG
+		var top := WALL * 0.8
+		var foot := WALL * 0.42
+		_quad(stone, [_at_cafe(u, DOWN, 0.0), _at_cafe(u, DOWN, BACK), _at_cafe(u, 1.13, BACK), _at_cafe(u, 1.13, 0.0)], into, [foot, foot * 0.7, top * 0.7, top])
+	_box(wood, [1.29, 3.81], [1.05, 1.125], [BACK, 0.0], TIMBER * 0.8)
+	# Two steps down, worn in the middle, to a landing.
+	_box(stone, [1.29, 3.81], [-0.9, -0.43], [-0.27, 0.02], STONE)
+	_box(stone, [1.29, 3.81], [-0.9, -0.64], [-0.56, -0.27], STONE * 0.86)
+	_box(stone, [1.29, 3.81], [-0.95, DOWN], [BACK - 0.1, -0.56], STONE * 0.7)
+	_box(wood, [1.5, 3.6], [DOWN, DOWN + 0.012], [-0.94, -0.62], Color(0.21, 0.15, 0.10))
+	# A window of books on the left, then a pair of doors.
+	var frames := [[1.29, 2.02], [2.02, 2.91], [2.91, 3.81]]
+	for i in 3:
+		var from: float = frames[i][0]
+		var to: float = frames[i][1]
+		var sill := -0.12 if i == 0 else -0.33
+		_box(wood, [from, to], [DOWN, sill], [BACK - 0.05, BACK + 0.03], TIMBER)
+		_box(wood, [from + 0.12, to - 0.12], [DOWN + 0.12, sill - 0.1], [BACK, BACK + 0.045], EDGE)
+		_box(wood, [from, from + 0.085], [DOWN, 1.05], [BACK - 0.05, BACK + 0.05], TIMBER)
+		_box(wood, [to - 0.085, to], [DOWN, 1.05], [BACK - 0.05, BACK + 0.05], TIMBER)
+		_box(wood, [from, to], [0.95, 1.05], [BACK - 0.05, BACK + 0.05], TIMBER)
+		_box(wood, [from, to], [sill, sill + 0.05], [BACK - 0.05, BACK + 0.07], EDGE)
+		for k in range(1, 3):
+			var bar := lerpf(sill, 0.95, k / 3.0)
+			_box(wood, [from, to], [bar - 0.013, bar + 0.013], [BACK - 0.02, BACK + 0.02], TIMBER)
+		_box(wood, [(from + to) / 2 - 0.013, (from + to) / 2 + 0.013], [sill, 0.95], [BACK - 0.02, BACK + 0.02], TIMBER)
+		_pane(glass, from + 0.08, to - 0.08, sill, 0.96, BACK - 0.01, DOWN, 8 if i == 0 else 1)
+	for u: float in [2.84, 2.98]:
+		_box(wood, [u - 0.013, u + 0.013], [-0.28, 0.12], [BACK + 0.07, BACK + 0.095], BRASS)
+		for v: float in [-0.25, 0.08]:
+			_box(wood, [u - 0.011, u + 0.011], [v, v + 0.022], [BACK + 0.04, BACK + 0.08], BRASS)
+	_print(board, [3.14, 3.58], [0.22, 0.44], BACK + 0.026, Rect2(260, 160, 240, 120))
+	_print(board, [2.2, 2.52], [-0.02, 0.25], BACK + 0.026, Rect2(260, 300, 240, 200))
+	# Posts, the board over the way in, and the ledge that keeps the rain off it. It leans a little, as it does there.
+	for u: Array in [[1.17, 1.325], [3.775, 3.93]]:
+		_box(wood, u, [-0.55, 1.08], [-0.08, 0.075], TIMBER)
+		_box(wood, [u[0] - 0.02, u[1] + 0.02], [-0.55, -0.12 if u[0] < 2.0 else -0.24], [-0.08, 0.095], EDGE)
+	_box(wood, [1.0, 4.1], [1.03, 1.44], [0.0, 0.13], TIMBER, 0.05)
+	_box(wood, [0.95, 4.15], [1.435, 1.485], [0.0, 0.24], EDGE, 0.05)
+	_box(wood, [0.98, 4.12], [1.40, 1.44], [0.0, 0.18], TIMBER, 0.05)
+	_print(board, [1.29, 3.81], [1.055, 1.395], 0.134, Rect2(0, 0, 1024, 150), 0.042)
+	# Today's menu, in a frame beside the way in.
+	_box(wood, [4.08, 4.44], [0.50, 1.02], [0.0, 0.035], TIMBER)
+	_print(board, [4.11, 4.41], [0.53, 0.99], 0.038, Rect2(0, 160, 240, 340))
+	# Railings along the drop, close to the wall, and solid like the rest of the street.
+	for run: Array in [[0.32, 1.17], [3.93, 4.98]]:
+		var low := func(u: float) -> float: return -0.085 - 0.088 * u
+		for k in 2:
+			var rail: float = 0.18 if k == 0 else 0.68
+			_rail(wood, run[0], run[1], low.call(run[0]) + rail, low.call(run[1]) + rail, 0.2, 0.03, TIMBER)
+		var count := roundi((run[1] - run[0]) / 0.115)
+		for k in count + 1:
+			var u := lerpf(run[0], run[1], float(k) / count)
+			var foot: float = low.call(u)
+			var post := k == 0 or k == count
+			var wide := 0.032 if post else 0.022
+			var top: float = foot + (0.94 if post else 0.84)
+			_box(wood, [u - wide, u + wide], [foot - 0.1, top], [0.235 - wide, 0.235 + wide * 0.6], TIMBER)
+			_point(wood, u, top, 0.235 - wide * 0.2, wide, TIMBER)
+		_stop_balls(run[0], run[1], low.call((run[0] + run[1]) / 2))
+	# Baskets of flowers where there were four plain knobs.
+	var baskets: Array[SurfaceTool] = []
+	var picks := RandomNumberGenerator.new()
+	picks.seed = 46
+	for at: Vector2 in [Vector2(2.29, 2.04), Vector2(3.9, 1.8), Vector2(5.04, 1.91), Vector2(6.72, 1.65)]:
+		var basket := _surface()
+		_basket(basket, at, picks)
+		baskets.append(basket)
+	var paint := _painted(PAINTED, look)
+	_show_cafe(wood, paint)
+	for each in baskets:
+		# Not when the camera is right up against one, or it fills the picture.
+		_show_cafe(each, paint).visibility_range_begin = 3.2
+	_show_cafe(stone, _painted(PAINTED, look, "1.0"))
+	var written := ShaderMaterial.new()
+	var code := _bouncing(PRINTED) if look.has("bounced_light") and _bake() else PRINTED
+	written.shader = _code(code)
+	if look.has("bounced_light") and _bake():
+		_lay_light(written, look.bounced_light)
+	var path := _course.gadget_folder.path_join("../textures/lincoln-cafe.webp").simplify_path()
+	if not _pictures.has("cafe"):
+		var sheet := Image.load_from_file(path) if FileAccess.file_exists(path) else Image.create_empty(8, 8, false, Image.FORMAT_RGB8)
+		sheet.generate_mipmaps()
+		_pictures["cafe"] = ImageTexture.create_from_image(sheet)
+	written.set_shader_parameter("board", _pictures["cafe"])
+	_show_cafe(board, written)
+	var rooms := _street_glass()
+	if rooms:
+		_show_cafe(glass, _copy(rooms, look) if _copy(rooms, look) else rooms)
+
+
+## The street's own material for the rooms behind its windows.
+func _street_glass() -> ShaderMaterial:
+	for shape: MeshInstance3D in _course.find_children("*", "MeshInstance3D", true, false):
+		if shape.mesh and shape.material_override == null:
+			for i in shape.mesh.get_surface_count():
+				var look := shape.get_active_material(i) as ShaderMaterial
+				if look and look.shader and "vec4 hung(" in look.shader.code:
+					return look
+	return null
+
+
+func _surface() -> SurfaceTool:
+	var made := SurfaceTool.new()
+	made.begin(Mesh.PRIMITIVE_TRIANGLES)
+	return made
+
+
+func _show_cafe(from: SurfaceTool, look: Material) -> MeshInstance3D:
+	var shown := MeshInstance3D.new()
+	shown.mesh = from.commit()
+	shown.material_override = look
+	add_child(shown)
+	_added.append(shown)
+	return shown
+
+
+## Four corners in order round the edge, seen from `out`. One colour, or one for each corner.
+func _quad(on: SurfaceTool, corners: Array, out: Vector3, color: Variant, uvs := []) -> void:
+	var turned: bool = (corners[1] - corners[0]).cross(corners[2] - corners[0]).dot(out) < 0.0
+	for i: int in ([0, 1, 2, 0, 2, 3] if turned else [0, 2, 1, 0, 3, 2]):
+		var shade: Color = color[i] if color is Array else color
+		shade.a = 1.0 if uvs.is_empty() or not color is Color else color.a
+		on.set_color(shade)
+		on.set_normal(out)
+		on.set_uv(uvs[i] if uvs else Vector2.ZERO)
+		on.add_vertex(corners[i])
+
+
+## A block. `lean` is how much higher it is for each metre along.
+func _box(on: SurfaceTool, along: Array, up: Array, out: Array, color: Color, lean := 0.0) -> void:
+	var c := []
+	for i in 8:
+		var u: float = along[i & 1]
+		c.append(_at_cafe(u, up[(i >> 1) & 1] + lean * (u - 2.5), out[(i >> 2) & 1]))
+	_quad(on, [c[4], c[5], c[7], c[6]], CAFE_OUT, color)
+	_quad(on, [c[0], c[1], c[3], c[2]], -CAFE_OUT, color)
+	_quad(on, [c[0], c[2], c[6], c[4]], -CAFE_ALONG, color)
+	_quad(on, [c[1], c[3], c[7], c[5]], CAFE_ALONG, color)
+	_quad(on, [c[2], c[3], c[7], c[6]], Vector3.UP, color)
+	_quad(on, [c[0], c[1], c[5], c[4]], Vector3.DOWN, color)
+
+
+## A rail between two heights.
+func _rail(on: SurfaceTool, from: float, to: float, start: float, end: float, out: float, thick: float, color: Color) -> void:
+	var lean := (end - start) / (to - from)
+	var middle := start + lean * (2.5 - from)
+	_box(on, [from, to], [middle - thick, middle + thick], [out, out + thick], color, lean)
+
+
+## The cut top of a picket.
+func _point(on: SurfaceTool, u: float, v: float, d: float, wide: float, color: Color) -> void:
+	var tip := _at_cafe(u, v + wide * 2.0, d)
+	var ring := [_at_cafe(u - wide, v, d + wide * 0.8), _at_cafe(u + wide, v, d + wide * 0.8), _at_cafe(u + wide, v, d - wide * 0.8), _at_cafe(u - wide, v, d - wide * 0.8)]
+	var ways := [CAFE_OUT, CAFE_ALONG, -CAFE_OUT, -CAFE_ALONG]
+	for i in 4:
+		_quad(on, [ring[i], ring[(i + 1) % 4], tip, tip], (ways[i] + Vector3.UP * 0.5).normalized(), color)
+
+
+## Part of the sheet of writing, given in its dots.
+func _print(on: SurfaceTool, along: Array, up: Array, out: float, part: Rect2, lean := 0.0) -> void:
+	var from := part.position / Vector2(1024, 512)
+	var to := part.end / Vector2(1024, 512)
+	var rise := func(u: float) -> float: return lean * (u - 2.5)
+	_quad(on, [_at_cafe(along[0], up[0] + rise.call(along[0]), out), _at_cafe(along[1], up[0] + rise.call(along[1]), out),
+			_at_cafe(along[1], up[1] + rise.call(along[1]), out), _at_cafe(along[0], up[1] + rise.call(along[0]), out)], CAFE_OUT, Color.WHITE,
+			[Vector2(from.x, to.y), to, Vector2(to.x, from.y), from])
+
+
+## Glass with a room behind it: see ROOMS in lincoln_street.gd for what the numbers mean.
+func _pane(on: SurfaceTool, from: float, to: float, low: float, high: float, out: float, floor_: float, kind: int) -> void:
+	var start := 1.3 if kind == 8 else 1.9
+	var wide := 2.2 if kind == 8 else 3.0
+	var says := Color(kind * 16.0 / 255.0, wide / 16.0, 0.0, 2.4 / 4.0)
+	_quad(on, [_at_cafe(from, low, out), _at_cafe(to, low, out), _at_cafe(to, high, out), _at_cafe(from, high, out)], CAFE_OUT, says,
+			[Vector2(from - start, low - floor_), Vector2(to - start, low - floor_), Vector2(to - start, high - floor_), Vector2(from - start, high - floor_)])
+
+
+func _basket(on: SurfaceTool, at: Vector2, picks: RandomNumberGenerator) -> void:
+	# Half a bowl against the wall, then leaves and flowers heaped over its edge.
+	var rings := [[0.0, -0.17], [0.13, -0.12], [0.2, 0.0], [0.215, 0.03]]
+	for k in 3:
+		for i in 8:
+			var a := PI * i / 8.0
+			var b := PI * (i + 1) / 8.0
+			var corners := []
+			for each: Array in [[k, a], [k, b], [k + 1, b], [k + 1, a]]:
+				corners.append(_at_cafe(at.x + cos(each[1]) * rings[each[0]][0], at.y + rings[each[0]][1], 0.004 + sin(each[1]) * rings[each[0]][0]))
+			var way := (CAFE_ALONG * cos((a + b) / 2) + CAFE_OUT * sin((a + b) / 2) + Vector3.DOWN * (0.5 - 0.15 * k)).normalized()
+			_quad(on, corners, way, Color(0.10, 0.10, 0.105) if k < 2 else Color(0.16, 0.16, 0.165))
+	for i in 150:
+		var a := picks.randf_range(0.05, PI - 0.05)
+		var r := sqrt(picks.randf()) * 0.25
+		var high := 0.02 + 0.17 * sqrt(maxf(0.0, 1.0 - r * r / 0.07)) - (0.12 * picks.randf() if r > 0.2 else 0.0)
+		var middle := _at_cafe(at.x + cos(a) * r, at.y + high, 0.02 + sin(a) * r)
+		var out := (CAFE_ALONG * cos(a) * r * 3.0 + CAFE_OUT * (sin(a) * r * 3.0 + 0.35) + Vector3.UP * 0.7 + Vector3(picks.randfn(), picks.randfn(), picks.randfn()) * 0.3).normalized()
+		var side := out.cross(Vector3(picks.randfn(), picks.randfn(), picks.randfn())).normalized()
+		var flower := i > 112
+		var size := (picks.randf_range(0.028, 0.04) if flower else picks.randf_range(0.035, 0.06)) * 1.6
+		var over := out.cross(side) * (1.0 if flower else 0.55)
+		var color := Color(0.16, 0.27, 0.10).lerp(Color(0.36, 0.46, 0.17), picks.randf())
+		if flower:
+			middle += out * 0.03
+			color = [Color(0.78, 0.13, 0.16), Color(0.93, 0.89, 0.84), Color(0.86, 0.36, 0.52)][picks.randi() % 3]
+		var corners := [middle - side * size, middle - over * size, middle + side * size, middle + over * size]
+		_quad(on, corners, out, color)
+		_quad(on, corners, -out, color * 0.7)
+
+
+## The railings are solid.
+func _stop_balls(from: float, to: float, foot: float) -> void:
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(to - from + 0.06, 1.1, 0.27) * 1.6
+	shape.shape = box
+	body.add_child(shape)
+	add_child(body)
+	body.global_transform = Transform3D(Basis(CAFE_ALONG, Vector3.UP, CAFE_OUT), _at_cafe((from + to) / 2, foot + 0.45, 0.135))
+	_added.append(body)
