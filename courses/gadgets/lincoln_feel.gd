@@ -16,6 +16,9 @@ extends Node3D
 ##   lamps, rooms    how bright the street lamps and the rooms behind the windows are
 ##   exposure, contrast, colour, film    the picture as a whole
 ##   matched         the matching set of surface pictures instead of the old ones: see NEW
+##   things          the market's stalls, crates and doors, and everything else in plain paint: see STUFF
+##   many            the same for what there are many of, drawn in one go: fences, bunting, bales and trees
+##   glare           how far the sun spreads in the haze
 ##   cafe            the BookStop Cafe's own entrance, instead of a flat picture with grass in front: see _build_cafe
 ##   bounced_light   how strong the light is that comes off the walls, the road and the sky: see BOUNCED.
 ##                   Corners come out darker by themselves then, so it does without `corners`
@@ -35,6 +38,13 @@ const LOOKS := {
 			"sky": [1.0, 0.93, 0.86], "haze": "f6d9b4", "fog": 0.0018, "fog_color": "f0c795", "corners": 2.0, "deep": 5.0, "film": true, "contrast": 1.06, "colour": 1.05, "matched": true, "cafe": true},
 	"bounced": {"sun_turn": [-25, -60, 0], "sun": "ffbf7d", "sun_energy": 2.0, "soft": 1.6, "ambient": 2.6, "bounce": "ffe0c4", "bounced": 0.2,
 			"sky": [1.0, 0.93, 0.86], "haze": "f6d9b4", "fog": 0.0018, "fog_color": "f0c795", "deep": 5.0, "film": true, "contrast": 1.06, "colour": 1.05, "matched": true, "cafe": true, "rooms": 1.0, "bounced_light": 1.65},
+	"square": {"sun_turn": [-25, -60, 0], "sun": "ffbf7d", "sun_energy": 2.0, "soft": 1.6, "ambient": 2.6, "bounce": "ffe0c4", "bounced": 0.2,
+			"sky": [1.0, 0.93, 0.86], "haze": "f6d9b4", "fog": 0.0011, "fog_color": "f0c795", "glare": 0.1, "deep": 5.0, "film": true, "contrast": 1.06, "colour": 1.05, "matched": true, "things": true, "rooms": 1.0, "bounced_light": 1.65},
+	"yard": {"sun_turn": [-25, -60, 0], "sun": "ffbf7d", "sun_energy": 2.0, "soft": 1.6, "ambient": 2.6, "bounce": "ffe0c4", "bounced": 0.2,
+			"sky": [1.0, 0.93, 0.86], "haze": "f6d9b4", "fog": 0.0005, "fog_color": "f0c795", "glare": 0.05, "deep": 5.0, "film": true, "contrast": 1.06, "colour": 1.05, "matched": true, "things": true, "many": true, "rooms": 1.0, "bounced_light": 1.65},
+	# `shell` is how far behind the camera's view things still keep the sun out: the walls are a long way off.
+	"chapel": {"sun_turn": [-11, 18.4, 0], "shell": 120.0, "sun": "ffcc99", "sun_energy": 2.4, "soft": 1.2, "ambient": 1.0, "bounce": "ffe0c4", "bounced": 0.0,
+			"film": true, "contrast": 1.05, "colour": 1.05, "matched": true, "things": true, "many": true, "wood": true, "bounced_light": 3.1},
 }
 
 ## The new pictures by the names the old ones have in the models, and how many times more often each
@@ -46,6 +56,7 @@ const NEW := {
 	"lin27": ["white", 1.0], "lin31": ["white", 1.0], "white": ["white", 1.0],
 	"lin23": ["slate", 1.0], "slate": ["slate", 1.0],
 	"lin29": ["pantiles", 1.2], "pantiles": ["pantiles", 1.2],
+	"Brick": ["brick", 3.0], "Slate": ["slate", 1.33],
 	"lin24": ["render", 1.37], "render": ["render", 1.37],
 }
 ## How deep the joints are in each of those, next to how deep they were.
@@ -198,6 +209,163 @@ const WETTER := """SPECULAR = 0.35;
 	float glancing = 0.04 + 0.96 * pow(1.0 - clamp(dot(to_eye, up_from), 0.0, 1.0), 3.0);
 	EMISSION = wet * hard * glancing * mix(0.35, 1.0, brim) * mix(vec3(0.10, 0.09, 0.08), vec3(0.66, 0.71, 0.76), open);
 """
+## The castle's lawn and drive with real blades and pebbles, and the joust's earth with clods in it.
+const TURF := """	vec2 near_ = p / 2.4;
+	vec3 blades = texture(turf, near_).rgb / vec3(0.32, 0.387, 0.156);
+	vec3 blades_far = texture(turf, near_.yx * 0.41 + 0.3).rgb / vec3(0.32, 0.387, 0.156);
+	grass *= mix(blades, blades_far, 0.35);
+"""
+const PEBBLES := """	vec3 pebble = texture(gravels, near_ * 1.15).rgb / vec3(0.50, 0.453, 0.371);
+	gravel *= mix(vec3(1.0), pebble, 0.85);
+"""
+const RELIEF := """	{
+		const float dot_ = 1.5 / 1024.0;
+		vec2 g = vec2(texture(turf_relief, near_ + vec2(dot_, 0.0)).r - texture(turf_relief, near_ - vec2(dot_, 0.0)).r, texture(turf_relief, near_ + vec2(0.0, dot_)).r - texture(turf_relief, near_ - vec2(0.0, dot_)).r);
+		vec2 on_ = near_ * 1.15;
+		vec2 s = vec2(texture(gravels_relief, on_ + vec2(dot_, 0.0)).r - texture(gravels_relief, on_ - vec2(dot_, 0.0)).r, texture(gravels_relief, on_ + vec2(0.0, dot_)).r - texture(gravels_relief, on_ - vec2(0.0, dot_)).r);
+		vec2 slope = clamp(mix(g * 0.9, s * 2.2, path), vec2(-1.2), vec2(1.2));
+		NORMAL = normalize(NORMAL - (VIEW_MATRIX * MODEL_MATRIX * vec4(slope.x, 0.0, slope.y, 0.0)).xyz);
+		AO = mix(0.55 + 0.45 * smoothstep(0.1, 0.6, texture(turf_relief, near_).r), 0.6 + 0.4 * smoothstep(0.05, 0.4, texture(gravels_relief, on_).r), path);
+		AO_LIGHT_AFFECT = 0.4;
+	}
+"""
+const CLODS := """	{
+		const float dot_ = 1.5 / 1024.0;
+		vec2 on_ = p / 3.3;
+		vec2 wide_ = p.yx / 9.0;
+		ALBEDO = mix(ALBEDO, vec3(dot(ALBEDO, vec3(0.3, 0.59, 0.11))) * vec3(1.1, 1.0, 0.86), 0.35);
+		ALBEDO *= mix(1.0, texture(gravels, on_).g / 0.453, 0.45) * mix(1.0, texture(gravels, wide_).g / 0.453, 0.25);
+		vec2 s = vec2(texture(gravels_relief, on_ + vec2(dot_, 0.0)).r - texture(gravels_relief, on_ - vec2(dot_, 0.0)).r, texture(gravels_relief, on_ + vec2(0.0, dot_)).r - texture(gravels_relief, on_ - vec2(0.0, dot_)).r) * 2.4;
+		s = clamp(s, vec2(-1.2), vec2(1.2));
+		NORMAL = normalize(NORMAL - (VIEW_MATRIX * MODEL_MATRIX * vec4(s.x, 0.0, s.y, 0.0)).xyz);
+	}
+"""
+const GROUNDS := """uniform sampler2D turf : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D turf_relief : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D gravels : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D gravels_relief : filter_linear_mipmap_anisotropic, repeat_enable;
+"""
+## The chapel's stalls and floor as varnished pine, and lime on its walls that isn't quite flat. The grain runs up what
+## stands, and along rails and boards. Added to the end of chapel_room.gd's own code.
+const PINE := """
+	vec3 out_ = normalize(cross(dFdy(stood), dFdx(stood)));
+	float round_ = length(stood.xz);
+	float round_at = atan(stood.x, stood.z) * round_;
+	vec2 on_ = vec2(UV.y * UV2.y, UV.x);
+	if (stood.z > -3.0 && UV2.x > -0.05) {
+		bool level = abs(out_.y) > 0.7;
+		bool beside = !level && abs(dot(normalize(out_.xz + 0.0001), stood.xz / round_)) < 0.5;
+		on_ = level ? vec2(round_at, round_) : beside ? vec2(stood.y, round_ + floor(round_at / 2.0) * 0.37) : UV2.y < 1.0 ? vec2(round_at, stood.y + round_) : vec2(stood.y, round_at);
+	}
+	float board_ = UV2.x < -0.05 ? floor(UV.x / -UV2.x) : floor(on_.y / 1.1);
+	on_ = vec2(on_.x / 5.0 + board_ * 0.37, on_.y / 1.6 + board_ * 0.413);
+	vec3 grain_ = texture(pine, on_).rgb / 0.392;
+	ALBEDO = pow(ALBEDO, vec3(1.25)) * vec3(0.80, 0.70, 0.57) * pow(grain_, vec3(1.15));
+	ROUGHNESS = 0.50 + 0.16 * (1.0 - texture(pine_relief, on_).r);
+}
+"""
+const FLOORED := """
+	vec2 on_ = vec2(UV.x / 5.0 + own * 7.3, (fract(line) * 0.62 + floor(line) * 0.71 + floor(along) * 0.29) / 1.6);
+	ALBEDO *= pow(texture(pine, on_).rgb / 0.392, vec3(1.3)) * 0.92;
+	// Trodden dull in places.
+	ROUGHNESS = mix(0.40, 0.62, smoothly(vec2(UV.x * 0.3, line * 0.25)) * 0.7 + 0.3 * (1.0 - texture(pine_relief, on_).r));
+}
+"""
+const LIMED := """
+	vec3 out_ = normalize(cross(dFdy(stood), dFdx(stood)));
+	vec3 side_ = abs(out_.y) > 0.7 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), out_));
+	vec3 up_ = cross(out_, side_);
+	vec2 on_ = vec2(dot(stood, side_), dot(stood, up_)) / 7.0;
+	const float near_ = 1.5 / 1024.0;
+	vec2 rise_ = vec2(texture(lime_relief, on_ + vec2(near_, 0.0)).r - texture(lime_relief, on_ - vec2(near_, 0.0)).r, texture(lime_relief, on_ + vec2(0.0, near_)).r - texture(lime_relief, on_ - vec2(0.0, near_)).r);
+	NORMAL = normalize(NORMAL - (VIEW_MATRIX * MODEL_MATRIX * vec4((side_ * rise_.x + up_ * rise_.y) * 2.2, 0.0)).xyz);
+	ALBEDO *= texture(lime, on_).rgb / vec3(0.924, 0.918, 0.902) * vec3(1.0, 0.975, 0.93);
+}
+"""
+const WOODS := """uniform sampler2D pine : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D pine_relief : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D lime : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D lime_relief : filter_linear_mipmap_anisotropic, repeat_enable;
+varying vec3 stood;
+void vertex() {
+	stood = VERTEX;
+}
+void fragment() {"""
+## Things in plain paint or painted at their corners. On the market, brown is wood with a grain, what's over 1.9 up on
+## a stall is an awning that the sun shines through, with a wavy edge, and what's rounded is for sale and shines a bit.
+const STUFF := """
+shader_type spatial;
+render_mode CULL;
+uniform sampler2D paintwork : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 paint = vec3(1.0);
+uniform bool corners = false;
+uniform float rough = 0.85;
+// 0 for anything, 1 for what's made of planks, 2 for a stall.
+uniform int kind = 0;
+varying vec3 own;
+varying vec3 facing;
+float dice(vec2 p) {
+	p = fract(p * vec2(0.1031, 0.1030));
+	p += dot(p, p.yx + 33.33);
+	return fract((p.x + p.y) * p.x);
+}
+float blotch(vec2 p) {
+	vec2 at = floor(p);
+	vec2 on = smoothstep(0.0, 1.0, fract(p));
+	return mix(mix(dice(at), dice(at + vec2(1.0, 0.0)), on.x), mix(dice(at + vec2(0.0, 1.0)), dice(at + vec2(1.0, 1.0)), on.x), on.y);
+}
+void vertex() {
+	own = VERTEX;
+	facing = NORMAL;
+}
+void fragment() {
+	vec3 color = corners ? COLOR.rgb : paint;
+	vec3 out_way = abs(normalize(facing));
+	ROUGHNESS = rough;
+	SPECULAR = 0.12;
+	if (kind > 0) {
+		SPECULAR = 0.35;
+		bool flat_ = max(out_way.x, max(out_way.y, out_way.z)) > 0.98;
+		if (kind == 2 && own.y > 1.9 && (abs(own.z) > 0.9 || own.y > 2.27)) {
+			if (out_way.z > 0.9 && own.y < 2.1) {
+				float across = fract((own.x + 1.88) / 0.376) * 2.0 - 1.0;
+				if (own.y < 1.985 + 0.10 * (1.0 - sqrt(max(0.0, 1.0 - across * across)))) {
+					discard;
+				}
+			}
+			// Cloth: threads close by, a little sag between the poles, and weather on it.
+			float near = 1.0 - smoothstep(0.004, 0.02, fwidth(own.x) + fwidth(own.z));
+			vec2 thread = sin(vec2(own.x, own.z + own.y) * 700.0);
+			color *= 1.0 + 0.05 * thread.x * thread.y * near;
+			color *= 0.82 + 0.3 * texture(paintwork, own.xz * 0.21 + own.y * 0.1).r;
+			color *= mix(0.86, 1.0, smoothstep(1.97, 2.25, own.y));
+			BACKLIGHT = color * 0.55;
+			ROUGHNESS = 0.95;
+			SPECULAR = 0.15;
+		} else if (flat_ && color.r > color.g * 1.25 && color.g > color.b * 1.2 && color.g > color.r * 0.5) {
+			vec2 on = out_way.y > 0.9 ? own.zx : out_way.x > 0.9 ? own.zy : own.xy;
+			if (kind == 1 && out_way.y < 0.9 && UPRIGHT < 0.5) {
+				on = on.yx;
+			}
+			// Lines of three widths, long the way the plank goes. They blur into one colour far off.
+			vec2 thin = fwidth(on);
+			float grain = 0.5;
+			for (int i = 0; i < 3; i++) {
+				vec2 size = vec2(14.0, 0.7) * exp2(float(i) * 1.3);
+				grain += (blotch(on * size + color.rg * 90.0) - 0.5) * (0.75 - 0.15 * float(i)) * (1.0 - smoothstep(0.3, 1.0, thin.x * size.x));
+			}
+			grain = clamp(grain, 0.0, 1.0);
+			color *= mix(0.66, 1.3, grain);
+			ROUGHNESS = mix(0.9, 0.62, grain);
+		} else if (!flat_ && kind == 2) {
+			color *= 0.86 + 0.28 * texture(paintwork, own.xy * 1.7 + own.z).r;
+			ROUGHNESS = 0.48;
+			SPECULAR = 0.5;
+		}
+	}
+	ALBEDO = color;
+}
+"""
 ## Light that has come off something else first. generators/bake.py followed it round the street and wrote down,
 ## for a grid of places 1.6 apart, how much comes from where: lincoln-light.webp. That grid follows the hill down.
 ## lincoln-mirror.webp is what the street looks like from 20 places along it, and how far off everything is (its
@@ -303,12 +471,14 @@ void fragment() {
 	SPECULAR = 0.35;
 }
 """
+## Parts of the code above for a street that runs another way, with another number of views.
+const ALONG := "(at.z - seen_from[0].z) / 21.0, 0.0, 18.999"
 ## Materials with these are moved by the gadget that made them, all the time, so they mustn't be swapped for a copy.
-const MOVED := ["uniform float stride", "uniform float hit"]
+const MOVED := ["uniform float stride", "uniform float hit", "uniform float clock"]
 const AIR := ["ambient_light_energy", "ambient_light_color", "ambient_light_sky_contribution", "sky", "fog_enabled", "fog_light_color",
 		"fog_density", "fog_sky_affect", "fog_sun_scatter", "ssao_enabled", "ssao_radius", "ssao_intensity", "ssao_power", "ssao_light_affect",
 		"tonemap_mode", "tonemap_exposure", "tonemap_white", "adjustment_contrast", "adjustment_saturation"]
-const SUN := ["rotation_degrees", "light_color", "light_energy", "light_specular", "shadow_blur"]
+const SUN := ["rotation_degrees", "light_color", "light_energy", "light_specular", "shadow_blur", "directional_shadow_pancake_size"]
 const VIEW := ["sun_way", "sun_color", "shade", "haze"]
 ## How high the light hangs in a lamp, in real metres.
 const LAMP := 3.45
@@ -317,7 +487,12 @@ var _course: Course
 var _look := "off"
 ## Whether it was taken off because the hole went out of sight.
 var _hidden := false
+## Whether the surfaces wear the look already, and only the light is still to come.
+var _dressed_early := false
+var _lanterns: Array = []
 var _shapes := ""
+## Which light: the name that its files in textures/ begin with.
+var _light := "lincoln"
 var _air: Environment
 var _sun: DirectionalLight3D
 var _before := {}
@@ -339,17 +514,31 @@ func setup(piece: Piece) -> void:
 	_course = piece.course
 	_look = str(piece.data.get("look", "off"))
 	_shapes = str(piece.data.get("shapes", ""))
+	_light = str(piece.data.get("light", "lincoln"))
+	_lanterns = piece.data.get("lanterns", [])
 
 
 func _ready() -> void:
 	# After the game's own light, and after lincoln_view.gd has put its sky over that.
-	if _look != "off" and _course.process_mode != PROCESS_MODE_DISABLED:
+	if _look == "off":
+		return
+	if _course.process_mode != PROCESS_MODE_DISABLED:
 		wear.call_deferred(_look)
+	elif not LOOKS.get(_look, {}).has("cafe"):
+		# Put together while a ride is still on the hole before. That one keeps its light for now.
+		_dressed_early = true
+		_dress.call_deferred(LOOKS.get(_look, {}))
 
 
+## The game has just set its own light again, over whatever was there.
 func lit() -> void:
-	if _look != "off":
-		wear.call_deferred(_look)
+	if _look == "off":
+		return
+	if not _before.is_empty():
+		_before.clear()
+		_sun_before.clear()
+		_dressed_early = true
+	wear.call_deferred(_look)
 
 
 ## On the ride to the next hole this one is hidden halfway, and the next one shows. That one has light of its own.
@@ -359,7 +548,7 @@ func _notification(what: int) -> void:
 	if not is_visible_in_tree() and not _before.is_empty():
 		take_off()
 		_hidden = true
-	elif is_visible_in_tree() and _hidden:
+	elif is_visible_in_tree() and (_hidden or _dressed_early):
 		_hidden = false
 		wear.call_deferred(_look)
 
@@ -369,7 +558,10 @@ func _exit_tree() -> void:
 
 
 func wear(called: String) -> void:
-	take_off()
+	var only_light := _dressed_early and called == _look
+	_dressed_early = false
+	if not only_light:
+		take_off()
 	var look: Dictionary = LOOKS.get(called, {})
 	var game := _course.get_parent() as Sandbox if _course else null
 	if look.is_empty() or game == null or not is_inside_tree():
@@ -382,6 +574,8 @@ func wear(called: String) -> void:
 		_sun_before[key] = _sun.get(key)
 	_shine(look)
 	_breathe(look)
+	if only_light:
+		return
 	if look.has("cafe"):
 		_build_cafe(look)
 	_dress(look)
@@ -429,6 +623,7 @@ func _shine(look: Dictionary) -> void:
 	_sun.light_energy = look.get("sun_energy", _sun.light_energy)
 	_sun.light_specular = look.get("shine", _sun.light_specular)
 	_sun.shadow_blur = look.get("soft", _sun.shadow_blur)
+	_sun.directional_shadow_pancake_size = look.get("shell", _sun.directional_shadow_pancake_size)
 
 
 func _breathe(look: Dictionary) -> void:
@@ -441,7 +636,7 @@ func _breathe(look: Dictionary) -> void:
 		_air.fog_light_color = Color(look.fog_color)
 		_air.fog_density = look.fog
 		_air.fog_sky_affect = 0.0
-		_air.fog_sun_scatter = 0.25
+		_air.fog_sun_scatter = look.get("glare", 0.25)
 	if look.has("corners"):
 		_air.ssao_enabled = true
 		_air.ssao_radius = 1.6
@@ -461,6 +656,8 @@ func _breathe(look: Dictionary) -> void:
 		if "KEPT" in each and "SKY" in each:
 			_view = each
 	if _view == null:
+		return
+	if not _air.sky.sky_material is ShaderMaterial:
 		return
 	var paint := (_air.sky.sky_material as ShaderMaterial).duplicate() as ShaderMaterial
 	paint.shader = Shader.new()
@@ -492,7 +689,7 @@ func _dress(look: Dictionary) -> void:
 		if look.has("cafe") and shape.mesh is ArrayMesh and (shape.global_transform * shape.get_aabb()).intersects(_cafe_box()):
 			_make_room(shape)
 		if shape.material_override:
-			var other := _copy(shape.material_override, look)
+			var other := _copy(shape.material_override, look) if not look.has("things") or shape.material_override is ShaderMaterial else _stuff(shape, shape.material_override, look)
 			if other:
 				_dressed.append([shape, -1, shape.material_override])
 				shape.material_override = other
@@ -500,12 +697,54 @@ func _dress(look: Dictionary) -> void:
 		if shape.mesh == null:
 			continue
 		for i in shape.mesh.get_surface_count():
-			var other := _copy(shape.get_active_material(i), look)
+			var other := _copy(shape.get_active_material(i), look) if not look.has("things") or shape.get_active_material(i) is ShaderMaterial else _stuff(shape, shape.get_active_material(i), look)
 			if other:
 				_dressed.append([shape, i, shape.get_surface_override_material(i)])
 				shape.set_surface_override_material(i, other)
+	if look.has("many"):
+		for shape: MultiMeshInstance3D in _course.find_children("*", "MultiMeshInstance3D", true, false):
+			if shape.multimesh == null or shape.multimesh.mesh == null or shape.multimesh.mesh.get_surface_count() != 1:
+				continue
+			var worn := shape.material_override if shape.material_override else shape.multimesh.mesh.surface_get_material(0)
+			var other := _copy(worn, look) if worn is ShaderMaterial else _stuff(shape, worn, look)
+			if other:
+				_dressed.append([shape, -1, shape.material_override])
+				shape.material_override = other
 	if look.has("matched"):
 		_paint_things(look)
+	_hang_lanterns()
+
+
+## The same paint with this look's light on it, for a plain thing. Null for what glows, is see-through or has a picture.
+func _stuff(shape: GeometryInstance3D, from: Material, look: Dictionary) -> ShaderMaterial:
+	var plain := from as StandardMaterial3D
+	if plain == null or not _bake() or plain.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or plain.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED \
+			or plain.emission_enabled or plain.albedo_texture or plain.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED or shape.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+		return null
+	var kind := 0
+	var upright := 1.0
+	var on := shape.get_parent()
+	while on and on != _course:
+		if on.has_method("_crate") and on.has_method("_on_knock"):
+			kind = 1 if shape.get_parent() is RigidBody3D else 2
+			upright = 0.0 if kind == 1 else 1.0
+		elif on.has_method("_build_doors"):
+			kind = 1
+		on = on.get_parent()
+	var key := [plain, kind]
+	if _copies.has(key):
+		return _copies[key]
+	var made := ShaderMaterial.new()
+	made.shader = _code(_bouncing(STUFF.replace("UPRIGHT", str(upright)).replace("CULL", "cull_disabled" if plain.cull_mode == BaseMaterial3D.CULL_DISABLED else "cull_back")))
+	made.set_shader_parameter("paintwork", _picture("paintwork"))
+	var paint := plain.albedo_color
+	made.set_shader_parameter("paint", Vector3(paint.r, paint.g, paint.b))
+	made.set_shader_parameter("corners", plain.vertex_color_use_as_albedo)
+	made.set_shader_parameter("rough", plain.roughness)
+	made.set_shader_parameter("kind", kind)
+	_lay_light(made, look.bounced_light)
+	_copies[key] = made
+	return made
 
 
 ## The lamps, benches, posts and bins.
@@ -562,7 +801,8 @@ func _copy(from: Material, look: Dictionary) -> ShaderMaterial:
 		if each in plain.shader.code:
 			if look.has("bounced_light") and _bake() and not "light_place(" in plain.shader.code:
 				_reshaded.append([plain, plain.shader])
-				plain.shader = _code(_bouncing(plain.shader.code))
+				# Cloth, so less shine than usual, or all that light makes it look like leather.
+				plain.shader = _code(_bouncing(plain.shader.code.replace("ROUGHNESS = 0.85;", "ROUGHNESS = 0.85;\n\tSPECULAR = 0.12;")))
 				_lay_light(plain, look.bounced_light)
 			return null
 	var key := [plain, look]
@@ -596,9 +836,27 @@ func _copy(from: Material, look: Dictionary) -> ShaderMaterial:
 			code = code.replace("slab *= 0.9 + 0.2 * softly(p * 11.0, blur * 11.0);", SLABS) \
 					.replace("vec3(0.43, 0.41, 0.36) * (0.9 + 0.2 * softly(p * 9.0, blur * 9.0))", "vec3(0.43, 0.41, 0.36) * pow(texture(limestone, p / 1.7).g / 0.755, 3.0)") \
 					.replace("void fragment() {", "uniform sampler2D limestone : filter_linear_mipmap_anisotropic, repeat_enable;\nuniform sampler2D paving : filter_linear_mipmap_anisotropic, repeat_enable;\nuniform sampler2D paving_relief : filter_linear_mipmap_anisotropic, repeat_enable;\nvoid fragment() {")
+		elif look.has("many") and "vec3 gravel = " in code and _picture("grass"):
+			code = code.replace("	grass *= mix(1.0, 0.78 + 0.44 * smoothly(p * vec2(23.0, 15.0)), clear * 0.8);\n", TURF) \
+					.replace("	gravel *= mix(1.0, 0.92 + 0.16 * stones, clear);\n", PEBBLES) \
+					.replace(" * 0.55 * clear);\n	ROUGHNESS = 0.95;", " * 0.3 * clear);\n" + RELIEF + "	ROUGHNESS = 0.95;") \
+					.replace("varying vec3 here;", GROUNDS + "varying vec3 here;")
+		elif look.has("many") and "// Hoof prints" in code and _picture("gravel"):
+			var close := code.rfind("}")
+			code = code.substr(0, close).replace("varying vec3 here;", GROUNDS + "varying vec3 here;") + CLODS + "}\n"
 		elif "uniform int glass" in code and int(plain.get_shader_parameter("glass")) == 0 and float(plain.get_shader_parameter("bumps")) == 0.0 and _picture("paintwork"):
 			var end := code.rfind("}")
 			code = _wearing(code.substr(0, end) + "WORN\n}\n", "1.0").replace("void fragment() {", "uniform sampler2D paintwork : filter_linear_mipmap_anisotropic, repeat_enable;\nuniform sampler2D limestone : filter_linear_mipmap_anisotropic, repeat_enable;\nvoid fragment() {")
+	if look.has("wood") and _picture("wood"):
+		var end := code.rfind("}")
+		if "float bevel = " in code:
+			code = code.substr(0, end).replace("void fragment() {", WOODS) + PINE
+		elif "float board = some(" in code:
+			code = code.substr(0, end).replace("void fragment() {", WOODS) + FLOORED
+		elif "float worn = smoothly(at * 0.22)" in code:
+			code = code.substr(0, end).replace("void fragment() {", WOODS) + LIMED
+		elif "vec3(0.80, 0.88, 0.95), vec3(1.0, 0.98, 0.93)" in code:   # the sky behind the windows
+			code = code.replace("vec3(0.80, 0.88, 0.95), vec3(1.0, 0.98, 0.93)", "vec3(1.7, 1.45, 1.1), vec3(1.5, 1.42, 1.3)")
 	if look.has("bounced_light") and _bake():
 		code = _bouncing(code)
 	var made: ShaderMaterial = null
@@ -615,6 +873,16 @@ func _copy(from: Material, look: Dictionary) -> ShaderMaterial:
 			made.set_shader_parameter("deep", float(look.get("deep", 0.0)) * float(DEPTHS.get(news[0], 1.0)))
 		if look.has("cafe") and "vec4 here = texture(paint" in code:
 			made.set_shader_parameter("paint", _paved(made))
+		if "uniform sampler2D turf " in code:
+			made.set_shader_parameter("turf", _picture("grass"))
+			made.set_shader_parameter("turf_relief", _picture("grass-height"))
+			made.set_shader_parameter("gravels", _picture("gravel"))
+			made.set_shader_parameter("gravels_relief", _picture("gravel-height"))
+		if "uniform sampler2D pine " in code:
+			made.set_shader_parameter("pine", _picture("wood"))
+			made.set_shader_parameter("pine_relief", _picture("wood-height"))
+			made.set_shader_parameter("lime", _picture("render"))
+			made.set_shader_parameter("lime_relief", _picture("render-height"))
 		if look.has("matched"):
 			made.set_shader_parameter("paintwork", _picture("paintwork"))
 			made.set_shader_parameter("limestone", _picture("limestone-dressed"))
@@ -643,29 +911,37 @@ func _bouncing(code: String) -> String:
 	if "float cushion(" in code:
 		code = code.substr(0, code.rfind("}")) + POLISHED
 		from = code.find("void fragment() {")
-	code = code.insert(from, BOUNCED)
+	var made: Dictionary = _pictures[_light + " light"]
+	var views: int = made.seen_from.size()
+	var bounced := BOUNCED.replace("seen_from[20]", "seen_from[%d]" % views)
+	if made.has("way"):
+		var way: Vector3 = made.way
+		bounced = bounced.replace(ALONG, "dot(at - seen_from[0], vec3(%f, %f, %f)), 0.0, %f" % [way.x, way.y, way.z, views - 1.001])
+	code = code.insert(from, bounced)
 	return code.substr(0, code.rfind("}")) + BOUNCES
 
 
 func _lay_light(on: ShaderMaterial, strength: float) -> void:
-	var made: Dictionary = _pictures["the light"]
+	var made: Dictionary = _pictures[_light + " light"]
 	for key: String in made:
+		if key == "way":
+			continue
 		on.set_shader_parameter(key, made[key])
 	on.set_shader_parameter("bounced_light", strength)
 
 
 ## Reads the grid of light and the views, once. False if they aren't there.
 func _bake() -> bool:
-	if _pictures.has("the light"):
-		return not _pictures["the light"].is_empty()
+	if _pictures.has(_light + " light"):
+		return not _pictures[_light + " light"].is_empty()
 	var folder := _course.gadget_folder.path_join("../textures").simplify_path()
 	var made := {}
-	_pictures["the light"] = made
-	for file in ["lincoln-light.json", "lincoln-light.webp", "lincoln-mirror.webp"]:
+	_pictures[_light + " light"] = made
+	for file in [_light + "-light.json", _light + "-light.webp", _light + "-mirror.webp"]:
 		if not FileAccess.file_exists(folder.path_join(file)):
 			return false
-	var about: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("lincoln-light.json")))
-	var sheet := Image.load_from_file(folder.path_join("lincoln-light.webp"))
+	var about: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join(_light + "-light.json")))
+	var sheet := Image.load_from_file(folder.path_join(_light + "-light.webp"))
 	sheet.convert(Image.FORMAT_RGB8)
 	var size := Vector3i(int(about.n[0]), int(about.n[1]), int(about.n[2]))
 	var keys := ["light_much", "light_way"]
@@ -686,7 +962,7 @@ func _bake() -> bool:
 	made.light_from = Vector3(about.x0, about.low, about.z0)
 	made.light_size = Vector3(size)
 	made.light_step = float(about.step)
-	var views := Image.load_from_file(folder.path_join("lincoln-mirror.webp"))
+	var views := Image.load_from_file(folder.path_join(_light + "-mirror.webp"))
 	views.convert(Image.FORMAT_RGBA8)
 	var shown: Array[Image] = []
 	var places := PackedVector3Array()
@@ -699,7 +975,54 @@ func _bake() -> bool:
 	seen.create_from_images(shown)
 	made.street_seen = seen
 	made.seen_from = places
+	if about.has("way"):   # along which the views lie, one for each time its own length
+		made.way = Vector3(about.way[0], about.way[1], about.way[2])
 	return true
+
+
+## Lanterns on chains: where the flame is, and how far the chain goes up. What they light is in the bounced light.
+func _hang_lanterns() -> void:
+	if _lanterns.is_empty():
+		return
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color("1c1917")
+	iron.roughness = 0.6
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color(1.9, 1.4, 0.75)
+	for each: Array in _lanterns:
+		var parts := Node3D.new()
+		parts.position = Vector3(each[0], each[1], each[2])
+		parts.rotation.y = 0.4
+		add_child(parts)
+		_added.append(parts)
+		_lantern_part(parts, _tapered(0.0, 0.34, 0.3), iron, Vector3(0, 0.55, 0))
+		_lantern_part(parts, _tapered(0.3, 0.24, 0.08), iron, Vector3(0, -0.42, 0))
+		_lantern_part(parts, _tapered(0.26, 0.2, 0.76), glow, Vector3.ZERO, true)
+		for i in 4:
+			_lantern_part(parts, _tapered(0.03, 0.03, 0.8), iron, Vector3(0.21, 0, 0).rotated(Vector3.UP, i * PI / 2 + PI / 4))
+		var up := maxf(float(each[3]) - 0.65, 0.05)
+		_lantern_part(parts, _tapered(0.025, 0.025, up), iron, Vector3(0, 0.65 + up / 2, 0))
+
+
+func _tapered(top: float, bottom: float, tall: float) -> CylinderMesh:
+	var made := CylinderMesh.new()
+	made.top_radius = top
+	made.bottom_radius = bottom
+	made.height = tall
+	made.radial_segments = 4
+	made.rings = 1
+	return made
+
+
+func _lantern_part(on: Node3D, mesh: Mesh, look: Material, at: Vector3, bright := false) -> void:
+	var shown := MeshInstance3D.new()
+	shown.mesh = mesh
+	shown.material_override = look
+	shown.position = at
+	if bright:
+		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	on.add_child(shown)
 
 
 func _light_lamps(bright: float) -> void:
