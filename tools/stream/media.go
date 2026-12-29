@@ -356,11 +356,20 @@ type steady struct {
 	lock    sync.Mutex
 	waiting []byte
 	playing bool
+	began   bool
+}
+
+// Whether the game has sent anything yet.
+func (s *steady) any() bool {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	return s.began
 }
 
 func (s *steady) add(sound []byte) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
+	s.began = true
 	for at := 0; at+4 <= len(sound); at += 4 {
 		value := math.Float32frombits(binary.LittleEndian.Uint32(sound[at:]))
 		s.waiting = binary.LittleEndian.AppendUint16(s.waiting, uint16(int16(max(-1, min(1, value))*32767)))

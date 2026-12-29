@@ -95,14 +95,15 @@ func pause(limit context.Context, long time.Duration) error {
 	}
 }
 
-func showWhenThere(address string, found func(string)) {
+func showWhenThere(address string, found func(address string, sure bool)) {
 	began := time.Now()
-	if err := waitUntilThere(address, nil); err != nil {
+	err := waitUntilThere(address, nil)
+	if err != nil {
 		log.Printf("couldn't check the link from outside: %v", err)
 		// Then a wait is the best we can do.
 		time.Sleep(max(0, 15*time.Second-time.Since(began)))
 	} else {
 		log.Printf("the link works from outside, after %.0f s", time.Since(began).Seconds())
 	}
-	found(address)
+	found(address, err == nil)
 }

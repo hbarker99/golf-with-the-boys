@@ -40,6 +40,12 @@ func _setting_up() -> void:
 	await _until(func() -> bool: return guests.hosting, 10.0)
 	_check("hosting gives a link and a code", guests.hosting and guests.address.begins_with("http") and guests.code.length() == 5, guests.address)
 	print("LINK ", guests.address)
+	# The helper has been a guest itself by then, and nobody saw it.
+	await _until(func() -> bool: return guests.health.get("way") == "inside" and guests.health.sound == "ok" and guests.health.picture == "ok", 40.0)
+	_check("it says that the picture and the sound arrive", guests.health.get("way") == "inside" and guests.health.sound == "ok", guests.health)
+	_check("and that this link is only for here", guests.health.get("link") == "near" and guests.verdict().get("title") == "Only on this computer", guests.verdict())
+	_check("without anybody joining", guests.devices().is_empty())
+	_check_verdicts(guests)
 	game.menu.purse.count = 0
 	# PHONE=1 is one real browser on its own, for as long as it likes.
 	if OS.has_environment("PHONE"):
@@ -80,6 +86,20 @@ func _check_hints() -> void:
 	broadcast._kinds.erase(up)
 	if before != null:
 		broadcast._kinds[up] = before
+
+
+func _check_verdicts(guests: Guests) -> void:
+	var before := guests.health
+	var well := {"link": "ok", "picture": "ok", "sound": "ok", "way": "ok"}
+	for each: Array in [[{}, "ready"], [{"way": "wait"}, "wait"], [{"link": "wait"}, "wait"], [{"way": "inside"}, "catch"], [{"way": "bad"}, "bad"],
+			[{"link": "unsure"}, "catch"], [{"picture": "bad"}, "bad"], [{"link": "bad", "way": "wait"}, "bad"]]:
+		guests.health = well.merged(each[0], true)
+		_check("%s means %s" % [each[0], each[1]], guests.verdict().state == each[1], guests.verdict())
+	guests.checked({"link": 5, "way": "a banjo"})
+	_check("nonsense from the helper does no harm", not guests.verdict().is_empty())
+	guests.health = {}
+	_check("and nothing is said when nobody looked", guests.verdict().is_empty())
+	guests.health = before
 
 
 func _tee_off() -> void:

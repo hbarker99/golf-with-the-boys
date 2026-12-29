@@ -16,6 +16,9 @@ var address := ""
 var code := ""
 ## What is happening meanwhile, or what went wrong.
 var news := ""
+## What the helper found when it looked whether everything works: "link", "picture", "sound"
+## and "way", each with one word. Empty with an older helper, which doesn't look.
+var health := {}
 
 var _purse: Purse
 ## device: {"title", "players"}, in the order they came.
@@ -102,10 +105,53 @@ func open(where: String, secret: String) -> void:
 
 func closed() -> void:
 	hosting = false
+	health = {}
 	address = ""
 	code = ""
 	_devices.clear()
 	changed.emit()
+
+
+func checked(said: Dictionary) -> void:
+	var found := {}
+	for what: String in ["link", "picture", "sound", "way"]:
+		found[what] = str(said.get(what, "wait"))
+	if found != health:
+		health = found
+		changed.emit()
+
+
+## Whether the link can go to people: "state" is wait, ready, catch (ready, but) or bad, with
+## a "title" and what to say about it. Empty when nobody looked.
+func verdict() -> Dictionary:
+	if health.is_empty():
+		return {}
+	var bad := {
+		"link": "The link doesn't answer. Stop hosting and start again for a new one.",
+		"picture": "There's no picture going out. Keep the game open, not minimised.",
+		"sound": "There's no sound going out. Stop hosting and start again.",
+	}
+	for what: String in bad:
+		if health[what] == "bad":
+			return {"state": "bad", "title": "Don't send it yet", "words": bad[what]}
+	if health.link == "near":
+		return {"state": "bad", "title": "Only on this computer", "words": "The bit that makes a link for others (cloudflared) is missing."}
+	var waiting := PackedStringArray()
+	for what: String in ["link", "picture", "sound"]:
+		if health[what] == "wait":
+			waiting.append("the " + what)
+	if health.way == "wait" and waiting.is_empty():
+		waiting.append("that it all gets through")
+	if not waiting.is_empty():
+		return {"state": "wait", "title": "Nearly there", "words": "Don't send it yet. Still checking %s." % " and ".join(waiting)}
+	if health.link == "unsure":
+		return {"state": "catch", "title": "Try it yourself first", "words": "It couldn't be checked from here. Open it on a phone, off the WiFi."}
+	match health.way:
+		"ok":
+			return {"state": "ready", "title": "Ready to share", "words": "Link, picture and sound all work over the internet."}
+		"inside":
+			return {"state": "catch", "title": "Ready, with a catch", "words": "It works, but the relay doesn't. Some networks may get no picture."}
+	return {"state": "bad", "title": "Don't send it yet", "words": "The link opens, but no picture or sound gets through. Still trying."}
 
 
 func status(text: String) -> void:

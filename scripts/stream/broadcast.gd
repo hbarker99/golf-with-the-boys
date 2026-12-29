@@ -261,6 +261,8 @@ func _hear(said: Dictionary) -> void:
 			guests.status(PROBLEMS.get(said.get("what"), "The streaming isn't happy. It'll keep trying."))
 		"film":
 			_film(int(said.width), int(said.height), int(said.fps))
+		"health":
+			guests.checked(said)
 		"fine":
 			guests.status("")
 		"arrive":

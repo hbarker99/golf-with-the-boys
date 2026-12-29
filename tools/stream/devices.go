@@ -55,6 +55,8 @@ type device struct {
 	patience [6]time.Duration
 	// Looking at something else on their phone, so no pictures get shown.
 	away bool
+	// Only ourselves, seeing whether it works: see health.go. The game doesn't hear of it.
+	probe bool
 	// What it last said about its sound, for the log.
 	hears string
 }
@@ -70,6 +72,9 @@ type house struct {
 	relay  *relay
 	// Whether the picture may go through the tunnel. Cloudflare's free one doesn't allow it.
 	round bool
+	near  bool
+	// The secret name of our own first guest.
+	probe string
 
 	lock    sync.Mutex
 	devices map[string]*device
@@ -110,7 +115,7 @@ func newHouse(code string, ice []webrtc.ICEServer, near bool, awful string, way 
 		how.SetICEUDPMux(way.mux)
 	}
 	api := webrtc.NewAPI(webrtc.WithMediaEngine(media), webrtc.WithInterceptorRegistry(extras), webrtc.WithSettingEngine(how))
-	return &house{api: api, ice: ice, door: way, code: code, game: game, tracks: tracks,
+	return &house{api: api, ice: ice, near: near, door: way, code: code, game: game, tracks: tracks,
 		devices: map[string]*device{}, news: map[string]json.RawMessage{}, wrong: map[string][]time.Time{}}, nil
 }
 
@@ -192,9 +197,16 @@ func (h *house) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	title := []rune(first.Title)
 	made := &device{id: first.ID, pass: rand.Text(), title: string(title[:min(len(title), 24)]), socket: socket, out: make(chan any, 64), gone: make(chan struct{}), heard: time.Now(), small: first.Small}
+	made.probe = h.probe != "" && subtle.ConstantTimeCompare([]byte(first.ID), []byte(h.probe)) == 1
+	// So that it keeps to the first size.
+	made.away = made.probe
 	h.lock.Lock()
 	old := h.devices[made.id]
-	if old == nil && len(h.devices) >= mostDevices {
+	others := len(h.devices)
+	if h.devices[h.probe] != nil {
+		others--
+	}
+	if old == nil && !made.probe && others >= mostDevices {
 		h.lock.Unlock()
 		_ = socket.WriteJSON(map[string]string{"t": "no", "why": "full"})
 		return
@@ -220,7 +232,9 @@ func (h *house) serve(w http.ResponseWriter, r *http.Request) {
 		made.say(each)
 	}
 	log.Printf("%s joined", made.id)
-	h.tell(map[string]any{"t": "arrive", "device": made.id, "title": made.title, "players": first.Players})
+	if !made.probe {
+		h.tell(map[string]any{"t": "arrive", "device": made.id, "title": made.title, "players": first.Players})
+	}
 	if err := h.call(made); err != nil {
 		log.Printf("%s: %v", made.id, err)
 	}
@@ -240,7 +254,9 @@ func (h *house) serve(w http.ResponseWriter, r *http.Request) {
 	h.lock.Unlock()
 	if still {
 		log.Printf("%s left", made.id)
-		h.tell(map[string]any{"t": "leave", "device": made.id})
+		if !made.probe {
+			h.tell(map[string]any{"t": "leave", "device": made.id})
+		}
 	}
 }
 
@@ -520,7 +536,9 @@ func (h *house) call(d *device) error {
 			}
 			h.lock.Unlock()
 		}
-		h.tell(map[string]any{"t": "picture", "device": d.id, "state": state.String()})
+		if !d.probe {
+			h.tell(map[string]any{"t": "picture", "device": d.id, "state": state.String()})
+		}
 	})
 	offer, err := peer.CreateOffer(nil)
 	if err != nil {

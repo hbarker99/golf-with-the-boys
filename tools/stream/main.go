@@ -170,10 +170,19 @@ func main() {
 	local := "http://" + port.Addr().String()
 	log.Printf("page at %s", local)
 	tell(map[string]any{"t": "ready", "local": local, "tunnel": *tunnel != ""})
+	well := newHealth(h, base, ears, heard.any, tell)
 
 	var open *exec.Cmd
 	if *tunnel != "" {
-		open = openTunnel(*tunnel, local, func(address string) { tell(map[string]any{"t": "open", "address": address}) }, problem("link"))
+		open = openTunnel(*tunnel, local, func(address string, sure bool) {
+			tell(map[string]any{"t": "open", "address": address})
+			go calmly(func() { well.watch(address, sure) })
+		}, func(text string) {
+			problem("link")(text)
+			well.closed()
+		})
+	} else {
+		go calmly(func() { well.watch(local, true) })
 	}
 	go func() {
 		// A window that is minimised isn't drawn, and nobody gets an error about it.
@@ -246,7 +255,7 @@ func headers(next http.Handler) http.Handler {
 
 var tunnelAddress = regexp.MustCompile(`https://[a-z0-9-]+\.trycloudflare\.com`)
 
-func openTunnel(bin, local string, found func(string), problem func(string)) *exec.Cmd {
+func openTunnel(bin, local string, found func(string, bool), problem func(string)) *exec.Cmd {
 	command := exec.Command(bin, "tunnel", "--no-autoupdate", "--url", local)
 	hideWindow(command)
 	out, _ := command.StderrPipe()

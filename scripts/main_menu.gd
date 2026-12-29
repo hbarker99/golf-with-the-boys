@@ -57,6 +57,8 @@ const TOURS: Array[String] = ["Every hole", "Never"]
 ## Half of the circle's way, closing or opening.
 const IRIS := 0.32
 const LETTERS := Purse.LETTERS
+## The green of a light that says all is well.
+const GOOD := Color("7cc48a")
 const HOLD := 0.38
 const REPEAT := 0.12
 
@@ -573,11 +575,11 @@ func _pot(parent: Control) -> void:
 	made.offset_top = 34
 
 
-func _header(words: String, small: String) -> void:
+func _header(words: String, small: String, color := S.PAPER) -> void:
 	var plate := S.panel(_holder, S.INK, 16, 28, 14)
 	plate.position = Vector2(44, 34)
 	var column := S.column(plate, 0)
-	S.title(column, words, 46)
+	S.title(column, words, 46).add_theme_color_override("font_color", color)
 	S.text(column, small, 20, 500, S.QUIET)
 
 
@@ -627,6 +629,23 @@ func _page_online() -> void:
 		_name(_main(foot, "Back to the ground", _go.bind("menu")), "first")
 		return
 	if not guests.hosting:
+		if not guests.health.is_empty():
+			var so_far := guests.verdict()
+			if so_far.state == "bad":
+				_header(so_far.title, so_far.words, S.CORAL)
+			else:
+				_header("Getting ready", "The link shows up here once it works. This takes a few seconds.", S.GOLD)
+			var checks := S.column(S.panel(_holder, S.INK, 14, 24, 16), 12)
+			checks.get_parent().position = Vector2(44, 180)
+			if not guests.news.is_empty():
+				var doing := S.text(checks, guests.news, 20, 600)
+				doing.custom_minimum_size.x = 560
+				doing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_checks(checks)
+			_name(_main(foot, "Never mind", func() -> void:
+				guests.news = ""
+				guests.host_wanted.emit(false)), "first")
+			return
 		_header("Online", "This computer runs the game. Everyone else only needs a browser.")
 		if not guests.news.is_empty():
 			var plate := S.panel(_holder, S.INK, 14, 24, 16)
@@ -637,7 +656,11 @@ func _page_online() -> void:
 		_name(S.button(foot, "Back to the ground", _stop_waiting, S.INK, S.PAPER, 22), "back")
 		_name(_main(foot, "Host a game", func() -> void: guests.host_wanted.emit(true)), "first")
 		return
-	_header("You\u2019re hosting", "Scan it, or send the link. It only works while the game is open.")
+	var verdict := guests.verdict()
+	if verdict.is_empty():
+		_header("You\u2019re hosting", "Scan it, or send the link. It only works while the game is open.")
+	else:
+		_header(verdict.title, verdict.words, {"wait": S.GOLD, "ready": GOOD, "catch": S.GOLD, "bad": S.CORAL}[verdict.state])
 	_scan_me()
 	var column := S.column(_holder, 14)
 	column.position = Vector2(44, 180)
@@ -651,6 +674,8 @@ func _page_online() -> void:
 		S.title(ticket, guests.code, 64).add_theme_color_override("font_color", S.GOLD)
 	if not guests.news.is_empty():
 		S.text(ticket, guests.news, 18, 500, S.QUIET)
+	if not guests.health.is_empty():
+		_checks(ticket)
 	# The game keeps the computer awake, but not against a closed lid.
 	S.text(ticket, "Leave the laptop open and plugged in. If it nods off, so does the game.", 18, 600)
 	var there := S.column(S.panel(column, S.INK, 16, 28, 16), 6)
@@ -674,6 +699,20 @@ func _page_online() -> void:
 		copy.text = "Copied")
 	_name(copy, "copy")
 	_name(_main(foot, "Who\u2019s playing?", _go.bind("who")), "first")
+
+
+## What has been checked so far, each with a light in front.
+func _checks(parent: Node) -> void:
+	var all := S.line(parent, 24)
+	for each: Array in [["link", "Link"], ["picture", "Picture"], ["sound", "Sound"], ["way", "Over the internet"]]:
+		var how: String = guests.health[each[0]]
+		var line := S.line(all, 8)
+		var light := Panel.new()
+		light.custom_minimum_size = Vector2(16, 16)
+		light.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		light.add_theme_stylebox_override("panel", S.box({"ok": GOOD, "wait": S.SLATE.lightened(0.25), "bad": S.CORAL}.get(how, S.GOLD), 8))
+		line.add_child(light)
+		S.text(line, each[1], 18, 600, S.QUIET if how == "wait" else S.PAPER)
 
 
 ## The link as a QR code, as big as there is room for, to scan from the sofa.
