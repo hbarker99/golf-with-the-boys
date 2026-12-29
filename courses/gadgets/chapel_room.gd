@@ -503,6 +503,7 @@ func _pulpit() -> void:
 			continue
 		_block(place(8.6, angle, 0.15), Vector3(1.05, 0.9, 0.5), angle, PALE, true, 0.0, 0.7)
 		_block(place(8.6, angle, 2.7), Vector3(1.05, 0.25, 0.4), angle, PALE.lightened(0.18))
-		_solid(place(8.6, angle, 1.6), Vector3(0.2, 2.0, 0.2), angle)
+		# The posts stand too close together for a ball, so it's one wall from the kerb to the top.
+		_solid(place(8.6, angle, 1.45), Vector3(1.05, 2.7, 0.36), angle)
 		for part: float in [-0.028, 0.028]:
 			_block(place(8.6, angle + part, 1.6), Vector3(0.14, 2.0, 0.14), angle, PALE, false)

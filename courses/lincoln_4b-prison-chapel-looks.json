@@ -207,6 +207,7 @@
 					],
 					"size": 1.7,
 					"speed": 6.5,
+					"boots": true,
 					"loop": [
 						[
 							-9.77,

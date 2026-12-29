@@ -9,7 +9,9 @@ extends Node3D
 ##   "tube"   an inflatable man, who sways and gets knocked about
 ##   "hoover" goes to and fro, `reach` metres each way
 ##   "walk"   marches round `loop`, a list of [x, z], or back and forth along it with
-##            "back": true, at `speed` metres a second. `at` gives the height to look for ground from
+##            "back": true, at `speed` metres a second. `at` gives the height to look for ground from.
+##            With "boots": true, balls that lie still in the way get kicked too, not stepped over,
+##            towards the course's own middle and no more than once in `REST` seconds each
 ##   "van"    stands, and smokes from the back
 ## `size` makes somebody bigger or smaller than life. `near` is how close a ball has to come to be talked to.
 ## `touch` is for walkers: how far from their middle they kick a ball, in metres, before `size`. Their
@@ -23,6 +25,7 @@ const FAST := 17.0
 ## Kicks one ball can get before it has to lie still again.
 const MOST := 3
 const QUIET := 5.0
+const REST := 12.0
 const TUBE := """
 shader_type spatial;
 uniform float tall = 3.0;
@@ -90,6 +93,8 @@ var _course: Course
 var _all: Array[Dictionary] = []
 var _lines := {}
 var _kicks := {}
+## When each ball that lay still was last kicked.
+var _booted := {}
 var _ready_in := 2
 
 
@@ -165,7 +170,7 @@ func _add(guest: Dictionary, shape: Mesh) -> void:
 	_all.append({"who": str(guest.who), "does": does, "body": body, "shown": shown, "look": look, "home": body.position, "turn": body.rotation.y,
 		"tall": size.end.y * big, "near": float(guest.get("near", maxf(size.size.x, 1.0) * big * 0.5 + 0.7)), "reach": float(guest.get("reach", 0.8)),
 		"loop": guest.get("loop", []), "back": bool(guest.get("back", false)), "speed": float(guest.get("speed", 3.6)),
-		"path": null, "big": float(guest.get("size", 1.0)), "touch": float(guest.get("touch", 0.75)), "hit": -9.0, "said": -99.0, "kicked": -9.0, "over": -9.0, "heard": 0})
+		"path": null, "big": float(guest.get("size", 1.0)), "touch": float(guest.get("touch", 0.75)), "boots": bool(guest.get("boots", false)), "hit": -9.0, "said": -99.0, "kicked": -9.0, "over": -9.0, "heard": 0})
 
 
 static func _cloth() -> StandardMaterial3D:
@@ -321,7 +326,11 @@ func _physics_process(_delta: float) -> void:
 			var speed := ball.linear_velocity.length()
 			if ball.settled or speed < 0.15:
 				_kicks.erase(ball)
-				lying = true
+				if each.boots and absf(_course.clock - float(_booted.get(ball, -99.0))) > REST:
+					if apart.length() < float(each.touch) * float(each.big):
+						_boot(each, ball)
+				else:
+					lying = true
 				continue
 			if speed > 1.5:
 				_speak(each)
@@ -352,6 +361,18 @@ func _kick(each: Dictionary, ball: Ball, apart: Vector3, speed: float) -> void:
 	ball.unsettle()
 	ball.linear_velocity = way * hard + Vector3.UP * 2.0
 	ball.angular_velocity = Vector3.UP.cross(way) * hard / ball.RADIUS
+
+
+## A ball that lies in the way, on along the walk and a little inwards.
+func _boot(each: Dictionary, ball: Ball) -> void:
+	_booted[ball] = _course.clock
+	_kicks[ball] = MOST
+	each.kicked = _course.clock
+	var inwards := -ball.global_position
+	inwards.y = 0.0
+	var way: Vector3 = (each.body.global_basis.z + inwards.normalized() * _course.dice.randf_range(0.1, 0.6)).normalized()
+	ball.launch(way * _course.dice.randf_range(7.0, 10.0) + Vector3.UP * 1.5)
+	_speak(each)
 
 
 func _speak(each: Dictionary) -> void:
