@@ -25,6 +25,15 @@ const HEAP_HIGH := 2.6
 ## Where the walls between the four cells start and end, from the middle, with a doorway after them.
 const WALL_FROM := 8.5
 const WALL_TO := 15.5
+## The ladder leans on the back of the hole's edge, where it stops balls from rolling in: how far
+## back it is there, and how much further for every metre up. The rungs are `RUNG` apart, with
+## `EXTRA` ones between them at the height of a ball.
+const LADDER := -3.62
+const LEAN := -0.15
+const LADDER_TOP := 4.6
+const RUNG := 1.27
+const RUNG_FROM := -15.4
+const EXTRA := [0.28, 0.66]
 const STONE := Color("a8966f")
 const DARKER := Color("8c7855")
 const PALE := Color("b8a47d")
@@ -47,6 +56,22 @@ static func height(out: float, flat := false) -> float:
 		# The tee stands on a level strip.
 		high += 0.36 * maxf(0.0, out - (SHELF if flat else EDGE))
 	return high
+
+
+## Where the ladder is, in z, at a height.
+static func ladder_back(up: float) -> float:
+	return LADDER + up * LEAN
+
+
+static func rungs() -> Array[float]:
+	var found: Array[float] = []
+	var up := RUNG_FROM
+	while up < LADDER_TOP - 0.5:
+		found.append(up)
+		up += RUNG
+	for each: float in EXTRA:
+		found.append(each)
+	return found
 
 
 static func place(out: float, angle: float, up := 0.0) -> Vector3:
@@ -177,11 +202,22 @@ func _wall(color: Color, a: Vector3, b: Vector3, low: float, high: float) -> voi
 ## The top of the ladder, and the rail on the side of the hole that the tee looks at.
 func _ladder() -> void:
 	var wood := Build.material(WOOD)
+	# Everything on it is round, so that no ball comes to rest on a rung.
+	var long := Vector3(0, LADDER_TOP - FLOOR, (LADDER_TOP - FLOOR) * LEAN)
 	for side: float in [-1.0, 1.0]:
-		var rail := Build.mesh(self, Build.box_mesh(Vector3(0.3, 20.5, 0.3)), Vector3(side * 0.8, FLOOR / 2.0 + 1.8, -2.8), wood)
-		rail.rotation.x = 0.06
-	for i in 14:
-		Build.mesh(self, Build.box_mesh(Vector3(1.6, 0.2, 0.2)), Vector3(0, FLOOR + 3.0 + i * 1.35, -3.3 + i * 0.08), wood)
+		var middle := Vector3(side * 0.8, (FLOOR + LADDER_TOP) / 2.0, ladder_back((FLOOR + LADDER_TOP) / 2.0))
+		var turn := Basis(Quaternion(Vector3.UP, long.normalized()))
+		var pole := CapsuleShape3D.new()
+		pole.radius = 0.15
+		pole.height = long.length()
+		Build.collision(_body, pole, middle).basis = turn
+		Build.mesh(self, Build.box_mesh(Vector3(0.3, long.length(), 0.3)), middle, wood).basis = turn
+	for up in rungs():
+		var rung := CapsuleShape3D.new()
+		rung.radius = 0.1
+		rung.height = 1.8
+		Build.collision(_body, rung, Vector3(0, up, ladder_back(up))).rotation.z = PI / 2.0
+		Build.mesh(self, Build.box_mesh(Vector3(1.6, 0.2, 0.2)), Vector3(0, up, ladder_back(up)), wood)
 	# The rail is pointed, so that a ball which rolls against it slides off to one side.
 	var corners: Array[Vector3] = [Vector3(-1.6, 0, 3.9), Vector3(0, 0, 7.4), Vector3(1.6, 0, 3.9)]
 	for i in corners.size():
