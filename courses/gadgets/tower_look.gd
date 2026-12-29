@@ -15,6 +15,28 @@ const STONES := {"wall": Vector2(9.6, 8.8), "ring": Vector2(9.2, 6.2), "ringd": 
 const TINTS := {"wood": Color("8a5f38"), "iron": Color("2c2c30"), "wax": Color("f0d7a2")}
 const MIRRORED := ["side0", "side1", "side2", "side3", "half0", "half1", "half2", "half3", "vault", "well", "ladder", "flames"]
 const DOWN := ["side0", "side1", "side2", "side3", "half0", "half1", "half2", "half3", "vault", "well", "ladder", "dry"]
+## The green's block goes far below the water. Whatever of it would be seen through the water
+## instead of through the hole isn't drawn, or it hangs there upside down in the reflections.
+const DRY := """
+	if (world.y < level) {
+		vec3 eye = CAMERA_POSITION_WORLD;
+		vec3 through = eye + (world - eye) * (level - eye.y) / (world.y - eye.y);
+		if (through.x < edges.x || through.z < edges.y || through.x > edges.z || through.z > edges.w) {
+			discard;
+		}
+	}
+"""
+const CUP := """
+shader_type spatial;
+varying vec3 world;
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	ALBEDO = vec3(0.024, 0.028, 0.037);
+	ROUGHNESS = 0.9;
+}
+"""
 const HEAP := 5.2
 const HEAP_HIGH := 2.6
 const HEAP_TOP := 0.3
@@ -311,6 +333,8 @@ func _read() -> bool:
 	var rooms := _model(models.path_join("lincoln-dungeon.glb"))
 	if rooms.is_empty():
 		return false
+	if rooms.has("ladder"):
+		rooms.ladder = _lean(rooms.ladder)
 	for called: String in rooms:
 		var shape: Mesh = rooms[called]
 		if called == "flames":
@@ -529,6 +553,62 @@ func _turf() -> void:
 	life._course = _course
 	add_child(life)
 	life._dress_green.call_deferred()
+	_dry_green.call_deferred()
+
+
+func _dry_green() -> void:
+	var green := _course.pieces.get("green") as Piece
+	if green == null:
+		return
+	var size := green.size(Vector3(18, 1.2, 16))
+	var at := green.global_position
+	for each: CSGPrimitive3D in green.find_children("*", "CSGPrimitive3D", true, false):
+		var cup := each is CSGCylinder3D
+		if not cup and not each is CSGBox3D:
+			continue
+		var code: String = CUP if cup else (each.material as ShaderMaterial).shader.code
+		var look := ShaderMaterial.new()
+		look.shader = Shader.new()
+		look.shader.code = code.replace("varying vec3 world;", "uniform float level;\nuniform vec4 edges;\nvarying vec3 world;").replace("void fragment() {", "void fragment() {" + DRY)
+		look.set_shader_parameter("level", to_global(Vector3.UP * (FLOOR + _deep * 0.6)).y)
+		look.set_shader_parameter("edges", Vector4(at.x - size.x / 2.0, at.z - size.z / 2.0, at.x + size.x / 2.0, at.z + size.z / 2.0))
+		each.material = look
+
+
+## The model's ladder stands straight. This leans it on the edge of the hole, where
+## tower_bowl.gd has it, and gives it the extra rungs, copied from the one above them.
+func _lean(shape: Mesh) -> Mesh:
+	var bowl := _course.gadget("tower_bowl.gd")
+	var above: float = bowl.RUNG_FROM + bowl.RUNG * 13.0
+	var made := ArrayMesh.new()
+	for i in shape.get_surface_count():
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var data := MeshDataTool.new()
+		data.create_from_surface(shape, i)
+		for copy in 1 + bowl.EXTRA.size():
+			for face in data.get_face_count():
+				var rung := true
+				for corner in 3:
+					var at := data.get_vertex(data.get_face_vertex(face, corner))
+					rung = rung and absf(at.y - above) < 0.2
+				if copy > 0 and not rung:
+					continue
+				for corner in 3:
+					var which := data.get_face_vertex(face, corner)
+					var at := data.get_vertex(which)
+					if copy > 0:
+						at.y += bowl.EXTRA[copy - 1] - above
+					at.z += bowl.ladder_back(at.y) + 2.8
+					tool.set_normal(data.get_vertex_normal(which))
+					tool.set_uv(data.get_vertex_uv(which))
+					tool.set_uv2(data.get_vertex_uv2(which))
+					tool.set_color(data.get_vertex_color(which))
+					tool.add_vertex(at)
+		tool.index()
+		tool.commit(made)
+		made.surface_set_material(i, shape.surface_get_material(i))
+	return made
 
 
 func _process(_delta: float) -> void:
