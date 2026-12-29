@@ -44,10 +44,9 @@ const LOOKS := {
 			"sky": [1.0, 0.93, 0.86], "haze": "f6d9b4", "fog": 0.0011, "fog_color": "f0c795", "glare": 0.1, "deep": 5.0, "film": true, "contrast": 1.06, "colour": 1.05, "matched": true, "things": true, "rooms": 1.0, "bounced_light": 1.65},
 	"yard": {"sun_turn": [-25, -60, 0], "sun": "ffbf7d", "sun_energy": 2.0, "soft": 1.6, "ambient": 2.6, "bounce": "ffe0c4", "bounced": 0.2,
 			"sky": [1.0, 0.93, 0.86], "haze": "f6d9b4", "fog": 0.0005, "fog_color": "f0c795", "glare": 0.05, "deep": 5.0, "film": true, "contrast": 1.06, "colour": 1.05, "matched": true, "things": true, "many": true, "faces": 0.85, "rooms": 1.0, "bounced_light": 1.65},
-	"night": {"sun_turn": [-26, 25, 0], "sun": "b9ccff", "sun_energy": 1.15, "soft": 0.9, "shell": 60.0, "ambient": 1.0, "bounce": "3e5284", "bounced": 0.0,
+	"night": {"sun_turn": [-26, 25, 0], "sun": "b9ccff", "sun_energy": 1.15, "soft": 0.9, "ambient": 1.0, "bounce": "3e5284", "bounced": 0.0,
 			"stars": true, "fog": 0.0016, "fog_color": "24345c", "glare": 0.1, "film": true, "contrast": 1.05, "colour": 1.05},
-	# `shell` is how far behind the camera's view things still keep the sun out: the walls are a long way off.
-	"chapel": {"sun_turn": [-11, 18.4, 0], "shell": 120.0, "sun": "ffcc99", "sun_energy": 2.4, "soft": 1.2, "ambient": 1.0, "bounce": "ffe0c4", "bounced": 0.0,
+	"chapel": {"sun_turn": [-11, 18.4, 0], "sun": "ffcc99", "sun_energy": 2.4, "soft": 1.2, "ambient": 1.0, "bounce": "ffe0c4", "bounced": 0.0,
 			"film": true, "contrast": 1.05, "colour": 1.05, "matched": true, "things": true, "many": true, "faces": 0.75, "wood": true, "bounced_light": 3.1},
 }
 
@@ -679,7 +678,8 @@ func _shine(look: Dictionary) -> void:
 	_sun.light_energy = look.get("sun_energy", _sun.light_energy)
 	_sun.light_specular = look.get("shine", _sun.light_specular)
 	_sun.shadow_blur = look.get("soft", _sun.shadow_blur)
-	_sun.directional_shadow_pancake_size = look.get("shell", _sun.directional_shadow_pancake_size)
+	# As far as in sandbox.gd, so that things out of view keep their shadows.
+	_sun.directional_shadow_pancake_size = 400.0
 
 
 func _breathe(look: Dictionary) -> void:

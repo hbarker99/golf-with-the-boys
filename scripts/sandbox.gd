@@ -264,6 +264,9 @@ func _light() -> void:
 	sun.light_energy = 0.72
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 90.0
+	# How far out of view something can be and still keep the sun out. With the usual 20 m, the
+	# shadows of walls and houses came and went as the camera turned.
+	sun.directional_shadow_pancake_size = 400.0
 	add_child(sun)
 	_sun = sun
 	_air = Environment.new()
