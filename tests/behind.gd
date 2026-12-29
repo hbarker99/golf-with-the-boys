@@ -79,6 +79,23 @@ func _ready() -> void:
 	game.hit_ball()
 	_check("what a touch screen says is exact", absf(wrapf(yaw - 10.0 - game._before.yaw, -180, 180)) < 0.001 and game._before.slider == 0.3, [yaw, game._before.yaw, game._before.slider])
 
+	# While the ball rolls, a finger turns the view and leaves the shot alone.
+	game.behind = 0.0
+	await _put(game.course.spot(0).at)
+	await _until(func() -> bool: return game.state == Sandbox.State.AIMING and game.ball.settled, 6.0)
+	game.slider = 0.6
+	game.hit_ball()
+	await _ticks(20)
+	var going := game.ball.linear_velocity
+	var tried := game.slider
+	yaw = game.aim_yaw
+	_check("the ball is on its way", game.state == Sandbox.State.ROLLING and going.length() > 1.0, going)
+	game.decide(40.0, 0.7)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check("a finger turns the view while it rolls", absf(wrapf(yaw - 40.0 - game.camera.yaw, -180, 180)) < 0.01, [yaw, game.camera.yaw])
+	_check("but not the ball or the power", game.ball.linear_velocity.angle_to(going) < 0.02 and game.slider == tried, [going, game.ball.linear_velocity, game.slider])
+
 	# A ball that stands on something that moves would lose it.
 	await _again()
 	var lift := AnimatableBody3D.new()

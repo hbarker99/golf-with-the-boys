@@ -83,6 +83,12 @@ func _check_hints() -> void:
 		_check("hints for %s" % kind, game.playing_with() == kind, game.playing_with())
 	broadcast._press(up, {"b": 0.0, "k": "a banjo"})
 	_check("nothing else counts", game.playing_with() == "pad", game.playing_with())
+	# A finger turns the aim before they say they're ready. That doesn't start their go.
+	var yaw := game.aim_yaw
+	var old: Vector4 = broadcast._wanted.get(up, Vector4.ZERO)
+	broadcast._press(up, {"b": 0.0, "k": "touch", "y": old.x + 15.0, "p": 0.6})
+	_check("a phone can aim before ready", game.state == Sandbox.State.PASSING and absf(wrapf(yaw - 15.0 - game.aim_yaw, -180, 180)) < 0.01 and game.slider == 0.0, [yaw, game.aim_yaw, game.slider])
+	broadcast._press(up, {"b": 0.0, "k": "touch", "y": old.x, "p": old.y})
 	broadcast._kinds.erase(up)
 	if before != null:
 		broadcast._kinds[up] = before

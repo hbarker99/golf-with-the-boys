@@ -934,14 +934,17 @@ func _as_they_saw() -> void:
 
 
 ## From a touch screen: so many degrees further to the right, and this much power. Less than
-## nothing means that the power stays as it is.
+## nothing means that the power stays as it is. Like the stick, it also turns the view before
+## they say they're ready and while the ball rolls. The power is only for a ball that lies still.
 func decide(right: float, power: float) -> void:
-	if state != State.AIMING or menu.active or editor.active or hud.panel_open():
+	if state == State.PLACING or menu.active or editor.active or hud.panel_open():
 		return
-	_decided = ball
 	if right != 0.0:
 		_aimed = true
 		aim_yaw = wrapf(aim_yaw - right * _flipped(), -180.0, 180.0)
+	if state != State.AIMING:
+		return
+	_decided = ball
 	if power >= 0.0:
 		slider = clampf(power, 0.0, 1.0)
 
