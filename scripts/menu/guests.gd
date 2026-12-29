@@ -136,6 +136,8 @@ func verdict() -> Dictionary:
 			return {"state": "bad", "title": "Don't send it yet", "words": bad[what]}
 	if health.link == "near":
 		return {"state": "bad", "title": "Only on this computer", "words": "The bit that makes a link for others (cloudflared) is missing."}
+	if health.link == "slow":
+		return {"state": "wait", "title": "Waiting for the link", "words": "Cloudflare is slow today. It can take 20 minutes. Don't start again."}
 	var waiting := PackedStringArray()
 	for what: String in ["link", "picture", "sound"]:
 		if health[what] == "wait":

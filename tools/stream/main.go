@@ -5,7 +5,6 @@
 package main
 
 import (
-	"bufio"
 	"embed"
 	"encoding/json"
 	"flag"
@@ -15,8 +14,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
-	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -172,15 +169,16 @@ func main() {
 	tell(map[string]any{"t": "ready", "local": local, "tunnel": *tunnel != ""})
 	well := newHealth(h, base, ears, heard.any, tell)
 
-	var open *exec.Cmd
+	var outside *tunnels
 	if *tunnel != "" {
-		open = openTunnel(*tunnel, local, func(address string, sure bool) {
+		outside = &tunnels{bin: *tunnel, local: local, there: waitUntilThere, found: func(address string, sure bool) {
 			tell(map[string]any{"t": "open", "address": address})
 			go calmly(func() { well.watch(address, sure) })
-		}, func(text string) {
+		}, slow: func() { well.set("link", "slow") }, problem: func(text string) {
 			problem("link")(text)
 			well.closed()
-		})
+		}}
+		outside.run()
 	} else {
 		go calmly(func() { well.watch(local, true) })
 	}
@@ -211,8 +209,8 @@ func main() {
 		}
 		eyes.stop()
 		ears.stop()
-		if open != nil && open.Process != nil {
-			_ = open.Process.Kill()
+		if outside != nil {
+			outside.stop()
 		}
 	}
 	if to == nil {
@@ -251,40 +249,4 @@ func headers(next http.Handler) http.Handler {
 		w.Header().Set("Cache-Control", "no-cache")
 		next.ServeHTTP(w, r)
 	})
-}
-
-var tunnelAddress = regexp.MustCompile(`https://[a-z0-9-]+\.trycloudflare\.com`)
-
-func openTunnel(bin, local string, found func(string, bool), problem func(string)) *exec.Cmd {
-	command := exec.Command(bin, "tunnel", "--no-autoupdate", "--url", local)
-	hideWindow(command)
-	out, _ := command.StderrPipe()
-	if err := command.Start(); err != nil {
-		problem("The link to the outside world didn't start: " + err.Error())
-		return nil
-	}
-	go func() {
-		address := ""
-		ready := false
-		lines := bufio.NewScanner(out)
-		for lines.Scan() {
-			line := lines.Text()
-			if at := tunnelAddress.FindString(line); at != "" && address == "" && !strings.Contains(at, "//api.") {
-				address = at
-			}
-			ready = ready || strings.Contains(line, "Registered tunnel connection")
-			if address != "" && ready {
-				log.Printf("open at %s", address)
-				go showWhenThere(address, found)
-				ready = false
-				address = "-"
-			}
-			if strings.Contains(line, " ERR ") {
-				log.Printf("tunnel: %s", line)
-			}
-		}
-		_ = command.Wait()
-		problem("The link to the outside world closed.")
-	}()
-	return command
 }

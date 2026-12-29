@@ -631,13 +631,13 @@ func _page_online() -> void:
 	if not guests.hosting:
 		if not guests.health.is_empty():
 			var so_far := guests.verdict()
-			if so_far.state == "bad":
-				_header(so_far.title, so_far.words, S.CORAL)
+			if so_far.state == "bad" or guests.health.link == "slow":
+				_header(so_far.title, so_far.words, S.CORAL if so_far.state == "bad" else S.GOLD)
 			else:
 				_header("Getting ready", "The link shows up here once it works. This takes a few seconds.", S.GOLD)
 			var checks := S.column(S.panel(_holder, S.INK, 14, 24, 16), 12)
 			checks.get_parent().position = Vector2(44, 180)
-			if not guests.news.is_empty():
+			if not guests.news.is_empty() and guests.health.link != "slow":
 				var doing := S.text(checks, guests.news, 20, 600)
 				doing.custom_minimum_size.x = 560
 				doing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -677,7 +677,7 @@ func _page_online() -> void:
 	if not guests.health.is_empty():
 		_checks(ticket)
 	# The game keeps the computer awake, but not against a closed lid.
-	S.text(ticket, "Leave the laptop open and plugged in. If it nods off, so does the game.", 18, 600)
+	S.text(ticket, "Keep this computer on and awake. If it nods off, so does the game.", 18, 600)
 	var there := S.column(S.panel(column, S.INK, 16, 28, 16), 6)
 	S.text(there, "Who\u2019s here" if guests.devices() else "Nobody yet. They may still be looking for their glasses.", 20, 700)
 	for device: String in guests.devices():
@@ -710,7 +710,7 @@ func _checks(parent: Node) -> void:
 		var light := Panel.new()
 		light.custom_minimum_size = Vector2(16, 16)
 		light.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		light.add_theme_stylebox_override("panel", S.box({"ok": GOOD, "wait": S.SLATE.lightened(0.25), "bad": S.CORAL}.get(how, S.GOLD), 8))
+		light.add_theme_stylebox_override("panel", S.box({"ok": GOOD, "wait": S.SLATE.lightened(0.25), "slow": S.GOLD, "bad": S.CORAL}.get(how, S.GOLD), 8))
 		line.add_child(light)
 		S.text(line, each[1], 18, 600, S.QUIET if how == "wait" else S.PAPER)
 

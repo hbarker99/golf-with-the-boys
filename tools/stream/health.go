@@ -32,7 +32,7 @@ type health struct {
 	tell  func(map[string]any)
 
 	lock sync.Mutex
-	// link: wait, ok, bad, unsure (couldn't look) or near (only works on this computer).
+	// link: wait, slow (Cloudflare takes its time), ok, bad, unsure (couldn't look) or near (only works on this computer).
 	// picture and sound: wait, ok or bad. way: wait, ok, inside (no relay, so not for every
 	// network) or bad.
 	now  map[string]string

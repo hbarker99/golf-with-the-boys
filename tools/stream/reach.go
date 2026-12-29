@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -14,14 +13,19 @@ import (
 // early is told that it doesn't exist, and goes on believing that for a while. So nobody
 // gets to see the link before it works. We ask Cloudflare's own name servers, because asking
 // the usual way too early would make this house's network believe the same.
-const patience = 40 * time.Second
+//
+// Mostly it takes seconds, but on some days it takes Cloudflare ten or twenty minutes.
+const (
+	patience = 30 * time.Minute
+	opening  = 40 * time.Second // for the page, once the name is known
+)
 
-func waitUntilThere(address string, servers []string) error {
+func waitUntilThere(ctx context.Context, address string, servers []string) error {
 	at, err := url.Parse(address)
 	if err != nil {
 		return err
 	}
-	limit, cancel := context.WithTimeout(context.Background(), patience)
+	limit, cancel := context.WithTimeout(ctx, patience)
 	defer cancel()
 	if servers == nil {
 		names, err := net.DefaultResolver.LookupNS(limit, "trycloudflare.com")
@@ -37,7 +41,9 @@ func waitUntilThere(address string, servers []string) error {
 			return err
 		}
 	}
-	return answers(limit, address, servers[0])
+	soon, over := context.WithTimeout(limit, opening)
+	defer over()
+	return answers(soon, address, servers[0])
 }
 
 func asking(server string) *net.Resolver {
@@ -59,6 +65,8 @@ func known(limit context.Context, name, server string) error {
 			if failed++; failed > 2 {
 				return err
 			}
+		} else {
+			failed = 0
 		}
 		if err := pause(limit, time.Second); err != nil {
 			return err
@@ -93,17 +101,4 @@ func pause(limit context.Context, long time.Duration) error {
 	case <-time.After(long):
 		return nil
 	}
-}
-
-func showWhenThere(address string, found func(address string, sure bool)) {
-	began := time.Now()
-	err := waitUntilThere(address, nil)
-	if err != nil {
-		log.Printf("couldn't check the link from outside: %v", err)
-		// Then a wait is the best we can do.
-		time.Sleep(max(0, 15*time.Second-time.Since(began)))
-	} else {
-		log.Printf("the link works from outside, after %.0f s", time.Since(began).Seconds())
-	}
-	found(address, err == nil)
 }

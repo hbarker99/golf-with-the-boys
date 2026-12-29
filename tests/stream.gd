@@ -91,7 +91,7 @@ func _check_hints() -> void:
 func _check_verdicts(guests: Guests) -> void:
 	var before := guests.health
 	var well := {"link": "ok", "picture": "ok", "sound": "ok", "way": "ok"}
-	for each: Array in [[{}, "ready"], [{"way": "wait"}, "wait"], [{"link": "wait"}, "wait"], [{"way": "inside"}, "catch"], [{"way": "bad"}, "bad"],
+	for each: Array in [[{}, "ready"], [{"way": "wait"}, "wait"], [{"link": "wait"}, "wait"], [{"link": "slow", "way": "wait"}, "wait"], [{"way": "inside"}, "catch"], [{"way": "bad"}, "bad"],
 			[{"link": "unsure"}, "catch"], [{"picture": "bad"}, "bad"], [{"link": "bad", "way": "wait"}, "bad"]]:
 		guests.health = well.merged(each[0], true)
 		_check("%s means %s" % [each[0], each[1]], guests.verdict().state == each[1], guests.verdict())

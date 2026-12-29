@@ -26,6 +26,8 @@ How it goes together:
   `web/film.js`). Leave it off with a Cloudflare quick tunnel: their rules don't allow video there.
 - The link is only shown once Cloudflare's name servers know it and the page loads through it
   (`reach.go`), since a phone that asks too early remembers that it doesn't exist.
+  Mostly that takes seconds, on some days ten or twenty minutes. Then `tunnel.go` opens up to two
+  more, the first that works becomes the link, and the rest are closed.
 - The picture is made at up to six sizes, 640x360 to 1920x1080 (`ladder.go`). Every device starts
   at 960x540, goes up while all is well and down as soon as pictures pile up on the way or get
   lost. Phones stop at 1600x900. Sizes nobody watches aren't made. A device changes size where

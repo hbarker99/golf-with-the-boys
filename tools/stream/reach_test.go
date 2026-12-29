@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -55,7 +56,7 @@ func TestLinkWaits(t *testing.T) {
 	_, port, _ := net.SplitHostPort(page.Listener.Addr().String())
 	server, asked := pretendNames(t, 2)
 	began := time.Now()
-	if err := waitUntilThere("http://some-new-words.example:"+port, []string{server}); err != nil {
+	if err := waitUntilThere(context.Background(), "http://some-new-words.example:"+port, []string{server}); err != nil {
 		t.Fatal(err)
 	}
 	if asked.Load() < 3 || visits.Load() != 2 || time.Since(began) < 2*time.Second {
@@ -67,7 +68,7 @@ func TestLinkCantAsk(t *testing.T) {
 	line, _ := net.ListenPacket("udp4", "127.0.0.1:0")
 	at := line.LocalAddr().String()
 	_ = line.Close()
-	if err := waitUntilThere("http://some-new-words.example", []string{at}); err == nil {
+	if err := waitUntilThere(context.Background(), "http://some-new-words.example", []string{at}); err == nil {
 		t.Error("nobody there, and still fine")
 	}
 }
