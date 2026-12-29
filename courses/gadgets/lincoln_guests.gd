@@ -13,6 +13,9 @@ extends Node3D
 ##            With "boots": true, balls that lie still in the way get kicked too, not stepped over,
 ##            towards the course's own middle and no more than once in `REST` seconds each
 ##   "van"    stands, and smokes from the back
+##   "slap"   holds a fish by the tail in each hand and slaps balls that roll within reach, once for each
+##            shot, towards `to`, [x, z], give or take `wide` degrees. The model comes in parts: the
+##            name itself, then the name with _arm, _fish and, for where the second fish hangs, _other
 ## `size` makes somebody bigger or smaller than life. `near` is how close a ball has to come to be talked to.
 ## `touch` is for walkers: how far from their middle they kick a ball, in metres, before `size`. Their
 ## body takes up the first 0.64 of it, so much more than the usual 0.75 looks like kicking thin air.
@@ -26,6 +29,38 @@ const FAST := 17.0
 const MOST := 3
 const QUIET := 5.0
 const REST := 12.0
+## A slap lands this long after it starts, on a ball no further off than this.
+const LANDS := 0.16
+const ARM := 2.7
+## The slap: seconds from the start, which way the arm points, which way the fish does, and how far it is
+## turned to hit with its flat side. The first and the last are how he holds it the rest of the time.
+const SLAP := [
+	[0.0, Vector3(0.84, 0.10, 0.52), Vector3(0, -1, 0), 0.0],
+	[0.08, Vector3(0.80, 0.55, -0.20), Vector3(0.65, 0.15, -0.75), 1.2],
+	[LANDS, Vector3(0.0, -0.50, 0.86), Vector3(0.0, -0.80, 0.60), 1.57],
+	[0.28, Vector3(-0.62, 0.05, 0.78), Vector3(-0.95, -0.10, 0.30), 1.57],
+	[0.50, Vector3(-0.50, 0.10, 0.86), Vector3(-0.35, -0.90, 0.20), 1.2],
+	[0.85, Vector3(0.70, 0.30, 0.62), Vector3(0.35, -0.93, 0.0), 0.3],
+	[1.15, Vector3(0.84, 0.10, 0.52), Vector3(0, -1, 0), 0.0],
+]
+const FISH := """
+shader_type spatial;
+uniform float bend = 0.0;
+uniform float seed = 0.0;
+varying vec3 paint;
+void vertex() {
+	paint = COLOR.rgb;
+	float down = max(-VERTEX.y, 0.0);
+	float flop = bend + 0.10 * sin(TIME * 5.0 + seed) * (0.4 + 0.6 * step(0.86, fract(TIME * 0.23 + seed)) * 2.5);
+	VERTEX.z += flop * down * down;
+	VERTEX.y += flop * flop * down * down * 0.5;
+}
+void fragment() {
+	ALBEDO = paint;
+	ROUGHNESS = 0.32;
+	SPECULAR = 0.7;
+}
+"""
 const TUBE := """
 shader_type spatial;
 uniform float tall = 3.0;
@@ -95,6 +130,8 @@ var _lines := {}
 var _kicks := {}
 ## When each ball that lay still was last kicked.
 var _booted := {}
+## Balls that have had their slap for this shot.
+var _slapped := {}
 var _ready_in := 2
 
 
@@ -114,6 +151,8 @@ func setup(piece: Piece) -> void:
 		var model := made.find_child(str(guest.who), true, false) as MeshInstance3D
 		if model:
 			_add(guest, model.mesh)
+			if str(guest.get("does", "")) == "slap":
+				_hang(_all[-1], guest, made)
 	for who: String in piece.data.get("lends", []):
 		var model := made.find_child(who, true, false) as MeshInstance3D
 		if model:
@@ -126,7 +165,7 @@ func _add(guest: Dictionary, shape: Mesh) -> void:
 	var big := SCALE * float(guest.get("size", 1.0))
 	var size := shape.get_aabb()
 	var body: PhysicsBody3D = StaticBody3D.new()
-	if does in ["walk", "hoover"]:
+	if does in ["walk", "hoover", "slap"]:
 		var moving := AnimatableBody3D.new()
 		moving.sync_to_physics = false
 		body = moving
@@ -154,6 +193,11 @@ func _add(guest: Dictionary, shape: Mesh) -> void:
 			tall.radius = 0.3 * big
 			tall.height = size.size.y * big
 			Build.collision(body, tall, Vector3.UP * size.size.y * big / 2.0)
+		"slap":
+			var post := CapsuleShape3D.new()
+			post.radius = 0.3 * big
+			post.height = size.size.y * big
+			Build.collision(body, post, Vector3.UP * size.size.y * big / 2.0)
 		"van":
 			Build.collision(body, Build.box_shape(Vector3(4.4, 1.9, 1.75) * big), Vector3(0, 0.95, 0) * big)
 			for box: Array in guest.get("solid", []):
@@ -171,6 +215,43 @@ func _add(guest: Dictionary, shape: Mesh) -> void:
 		"tall": size.end.y * big, "near": float(guest.get("near", maxf(size.size.x, 1.0) * big * 0.5 + 0.7)), "reach": float(guest.get("reach", 0.8)),
 		"loop": guest.get("loop", []), "back": bool(guest.get("back", false)), "speed": float(guest.get("speed", 3.6)),
 		"path": null, "big": float(guest.get("size", 1.0)), "touch": float(guest.get("touch", 0.75)), "boots": bool(guest.get("boots", false)), "hit": -9.0, "said": -99.0, "kicked": -9.0, "over": -9.0, "heard": 0})
+
+
+## The arm that swings, and the two fish.
+func _hang(each: Dictionary, guest: Dictionary, made: Node) -> void:
+	var parts: Array[Node3D] = []
+	for part: String in ["_arm", "_fish", "_other"]:
+		parts.append(made.find_child(str(guest.who) + part, true, false) as Node3D)
+	if parts.has(null):
+		each.does = "stand"
+		return
+	var arm := Node3D.new()
+	arm.position = parts[0].position
+	each.shown.add_child(arm)
+	var hand := Node3D.new()
+	each.shown.add_child(hand)
+	var other := Node3D.new()
+	other.position = parts[2].position
+	other.scale = Vector3.ONE * 0.86
+	each.shown.add_child(other)
+	var seen: float = each.shown.visibility_range_end
+	Build.mesh(arm, parts[0].mesh, Vector3.ZERO, _cloth()).visibility_range_end = seen
+	for i in 2:
+		var skin := _paint("fish", FISH)
+		skin.set_shader_parameter("seed", i * 2.3)
+		var fish := Build.mesh([hand, other][i], parts[1].mesh, Vector3.ZERO, skin)
+		fish.visibility_range_end = seen
+		fish.extra_cull_margin = 1.0
+		if i == 0:
+			each["skin"] = skin
+	each["arm"] = arm
+	each["hand"] = hand
+	each["held"] = parts[1].position - parts[0].position
+	each["began"] = -9.0
+	each["landed"] = true
+	each["to"] = Vector3(guest.to[0], 0, guest.to[1])
+	each["wide"] = float(guest.get("wide", 14.0))
+	_pose(each)
 
 
 static func _cloth() -> StandardMaterial3D:
@@ -299,7 +380,7 @@ func _move(each: Dictionary) -> void:
 	each.look.set_shader_parameter("stride", gone / (float(each.tall) * 0.80) * TAU)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if _all.is_empty():
 		return
 	if _ready_in > 0:
@@ -309,6 +390,9 @@ func _physics_process(_delta: float) -> void:
 		return
 	var balls := get_tree().get_nodes_in_group("balls")
 	for each in _all:
+		if each.does == "slap":
+			_fish_about(each, balls, delta)
+			continue
 		if each.does in ["walk", "hoover"]:
 			_move(each)
 		if each.does == "tube":
@@ -373,6 +457,105 @@ func _boot(each: Dictionary, ball: Ball) -> void:
 	var way: Vector3 = (each.body.global_basis.z + inwards.normalized() * _course.dice.randf_range(0.1, 0.6)).normalized()
 	ball.launch(way * _course.dice.randf_range(7.0, 10.0) + Vector3.UP * 1.5)
 	_speak(each)
+
+
+## Looks at whichever ball is nearest and slaps the ones that roll past.
+func _fish_about(each: Dictionary, balls: Array, delta: float) -> void:
+	var body: PhysicsBody3D = each.body
+	var since := _course.clock - float(each.began)
+	if since < 0.0:
+		each.began = -9.0
+		each.landed = true
+		since = 9.0
+	var nearest: Ball = null
+	var least := 15.0
+	for ball: Ball in balls:
+		if ball.held or not ball.visible:
+			continue
+		if ball.settled:
+			_slapped.erase(ball)
+		var apart := _flat(ball.global_position - body.global_position)
+		var high := ball.global_position.y - body.global_position.y
+		if high < -0.8 or high > 2.4:
+			continue
+		if apart.length() < least:
+			least = apart.length()
+			nearest = ball
+		if ball.settled or _slapped.has(ball) or since < 0.6 or ball.linear_velocity.length() < 0.6:
+			continue
+		if _flat(apart + ball.linear_velocity * LANDS).length() < ARM - 0.3:
+			_course.announce(self, &"slap", [_all.find(each)])
+			since = 0.0
+	var turn := fposmod(float(body.rotation.y), TAU)
+	var want := atan2(nearest.global_position.x - body.global_position.x, nearest.global_position.z - body.global_position.z) if nearest else float(each.turn)
+	if since < LANDS or since > 0.6:
+		body.rotation.y = lerp_angle(turn, want, 1.0 - exp(-delta * (28.0 if since < LANDS else 2.5)))
+	if not each.landed and since >= LANDS:
+		each.landed = true
+		for ball: Ball in balls:
+			var apart := _flat(ball.global_position - body.global_position)
+			var high := ball.global_position.y - body.global_position.y
+			if ball.held or not ball.visible or ball.settled or _slapped.has(ball) or apart.length() > ARM or high < -0.8 or high > 2.4:
+				continue
+			_slapped[ball] = true
+			var way := _flat(each.to - ball.global_position).normalized().rotated(Vector3.UP, deg_to_rad(_course.dice.randf_range(-1.0, 1.0) * float(each.wide)))
+			ball.launch(way * _course.dice.randf_range(14.0, 18.0) + Vector3.UP * 3.0)
+			_course.announce(self, &"smack", [_all.find(each)])
+	# The ball may fly right through where he stands.
+	body.collision_layer = Build.SOLID if since > 0.7 else 0
+
+
+static func _flat(way: Vector3) -> Vector3:
+	return Vector3(way.x, 0, way.z)
+
+
+## A slap starts.
+func slap(index: int) -> void:
+	_all[index].began = _course.clock
+	_all[index].landed = false
+
+
+## And hits something.
+func smack(index: int) -> void:
+	var path := _course.gadget_folder.path_join("../sounds/lincoln-slap.ogg").simplify_path()
+	if not FileAccess.file_exists(path):
+		_course.whoosh.emit(_all[index].body.global_position)
+		return
+	var wet := AudioStreamPlayer3D.new()
+	wet.stream = AudioStreamOggVorbis.load_from_file(path)
+	wet.pitch_scale = randf_range(0.92, 1.1)
+	wet.unit_size = 14.0
+	_all[index].body.add_child(wet)
+	wet.position.y = 1.0
+	wet.play()
+	wet.finished.connect(wet.queue_free)
+
+
+func _process(_delta: float) -> void:
+	for each in _all:
+		if each.does == "slap":
+			_pose(each)
+
+
+func _pose(each: Dictionary) -> void:
+	var since := clampf(_course.clock - float(each.began), 0.0, 9.0)
+	var k := 0
+	while k < SLAP.size() - 2 and since > float(SLAP[k + 1][0]):
+		k += 1
+	var from: Array = SLAP[k]
+	var to: Array = SLAP[k + 1]
+	var part := clampf((since - float(from[0])) / (float(to[0]) - float(from[0])), 0.0, 1.0)
+	part = part * part * (3.0 - 2.0 * part) if k > 2 else part
+	var arm := (from[1] as Vector3).normalized().slerp((to[1] as Vector3).normalized(), part)
+	var fish := (from[2] as Vector3).normalized().slerp((to[2] as Vector3).normalized(), part)
+	var twist := lerpf(from[3], to[3], part)
+	var held: Vector3 = each.held
+	each.arm.quaternion = Quaternion(held.normalized(), arm)
+	each.hand.position = each.arm.position + arm * held.length()
+	each.hand.quaternion = Quaternion(Vector3.DOWN, fish) * Quaternion(Vector3.UP, twist)
+	# It lags behind on the way in and flaps about after.
+	var after := since - LANDS
+	each.skin.set_shader_parameter("bend", 0.0 if since > 2.5 else (0.4 * sin(PI * since / LANDS) if after < 0.0 else -0.5 * sin(after * 19.0) * exp(-after * 2.6)))
 
 
 func _speak(each: Dictionary) -> void:
